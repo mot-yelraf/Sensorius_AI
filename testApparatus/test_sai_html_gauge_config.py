@@ -278,7 +278,6 @@ def test_metric_card_extrema_timestamps_use_twelve_hour_times():
 
     assert "2026/08/11<br>12:56:35 AM" in html
     assert "2026/08/10<br>5:22:46 PM" in html
-    assert "return `${match[1].replace(/-/g, '/')}<br>${hour12}:${match[3]}:${match[4]} ${hour24 < 12 ? 'AM' : 'PM'}`;" in html
 
 
 def test_dashboard_gauge_title_has_no_graph_duration():
@@ -586,7 +585,7 @@ def test_barometric_pressure_uses_one_decimal_in_gauges_and_graph_axes():
 
     assert "1008.9 hPa" in html
     assert "if (isBarometricPressure) return num.toFixed(1);" in html
-    assert "if (pressureAxis) return num.toFixed(1);" in html
+    assert "if (pressureAxis) return graphLocale.number(num, 1, 1);" in html
     assert "context.dataset.pressureMetric" in html
 
 

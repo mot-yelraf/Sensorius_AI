@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 async function graphFixture(page) {
   await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ contentType: 'application/javascript', body: '' }));
@@ -76,4 +77,72 @@ test('desktop Graphum retains its left selectors and right chart', async ({ page
   const graph = await page.locator('.fullscreen-graph-main').boundingBox();
   expect(controls.x + controls.width).toBeLessThanOrEqual(graph.x);
   expect(controls.y).toBe(graph.y);
+});
+
+test('Graphum shows the closest reading when hovering near a data line between samples', async ({ page }) => {
+  const libraries = {
+    'chart.js@': 'chart.js/dist/chart.umd.js',
+    'chartjs-adapter-date-fns': 'chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js',
+    'chartjs-plugin-annotation': 'chartjs-plugin-annotation/dist/chartjs-plugin-annotation.min.js',
+  };
+  await page.route('https://cdn.jsdelivr.net/**', route => {
+    const library = Object.keys(libraries).find(key => route.request().url().includes(key));
+    return route.fulfill({ contentType: 'application/javascript', body: library ? readFileSync(`node_modules/${libraries[library]}`) : '' });
+  });
+  await page.route('**/device-locations', route => route.fulfill({ json: [] }));
+  await page.route('**/sensor-ids', route => route.fulfill({ json: ['aht-pr-check'] }));
+  await page.route('**/sensor-metrics?*', route => route.fulfill({ json: ['Temperature', 'Rel-Humidity'] }));
+  const stamp = hour => new Date(Date.UTC(2026, 10, 28, hour)).toISOString();
+  const temperature = 'aht-pr-check::Temperature';
+  const humidity = 'aht-pr-check::Rel-Humidity';
+  await page.route('**/graph-data?*', route => {
+    const metrics = new URL(route.request().url()).searchParams;
+    if (!metrics.has('metric2')) return route.fulfill({ json: { no_data: true } });
+    return route.fulfill({ json: {
+      window: { since_iso: stamp(0), until_iso: stamp(24) },
+      series: {
+        [temperature]: { ts: [0, 12, 24].map(stamp), vals: [12, 18, 60] },
+        [humidity]: { ts: [0, 8, 24].map(stamp), vals: [60, 64, 72] },
+      },
+      simple_avg: { [temperature]: { ts: [0, 24].map(stamp), vals: [30, 30] } },
+    } });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Full Screen Graphs' }).click();
+  await page.locator('#fullscreenSensorOptions .graph-option-group > summary').click();
+  await page.locator('.fullscreen-metric-checkbox[data-metric="Temperature"]').check();
+  await page.locator('.fullscreen-metric-checkbox[data-metric="Rel-Humidity"]').check();
+  const canvas = page.locator('#fullscreen_graph');
+  await expect.poll(() => canvas.evaluate(el => window.Chart.getChart(el)?.data.datasets.length)).toBe(3);
+
+  const targets = await canvas.evaluate(el => {
+    const chart = window.Chart.getChart(el);
+    const rect = el.getBoundingClientRect();
+    const point = (fraction, dataset, offset = 0) => {
+      const x = chart.chartArea.left + fraction * chart.chartArea.width;
+      const y = chart.getDatasetMeta(dataset).dataset.interpolate({ x }, 'x').y + offset;
+      return { x: rect.left + x * rect.width / chart.width, y: rect.top + y * rect.height / chart.height };
+    };
+    return {
+      temperature: point(0.22, 0, -12),
+      humidity: point(0.72, 2, -12),
+      average: point(0.22, 1),
+    };
+  });
+  const tooltip = () => canvas.evaluate(el => {
+    const chart = window.Chart.getChart(el);
+    return chart.tooltip.opacity ? chart.tooltip.dataPoints.map(item => [item.datasetIndex, item.dataIndex, item.parsed.y]) : [];
+  });
+  for (const [target, expected] of [
+    [targets.temperature, [[0, 0, 12]]],
+    [targets.humidity, [[2, 2, 72]]],
+    [targets.average, []],
+  ]) {
+    await page.mouse.move(target.x, target.y);
+    await expect.poll(tooltip).toEqual(expected);
+  }
+  await page.mouse.move(targets.temperature.x, targets.temperature.y);
+  await expect.poll(tooltip).toEqual([[0, 0, 12]]);
+  await page.getByRole('button', { name: 'Return to dashboard' }).hover();
+  await expect.poll(tooltip).toEqual([]);
 });

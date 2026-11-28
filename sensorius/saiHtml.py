@@ -13,6 +13,8 @@ if TYPE_CHECKING:
 import os
 import re
 from copy import deepcopy
+from html import escape
+from .saiLocalization import DisplayLocale
 from .saiUtils import printDM, debug_enabled, html_escape, normalize_hostname_base, mdns_hostname
 from .saiBiodynamics import get_biodynamic_payload, get_skyfield_runtime_if_installed
 from .sensor_modules.station_weewx import DEFAULT_SENSOR_ID as WEEWX_DEFAULT_SENSOR_ID, WEEWX_GAUGE_CONFIG
@@ -254,8 +256,10 @@ def normalize_dashboard_metric_set(value: object) -> str:
     return "All" if compact in {"all", "showall"} else "Pick 6"
 
 
-def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_ingest, switch_controllers=None, sensor_locations=None, gauge_config=None, gauge_size="Small", expected_gauge_map=None, expected_display_style_map=None, display_style=None, astro_payload=None, biodynamic_payload=None, weather_forecast_provider="met_no", weather_forecast_theme="pollinator", dashboard_background_theme="leaf", dashboard_metric_set="Pick 6", dashboard_custom_theme_style="", pressure_altitude=None, pressure_sensor_context=None, battery_statuses=None, dashboard_row_order=None, switch_row_order="location_device", switch_card_order=None, runtime_sensor_map: "SensorMap | None" = None, sensor_statuses=None, metric_tile_style_map=None, switch_tile_style_map=None):
+def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_ingest, switch_controllers=None, sensor_locations=None, gauge_config=None, gauge_size="Small", expected_gauge_map=None, expected_display_style_map=None, display_style=None, astro_payload=None, biodynamic_payload=None, weather_forecast_provider="met_no", weather_forecast_theme="pollinator", dashboard_background_theme="leaf", dashboard_metric_set="Pick 6", dashboard_custom_theme_style="", pressure_altitude=None, pressure_sensor_context=None, battery_statuses=None, dashboard_row_order=None, switch_row_order="location_device", switch_card_order=None, runtime_sensor_map: "SensorMap | None" = None, sensor_statuses=None, metric_tile_style_map=None, switch_tile_style_map=None, display_locale=DisplayLocale(), display_timezone=None):
     """Yield the complete Sensorius dashboard HTML document."""
+    def tr(message, **values):
+        return escape(display_locale.translate(message, **values))
 
     requested = expected_gauge_map if expected_gauge_map is not None else getattr(mqtt_ingest, "expected_gauge_map", {})
     all_values = {sid: normalize_metric_keys(metrics, requested.get(sid, ())) for sid, metrics in all_values.items()}
@@ -1246,7 +1250,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
         dashboard_background_class = dashboard_background_theme.replace("_", "-")
 
     yield "<!DOCTYPE html>"
-    yield f"<html><head><title>{APP_NAME_LONG}</title>"
+    yield f"<html lang='{display_locale.language}' dir='{display_locale.direction}'><head><title>{APP_NAME_LONG}</title>"
     yield "<meta charset='UTF-8'>"
     yield "<link rel='manifest' href='/ui_static/manifest.webmanifest'>"
     yield "<link rel='icon' href='/ui_static/icons/sensorius-192.png' type='image/png' sizes='192x192'>"
@@ -1272,7 +1276,11 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield f"<script src='/ui_static/js/sensor_settings_modal.js?v={APP_VERSION}'></script>"
     body_style = f" style='{html_escape(dashboard_custom_theme_style)}'" if dashboard_custom_theme_style else ""
     yield f"</head><body class='dashboard-page dashboard-theme-{dashboard_background_class}'{body_style}>"
-    yield from render_graph_modal(switch_installed=switch_installed, gauge_config=gauge_config)
+    yield _json_script("display-locale", display_locale.bootstrap())
+    yield f"<script src='/ui_static/js/localization.js?v={APP_VERSION}'></script>"
+    yield from render_graph_modal(
+        switch_installed=switch_installed, gauge_config=gauge_config, display_locale=display_locale
+    )
     yield (
       f"<div class='dashboard' "
       f"style='--container-width:{layout['container_width']};"
@@ -1484,7 +1492,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
             header_sw_id = switch_ids_here[0]
             yield f"<h3 id='{header_id}' class='switch-device-title'>{header_sw_id.upper()} "
             yield f"  <a href='javascript:void(0)' onclick='editSwitchSettings(\"{header_sw_id}\")' title='Open {header_sw_id} Settings' style='display:inline-flex; align-items:center; justify-content:center; line-height:1; margin-left:2px; margin-right:8px; text-decoration:none; font-size:0.8em; vertical-align:middle;'>"
-            yield from _settings_gear_svg_lines(indent="    ")
+            yield from _settings_gear_svg_lines(indent="    ", aria_hidden=True)
             yield "  </a>"
             yield f"{location}</h3>"
         else:
@@ -1609,12 +1617,12 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 f"  data-automation-enabled='{'1' if automation_enabled else '0'}' "
                 f"  data-state='{state_str}' "
                 f"  onclick='toggleSwitchInline(this)'>"
-                f"{'Unknown' if getattr(switch_ctrl, 'is_ecowitt', False) and not switch_ctrl.confirmed else ('On' if is_on else 'Off')}"
+                f"{tr('Unknown' if getattr(switch_ctrl, 'is_ecowitt', False) and not switch_ctrl.confirmed else ('On' if is_on else 'Off'))}"
                 f"</button>"
             )
             if getattr(switch_ctrl, "is_ecowitt", False):
                 plug_status = "Online" if switch_ctrl.available else ("Offline" if switch_ctrl.confirmed else "Awaiting status")
-                yield f"<div class='ecowitt-plug-status detail'>{plug_status}</div>"
+                yield f"<div class='ecowitt-plug-status detail'>{tr(plug_status)}</div>"
             yield "<div class='switch-command-status' role='status' aria-live='polite'></div>"
             yield "".join((
                 f"<div class='switch-timer-panel' data-switch-ui-key='{timer_ui_key}' data-switch-id='{getattr(switch_ctrl, 'switch_id', '')}' data-label='{label_norm}'>",
@@ -1775,9 +1783,9 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield "<div class='dashboard-content' style='text-align:center; width:100%;'>"
 
     yield "<h2 id='sensor_header'>"
-    yield "<a href='javascript:void(0)' onclick='openGraphModal()' title='View Graph' aria-label='Full Screen Graphs' class='dashboard-header-action'>"
+    yield f"<a href='javascript:void(0)' onclick='openGraphModal()' title='{tr('View Graph')}' aria-label='{tr('Full Screen Graphs')}' class='dashboard-header-action'>"
     yield "  <svg xmlns='http://www.w3.org/2000/svg' class='dashboard-graph-icon' width='22' height='22' viewBox='0 0 24 24' role='img'>"
-    yield "    <title>Full Screen Graphs</title>"
+    yield f"    <title>{tr('Full Screen Graphs')}</title>"
     yield "    <!-- Y-axis -->"
     yield "    <line x1='2' y1='2' x2='2' y2='22' stroke='black' stroke-width='1'/>"
     yield "    <!-- X-axis -->"
@@ -1791,25 +1799,25 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield f"<img class='dashboard-brand-image' src='/ui_static/01-sensorius-overview-v5.png?v={APP_VERSION}' alt='Sensorius AI'>"
     yield "<span id='refresh_link' class='dashboard-brand-refresh-icon' aria-hidden='true'>⟳</span>"
     yield "</button>"
-    yield "<a href='#' onclick='window.editSystemSettings && window.editSystemSettings(); return false;' title='Open General Settings' aria-label='Open General Settings' class='dashboard-header-action'>"
+    yield f"<a href='#' onclick='window.editSystemSettings && window.editSystemSettings(); return false;' title='{tr('Open General Settings')}' aria-label='{tr('Open General Settings')}' class='dashboard-header-action'>"
     yield from _settings_gear_svg_lines(indent="    ")
     yield "</a>"
     yield "</h2>"
   
     yield "<p id='update_time'>--</p>"
-    yield "<p id='dashboard_refresh_status' role='status' hidden>Live updates delayed. Displayed readings may be out of date. Retrying automatically.</p>"
+    yield f"<p id='dashboard_refresh_status' role='status' hidden>{tr('Live updates delayed. Displayed readings may be out of date. Retrying automatically.')}</p>"
 
     yield f"<link rel='stylesheet' href='/ui_static/css/dashboard_cards.css?v={APP_VERSION}'>"
 
     yield "<div class='dash-top-row'>"
     yield "<div class='astro-box' id='bioBox' aria-live='polite'>"
     yield "  <div class='astro-card'>"
-    yield "    <div class='astro-title'>Biodynamic Calendar</div>"
+    yield f"    <div class='astro-title'>{tr('Biodynamic Calendar')}</div>"
     yield "    <span class='spinner dashboard-card-spinner' aria-hidden='true'></span>"
     yield "    <div class='bio-window' id='bioDateLine'>Loading biodynamic date...</div>"
     yield "    <div class='bio-daylight' id='bioDaylightLine'></div>"
     yield "    <div class='bio-main' id='bioCurrentPanel'>"
-    yield "      <div id='bioCurrentSign'>Loading...</div>"
+    yield f"      <div id='bioCurrentSign'>{tr('Loading...')}</div>"
     yield "      <div id='bioCurrentElement'>Moon sign</div>"
     yield "    </div>"
     yield "    <div class='bio-window' id='bioWindow'>Loading biodynamic window...</div>"
@@ -1817,7 +1825,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield "    <div class='bio-card-actions'>"
     yield "      <button type='button' class='bio-open-btn' id='bioOpenBtn' aria-label='Open biodynamic calendar' title='View Calendar'>"
     yield "        <span class='spinner' aria-hidden='true'></span>"
-    yield "        <span class='bio-open-btn-label'>Calendar</span>"
+    yield f"        <span class='bio-open-btn-label'>{tr('Calendar')}</span>"
     yield "      </button>"
     yield "    </div>"
     yield "  </div>"
@@ -1826,25 +1834,25 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield "  <div class='astro-card'>"
     yield "    <span class='spinner dashboard-card-spinner' aria-hidden='true'></span>"
     yield "    <div class='moon-head'>"
-    yield "      <div class='astro-title'>Moon Phase</div>"
+    yield f"      <div class='astro-title'>{tr('Moon Phase')}</div>"
     yield "      <div class='moon-view-toggle' role='group' aria-label='Moon view mode' title='Local sky view or Reference moon diagram'>"
-    yield "        <button type='button' class='moon-view-btn active' id='moonViewLocal' data-moon-view='local' aria-pressed='true' title='Local sky view or Reference moon diagram'>Local</button>"
-    yield "        <button type='button' class='moon-view-btn' id='moonViewReference' data-moon-view='reference' aria-pressed='false' title='Local sky view or Reference moon diagram'>Ref</button>"
+    yield f"        <button type='button' class='moon-view-btn active' id='moonViewLocal' data-moon-view='local' aria-pressed='true' title='Local sky view or Reference moon diagram'>{tr('Local')}</button>"
+    yield f"        <button type='button' class='moon-view-btn' id='moonViewReference' data-moon-view='reference' aria-pressed='false' title='Local sky view or Reference moon diagram'>{tr('Ref')}</button>"
     yield "      </div>"
     yield "    </div>"
     yield "    <div class='astro-date' id='moonDateLine'>--</div>"
     yield "    <div class='moon-layout'>"
     yield "      <div class='moon-side left'>"
-    yield "        <span class='moon-label'>Moonrise</span>"
+    yield f"        <span class='moon-label' title='{tr('Moonrise')}'>{escape(display_locale.short_label('Moonrise'))}</span>"
     yield "        <span class='moon-value' id='moonRiseTime'>--</span>"
-    yield "        <span class='moon-label'>Moonset</span>"
+    yield f"        <span class='moon-label' title='{tr('Moonset')}'>{escape(display_locale.short_label('Moonset'))}</span>"
     yield "        <span class='moon-value' id='moonSetTime'>--</span>"
     yield "      </div>"
     yield "      <canvas id='moonPhaseCanvas' width='88' height='88'></canvas>"
     yield "      <div class='moon-side right'>"
     yield "        <span class='moon-label'>% Lit</span>"
     yield "        <span class='moon-value' id='moonLitPct'>--</span>"
-    yield "        <span class='moon-label' id='moonNextPhaseLabel'>Next Phase</span>"
+    yield f"        <span class='moon-label' id='moonNextPhaseLabel'>{tr('Next Phase')}</span>"
     yield "        <span class='moon-value' id='moonNextPhaseDate'>--</span>"
     yield "      </div>"
     yield "    </div>"
@@ -1852,7 +1860,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield "    <div class='moon-eclipse-line' id='moonEclipse24h' hidden><strong>Eclipse next 24h:</strong> <span id='moonEclipse24hText'>--</span></div>"
     yield "    <div class='bio-card-actions moon-card-actions'>"
     yield "      <button type='button' class='bio-open-btn moon-calendar-btn' id='moonCalendarBtn' aria-label='Open Lunar Calendar' title='View Lunar Calendar'>"
-    yield "        <span class='bio-open-btn-label'>Lunar Calendar</span>"
+    yield f"        <span class='bio-open-btn-label'>{tr('Lunar Calendar')}</span>"
     yield "      </button>"
     yield "    </div>"
     yield "  </div>"
@@ -1861,26 +1869,26 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     is_loc_filter = isinstance(sensor_id, str) and sensor_id.startswith("loc:")
     yield "<form method='get' class='dash-loc-form' id='displayDeviceBox'>"
     yield "<div class='dash-loc-head'>"
-    yield "  <div class='dash-loc-label'>DISPLAY DEVICE BY</div>"
+    yield f"  <div class='dash-loc-label'>{tr('Display Device By')}</div>"
     yield "</div>"
     yield "<select name='sensor_id' id='sensor_id' onchange='this.form.submit()'>"
-    yield f"<option value='All' {'selected' if (not is_loc_filter or sensor_id == 'All') else ''}>All Locations</option>"
+    yield f"<option value='All' {'selected' if (not is_loc_filter or sensor_id == 'All') else ''}>{tr('All Locations')}</option>"
     for norm, disp in known_items:
         val = f"loc:{disp}"
         sel = "selected" if sensor_id == val else ""
         yield f"<option value='{val}' {sel}>{disp}</option>"
     yield "</select>"
-    yield "<button type='button' class='dash-theme-trigger' id='dashboardThemeBtn' aria-label='Preview Sensorius dashboard themes'>Theme</button>"
+    yield f"<button type='button' class='dash-theme-trigger' id='dashboardThemeBtn' aria-label='Preview Sensorius dashboard themes'>{tr('Theme')}</button>"
     yield "</form>"
     yield "<div class='astro-box' id='sunBox' aria-live='polite' role='button' tabindex='0' aria-label='Open 29 Day Sun/Moon Position' title='29 Day Sun/Moon Position'>"
     yield "  <div class='astro-card'>"
-    yield "    <div class='astro-title'>Sun Position</div>"
+    yield f"    <div class='astro-title'>{tr('Sun Position')}</div>"
     yield "    <div class='astro-date' id='sunDateLine'>--</div>"
     yield "    <span class='spinner dashboard-card-spinner' aria-hidden='true'></span>"
     yield "    <div class='astro-meta astro-times' id='sunMeta'><span id='sunTimeRise'>--</span><span id='sunTimeNoon'>--</span><span id='sunTimeSet'>--</span></div>"
     yield "    <canvas id='sunPathCanvas' width='204' height='108' aria-label='24 hour sun and moon position chart'></canvas>"
     yield "    <div class='astro-meta astro-times moon-position-times' id='moonPositionMeta'><span id='moonTimeRise'>--</span><span id='moonTimeSet'>--</span></div>"
-    yield "    <div class='astro-title moon-position-title'>Moon Position</div>"
+    yield f"    <div class='astro-title moon-position-title'>{tr('Moon Position')}</div>"
     yield "    <div class='bio-card-actions'>"
     yield "      <button type='button' class='bio-open-btn' id='sunMoon29Btn' aria-label='Open 29 Day Sun/Moon Position' title='View 29 Day Sun/Moon Position'>"
     yield "        <span class='bio-open-btn-label'>29 Day Graph</span>"
@@ -1891,23 +1899,23 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     if weather_forecast_enabled:
         yield "<div class='astro-box forecast-scene-pending' id='weatherForecastBox' aria-live='polite'>"
         yield "  <div class='astro-card'>"
-        yield "    <div class='astro-title'>24 Hour Forecast</div>"
+        yield f"    <div class='astro-title'>{tr('24 Hour Forecast')}</div>"
         yield "    <span class='spinner dashboard-card-spinner' aria-hidden='true'></span>"
         yield "    <div class='astro-date' id='forecastDateLine'>--</div>"
         yield "    <div class='forecast-current'>"
         yield "      <div class='forecast-current-summary' id='forecastOverall' tabindex='0' aria-label='Forecast synopsis'>--</div>"
         yield "      <dl class='forecast-current-grid'>"
-        yield "        <dt>Temp</dt><dd id='forecastTempRange'>--</dd>"
-        yield "        <dt>RH</dt><dd id='forecastRhRange'>--</dd>"
-        yield "        <dt>Wind</dt><dd id='forecastWind' class='forecast-wind-value'>--</dd>"
-        yield "        <dt id='forecastPrecipLabel'>Rain</dt><dd id='forecastPrecipChance'>--</dd>"
+        yield f"        <dt>{tr('Temp')}</dt><dd id='forecastTempRange'>--</dd>"
+        yield f"        <dt>{tr('RH')}</dt><dd id='forecastRhRange'>--</dd>"
+        yield f"        <dt>{tr('Wind')}</dt><dd id='forecastWind' class='forecast-wind-value'>--</dd>"
+        yield f"        <dt id='forecastPrecipLabel'>{tr('Rain')}</dt><dd id='forecastPrecipChance'>--</dd>"
         yield "      </dl>"
         yield "      <div class='forecast-status' id='forecastStatus'></div>"
         yield "    </div>"
         yield "    <div class='forecast-card-actions'>"
-        yield "      <button type='button' class='forecast-open-btn' id='forecastFiveDayBtn' aria-label='Open Caelus weather forecast' title='Caelus Forecast'>"
+        yield f"      <button type='button' class='forecast-open-btn' id='forecastFiveDayBtn' aria-label='Open Caelus weather forecast' title='{tr('Caelus Forecast')}'>"
         yield "        <span class='spinner' aria-hidden='true'></span>"
-        yield "        <span class='forecast-open-btn-label'>Caelus Forecast</span>"
+        yield f"        <span class='forecast-open-btn-label'>{tr('Caelus Forecast')}</span>"
         yield "      </button>"
         yield "    </div>"
         yield "  </div>"
@@ -1925,29 +1933,29 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield "</div>"
     yield "<div class='caelus-moon-overlay' id='caelusMoonOverlay' aria-hidden='true'>"
     yield "  <section class='caelus-moon-dialog' id='caelusMoonDialog' role='dialog' aria-modal='true' aria-labelledby='caelusMoonDialogTitle' tabindex='-1'>"
-    yield "    <header class='caelus-moon-dialog-head'><div class='caelus-moon-dialog-title'><h2 id='caelusMoonDialogTitle'>Lunar Calendar</h2><div class='caelus-moon-view-toggle' role='group' aria-label='Lunar Calendar view mode'><button type='button' class='caelus-moon-view-btn active' id='caelusMoonViewLocal' data-moon-view='local' aria-pressed='true'>Local</button><button type='button' class='caelus-moon-view-btn' id='caelusMoonViewReference' data-moon-view='reference' aria-pressed='false'>Ref</button></div></div><button type='button' class='caelus-moon-close' id='caelusMoonClose' aria-label='Close Lunar Calendar'>×</button></header>"
+    yield f"    <header class='caelus-moon-dialog-head'><div class='caelus-moon-dialog-title'><h2 id='caelusMoonDialogTitle'>{tr('Lunar Calendar')}</h2><div class='caelus-moon-view-toggle' role='group' aria-label='{tr('Lunar Calendar view mode')}'><button type='button' class='caelus-moon-view-btn active' id='caelusMoonViewLocal' data-moon-view='local' aria-pressed='true'>{tr('Local')}</button><button type='button' class='caelus-moon-view-btn' id='caelusMoonViewReference' data-moon-view='reference' aria-pressed='false'>{tr('Ref')}</button></div></div><button type='button' class='caelus-moon-close' id='caelusMoonClose' aria-label='Close Lunar Calendar'>×</button></header>"
     yield "    <p class='caelus-moon-popup-status' id='caelusMoonStatus'>Loading observer-local Moon phases…</p>"
     yield "    <div class='caelus-lunar-layout'>"
     yield "      <div class='caelus-lunar-arc' aria-hidden='true'></div>"
-    yield "      <div class='caelus-lunar-side caelus-lunar-side-left' id='caelusPreviousPhases' aria-label='Previous four Moon phases'></div>"
+    yield f"      <div class='caelus-lunar-side caelus-lunar-side-left' id='caelusPreviousPhases' aria-label='{tr('Previous four Moon phases')}'></div>"
     yield "      <div class='caelus-lunar-current'>"
-    yield "        <p class='caelus-live-label'>Moon now · live</p>"
+    yield f"        <p class='caelus-live-label'>{tr('Moon now · live')}</p>"
     yield "        <canvas id='caelusCurrentMoonDisk' width='192' height='192' role='img'></canvas>"
-    yield "        <h3 id='caelusCurrentMoonName'>Moon</h3>"
-    yield "        <p class='caelus-lunar-current-detail'><strong id='caelusCurrentMoonIllumination'>--</strong> illuminated · lunar day <span id='caelusCurrentMoonAge'>--</span><br><span class='caelus-lunar-local' id='caelusMoonLocalView'>Observer-local orientation</span></p>"
+    yield f"        <h3 id='caelusCurrentMoonName'>{tr('Moon')}</h3>"
+    yield f"        <p class='caelus-lunar-current-detail'><strong id='caelusCurrentMoonIllumination'>--</strong> illuminated · lunar day <span id='caelusCurrentMoonAge'>--</span><br><span class='caelus-lunar-local' id='caelusMoonLocalView'>{tr('Observer-local orientation')}</span></p>"
     yield "      </div>"
-    yield "      <div class='caelus-lunar-side caelus-lunar-side-right' id='caelusUpcomingPhases' aria-label='Upcoming four Moon phases'></div>"
+    yield f"      <div class='caelus-lunar-side caelus-lunar-side-right' id='caelusUpcomingPhases' aria-label='{tr('Upcoming four Moon phases')}'></div>"
     yield "      <p class='caelus-eclipse-line' id='caelusUpcomingEclipse'><strong>Upcoming eclipse:</strong> <span id='caelusUpcomingEclipseText'>Loading…</span></p>"
     yield "      <div class='caelus-lunar-footer'>"
     yield "        <div class='caelus-lunar-timeline' role='img' aria-label='Moon and Sun events from sunrise to the next sunrise'>"
-    yield "          <div class='caelus-lunar-timeline-row caelus-lunar-timeline-row-moon'><span class='caelus-lunar-timeline-title'>Moon</span><div class='caelus-lunar-timeline-track'>"
-    yield "            <span class='caelus-lunar-marker' id='caelusMoonriseMarker'><span>Moonrise</span><strong id='caelusMoonrise'>--</strong></span>"
-    yield "            <span class='caelus-lunar-marker' id='caelusMoonsetMarker'><span>Moonset</span><strong id='caelusMoonset'>--</strong></span>"
+    yield f"          <div class='caelus-lunar-timeline-row caelus-lunar-timeline-row-moon'><span class='caelus-lunar-timeline-title'>{tr('Moon')}</span><div class='caelus-lunar-timeline-track'>"
+    yield f"            <span class='caelus-lunar-marker' id='caelusMoonriseMarker'><span title='{tr('Moonrise')}'>{escape(display_locale.short_label('Moonrise'))}</span><strong id='caelusMoonrise'>--</strong></span>"
+    yield f"            <span class='caelus-lunar-marker' id='caelusMoonsetMarker'><span title='{tr('Moonset')}'>{escape(display_locale.short_label('Moonset'))}</span><strong id='caelusMoonset'>--</strong></span>"
     yield "          </div></div>"
-    yield "          <div class='caelus-lunar-timeline-row caelus-lunar-timeline-row-sun'><span class='caelus-lunar-timeline-title'>Sun</span><div class='caelus-lunar-timeline-track'>"
-    yield "            <span class='caelus-lunar-marker is-start' id='caelusSunriseMarker' style='--timeline-left:0%'><span>Sunrise</span><strong id='caelusMoonSunrise'>--</strong></span>"
-    yield "            <span class='caelus-lunar-marker' id='caelusSunsetMarker'><span>Sunset</span><strong id='caelusMoonSunset'>--</strong></span>"
-    yield "            <span class='caelus-lunar-marker is-end' id='caelusNextSunriseMarker' style='--timeline-left:100%'><span>Next sunrise</span><strong id='caelusNextSunrise'>--</strong></span>"
+    yield f"          <div class='caelus-lunar-timeline-row caelus-lunar-timeline-row-sun'><span class='caelus-lunar-timeline-title'>{tr('Sun')}</span><div class='caelus-lunar-timeline-track'>"
+    yield f"            <span class='caelus-lunar-marker is-start' id='caelusSunriseMarker' style='--timeline-left:0%'><span>{tr('Sunrise')}</span><strong id='caelusMoonSunrise'>--</strong></span>"
+    yield f"            <span class='caelus-lunar-marker' id='caelusSunsetMarker'><span>{tr('Sunset')}</span><strong id='caelusMoonSunset'>--</strong></span>"
+    yield f"            <span class='caelus-lunar-marker is-end' id='caelusNextSunriseMarker' style='--timeline-left:100%'><span>{tr('Next sunrise')}</span><strong id='caelusNextSunrise'>--</strong></span>"
     yield "          </div></div>"
     yield "        </div>"
     yield "        <small id='caelusMoonUpdated'>Updated --</small>"
@@ -2092,10 +2100,8 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
             max_val = _format_stat_value(max_val)
             min_ts = stat.get("min_ts", "--")
             max_ts = stat.get("max_ts", "--")
-            if isinstance(min_ts, str):
-                min_ts = _format_stats_timestamp(min_ts)
-            if isinstance(max_ts, str):
-                max_ts = _format_stats_timestamp(max_ts)
+            min_ts = _format_stats_timestamp(min_ts)
+            max_ts = _format_stats_timestamp(max_ts)
             safe_metric = _safe(metric)
             safe_id = f"{sid}_{safe_metric}"
             metric_display_style = (
@@ -2115,7 +2121,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
             lazy_metric_visual = not default_expanded and metric_pos > 6
             lazy_visual_attr = " data-lazy-metric-visual='1'" if lazy_metric_visual else ""
             yield f"<div class='metric-container' id='{safe_id}_container' data-sensor='{sid}' data-metric='{metric}' data-display-style='{metric_display_style}' data-tile-style='{html_escape(tile_style)}'{lazy_visual_attr}>"
-            yield f"<div class='metric-title'>{metric_title_prefix}{html_escape(config.get('display_label') or metric)} ({config['unit']})</div>"
+            yield f"<div class='metric-title'>{metric_title_prefix}{tr(config.get('display_label') or metric)} ({config['unit']})</div>"
 
             yield "<div class='gauge-container'>"
             if not lazy_metric_visual:
@@ -2136,9 +2142,9 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
 
             yield f"<div class='metric-stats' id='{safe_id}_stats'>"
 
-            yield f"<div>Min<br><small>{min_val} at<br>{min_ts}</small></div>"
-            yield f"<div>Avg<br>{avg_val}</div>"
-            yield f"<div>Max<br><small>{max_val} at<br>{max_ts}</small></div>"
+            yield f"<div>{tr('Min')}<br><small>{tr('{value} at', value=min_val)}<br>{min_ts}</small></div>"
+            yield f"<div>{tr('Avg')}<br>{escape(str(avg_val))}</div>"
+            yield f"<div>{tr('Max')}<br><small>{tr('{value} at', value=max_val)}<br>{max_ts}</small></div>"
 
             yield "</div>"  # metric-stats
             yield "</div>"  # metric-container
@@ -2175,7 +2181,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
         if switch_header_style not in METRIC_TILE_STYLES:
             switch_header_style = "Theme"
         yield f"<div class='sensor-group-header' data-tile-style='{html_escape(switch_header_style)}'>"
-        yield "<h3 id='switches_header' class='sensor-group-title'>SWITCHES</h3>"
+        yield f"<h3 id='switches_header' class='sensor-group-title'>{tr('Switches')}</h3>"
         yield (
             "<div class='sensor-order-wrap' data-sensor-order='__switches__'>"
             "  <button type='button' class='sensor-order-item' data-move='up' data-row-id='__switches__' title='Move Switches row up' aria-label='Move Switches row up'><span aria-hidden='true'>↑</span></button>"
@@ -2195,6 +2201,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     
     # Configuration is inert JSON; executable code lives in versioned assets.
     yield _json_script("dashboard-config", {
+        "displayTimezone": display_timezone,
         "pressureAltitude": pressure_altitude,
         "pressureSensorContext": pressure_sensor_context or {},
         "gaugeConfig": gauge_config,
@@ -2234,7 +2241,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield "      <button type='button' data-dashboard-preview-theme='flower'>Flower</button>"
     yield "      <button type='button' data-dashboard-preview-theme='fruit'>Fruit</button>"
     yield "    </div>"
-    yield "    <button type='button' class='dashboard-theme-return' id='saveDashboardThemeBtn'>Save</button>"
+    yield f"    <button type='button' class='dashboard-theme-return' id='saveDashboardThemeBtn'>{tr('Save')}</button>"
     yield "    <span id='dashboardThemeSaveStatus' role='status' hidden></span>"
     yield "    <button type='button' class='dashboard-theme-return' id='closeDashboardThemeBtn'>Return to Dashboard</button>"
     yield "  </div>"
@@ -2321,8 +2328,11 @@ def core_helpers_html() -> str:
         "</script>"
     )
 
-def render_graph_modal(switch_installed=None, gauge_config=None):
+def render_graph_modal(switch_installed=None, gauge_config=None, display_locale=DisplayLocale()):
     """Yield the graph and switch-event modal markup and scripts."""
+    def tr(message, **values):
+        return escape(display_locale.translate(message, **values))
+
     # Read tz offset/name from system settings for client display/normalization
     try:
         from .saiSettings import saiSettings
@@ -2378,12 +2388,12 @@ def render_graph_modal(switch_installed=None, gauge_config=None):
     yield "<div id='fullscreen_graph_container' aria-label='Sensorius Graphum workspace'>"
     yield "  <header class='fullscreen-graph-header'>"
     yield "    <h1 class='fullscreen-graph-title'>Sensorius Graphum</h1>"
-    yield "    <button id='fullscreen_graph_dashboard' title='Return to dashboard' onclick='closeFullscreenGraph()' type='button' aria-label='Return to dashboard'>&times;</button>"
+    yield f"    <button id='fullscreen_graph_dashboard' title='{tr('Return to dashboard')}' onclick='closeFullscreenGraph()' type='button' aria-label='{tr('Return to dashboard')}'>&times;</button>"
     yield "  </header>"
     yield "  <div class='fullscreen-graph-body'>"
-    yield "    <aside class='fullscreen-graph-controls' aria-label='Graph selections'>"
+    yield f"    <aside class='fullscreen-graph-controls' aria-label='{tr('Graph selections')}'>"
     yield "      <section class='graph-control-section'>"
-    yield "        <h2 class='graph-control-heading'>Time range</h2>"
+    yield f"        <h2 class='graph-control-heading'>{tr('Time range')}</h2>"
     yield "        <div class='fullscreen-time-grid'>"
     range_rows = [
         [("1Hr", "1h"), ("3Hr", "3h"), ("6Hr", "6h"), ("12Hr", "12h")],
@@ -2402,10 +2412,11 @@ def render_graph_modal(switch_installed=None, gauge_config=None):
         for label, val in visible_options:
             checked_attr = " checked" if val == "24h" else ""
             custom_flag = "true" if val == "custom" else "false"
+            accessible_name = f" aria-label='{tr('Custom time range')}'" if val == "custom" else ""
             yield (
-                f"          <label><input type='radio' name='range' value='{val}'{checked_attr} "
+                f"          <label><input type='radio' name='range' value='{val}'{checked_attr}{accessible_name} "
                 f"onchange='toggleCustomTime({custom_flag}); scheduleFullscreenGraphRefresh()'>"
-                f"<span>{label}</span></label>"
+                f"<span>{escape(display_locale.short_label(label))}</span></label>"
             )
     yield "        </div>"
     yield "        <div id='custom_time_inputs' class='custom-time-inputs' style='display:none;'>"
@@ -2416,25 +2427,25 @@ def render_graph_modal(switch_installed=None, gauge_config=None):
     yield "          <label for='astral_select'>Astral</label>"
     yield "          <select id='astral_select' title='Astral graph selection' onchange='scheduleFullscreenGraphRefresh()'>"
     yield "        <option value='none'>None</option>"
-    yield "        <option value='sun'>Sun</option>"
-    yield "        <option value='moon'>Moon</option>"
+    yield f"        <option value='sun'>{tr('Sun')}</option>"
+    yield f"        <option value='moon'>{tr('Moon')}</option>"
     yield "        <option value='sun_moon'>Sun &amp; Moon</option>"
     yield "          </select>"
     yield "        </div>"
     yield "      </section>"
     yield "      <section class='graph-control-section'>"
-    yield "        <h2 class='graph-control-heading'><span>Sensors &amp; metrics</span><span id='graphSelectionCount'>0 of 4</span></h2>"
-    yield "        <div id='fullscreenSensorOptions' class='graph-option-list'><div class='graph-control-note'>Loading sensors…</div></div>"
+    yield f"        <h2 class='graph-control-heading'><span>{tr('Sensors & metrics')}</span><span id='graphSelectionCount'>{tr('{count} of {limit}', count=0, limit=4)}</span></h2>"
+    yield f"        <div id='fullscreenSensorOptions' class='graph-option-list'><div class='graph-control-note'>{tr('Loading sensors…')}</div></div>"
     yield "      </section>"
     yield "      <section class='graph-control-section'>"
-    yield "        <h2 class='graph-control-heading'>Switches</h2>"
+    yield f"        <h2 class='graph-control-heading'>{tr('Switches')}</h2>"
     yield "        <div id='fullscreenSwitchOptions' class='graph-option-list'></div>"
     yield "        <p class='graph-control-note'>Select up to four observations total. Switches appear as ON/OFF transition markers.</p>"
     yield "      </section>"
     yield "    </aside>"
     yield "    <main class='fullscreen-graph-main'>"
     yield "      <div class='fullscreen-graph-summary'>"
-    yield "        <div><h2 id='fullscreenGraphRangeTitle'>Last 24 hours</h2><span id='graphLoadingState'>Updating graph…</span></div>"
+    yield f"        <div><h2 id='fullscreenGraphRangeTitle'>{tr('Last {count} hours', count=24)}</h2><span id='graphLoadingState'>{tr('Updating graph…')}</span></div>"
     yield "        <div id='fullscreenSelectedChips' aria-live='polite'></div>"
     yield "      </div>"
     yield "      <div id='fullscreen_graph_stack'>"

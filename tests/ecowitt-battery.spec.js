@@ -50,7 +50,7 @@ for (const station of [sid, 'weewx-station', 'custom-weather-station', 'acurite-
         const bounds = await footer.boundingBox();
         const icon = await battery.boundingBox();
         expect(icon.x + icon.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
-        expect(await battery.locator('img').evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
+        await expect.poll(() => battery.locator('img').evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(`battery-${state.toLowerCase()}-${width}.png`), fullPage: true });
       }
       payload = { ok: true, sensor_id: 'aht-pr-check', display_metrics: [] };

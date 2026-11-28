@@ -18,7 +18,7 @@ for (const sid of ['weewx-station', 'custom-weather-station']) {
       await page.evaluate(() => window.updateGauges({ ignoreVisibility: true, ignoreModal: true }));
       await expect(icon).toHaveAttribute('src', `/ui_static/icons/battery-${expected.toLowerCase()}.svg`);
       await expect(icon).toHaveAttribute('alt', `Battery Status: ${expected}`);
-      expect(await icon.evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
+      await expect.poll(() => icon.evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
     }
     await page.screenshot({ path: testInfo.outputPath('weewx-battery.png') });
   });

@@ -24,10 +24,13 @@ from sensorius.saiDataLogger import BiodynamicStorageError
 class _Settings:
     def __init__(self, biodynamic_calendar_theme: str = "garden_tools"):
         self.biodynamic_calendar_theme = biodynamic_calendar_theme
+        self.language_mode = "system"
 
-    def get_setting(self, section, key, default=None):
+    def get_setting(self, section, key, default=None, *, reload_if_changed=False):
         if section == "Display" and key == "biodynamic_calendar_theme":
             return self.biodynamic_calendar_theme
+        if section == "Display" and key == "language_mode":
+            return self.language_mode
         return default
 
     def resolve_astral_location(self, **_kwargs):
@@ -229,8 +232,8 @@ def test_integrated_assets_use_namespaced_routes_and_dashboard_navigation():
     assert ".bd-site-footer {\n    display: none !important;" in stylesheet
     assert "Sun/Moon Position</h2>" not in template
     assert "Moon Phase</h2>" not in template
-    assert '<h2 id="cosmicAttributesTitle">Moon Attributes</h2>' in template
-    assert '<h2 id="planetaryAspectsTitle">Planetary Aspects</h2>' in template
+    assert "calendar_text('Moon Attributes')" in template
+    assert "calendar_text('Planetary Aspects')" in template
     assert 'class="hero-calendar-mark"' in template
     assert '/ui_static/biodynamic_calendar/bd-calendar-icon-512.png' in template
     assert "--top-middle-col: 214px;" in stylesheet
@@ -374,13 +377,24 @@ async def test_integrated_calendar_page_and_month_api_render(monkeypatch):
         },
     )
     monkeypatch.setattr(calendar_app, "get_astro_payload", lambda *, config: {"ok": True, "tz": config.timezone_name})
+    from sensorius.biodynamic_calendar import core
+
+    summary_builds = []
+
+    def fake_astro(**kwargs):
+        summary_builds.append(kwargs["target_date"])
+        return {"ok": True, "sunrise": "06:45", "moon_phase_label": "Full Moon", "moon_lit_pct": 99.5}
+
+    monkeypatch.setattr(core, "get_astro_payload", fake_astro)
+    monkeypatch.setattr(core, "get_biodynamic_payload", calendar_app.get_biodynamic_payload)
     app = FastAPI()
     app.state.templates = Jinja2Templates(directory=str(root / "ui_templates"))
     router = APIRouter()
+    settings = _Settings("winter")
     service = calendar_app.register_biodynamic_calendar_routes(
         router,
         app=app,
-        settings=_Settings("winter"),
+        settings=settings,
         data_logger=_Logger(),
     )
     service._legacy_import_done = True
@@ -389,6 +403,23 @@ async def test_integrated_calendar_page_and_month_api_render(monkeypatch):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         page = await client.get("/calendar")
         payload = await client.get("/api/biodynamic-calendar-app/calendar?month=2026-03")
+        french = await client.get("/calendar", headers={"Accept-Language": "fr-FR"})
+        assert french.headers["content-language"] == "fr-CA"
+        assert french.headers["vary"] == "Accept-Language"
+        assert "<summary>Résumé</summary>" in french.text
+        settings.language_mode = "english"
+        english = await client.get("/calendar", headers={"Accept-Language": "fr-FR"})
+        assert english.headers["content-language"] == "en-US"
+        assert "<summary>Summary</summary>" in english.text
+
+        endpoint = "/api/biodynamic-calendar-app/daily-summary?day=2026-03-01"
+        summary = await client.get(endpoint, headers={"Accept-Language": "fr-FR"})
+        assert summary.json() == (await client.get(endpoint)).json()
+        assert "Sunrise: 06:45" in summary.json()["summary"]
+        assert summary.json()["summary_sections"][1][2] == {
+            "text": "Sunrise: {time}", "values": {"time": {"kind": "clock", "value": "06:45", "english": None}},
+        }
+        assert summary_builds == [date(2026, 3, 1)]
 
     assert page.status_code == 200
     assert '<a class="dashboard-return" id="dashboardReturn" href="/?dashboard_return=true"' in page.text

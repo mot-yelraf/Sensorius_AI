@@ -24,10 +24,10 @@ test('rendered scripts and extracted application assets contain no JavaScript co
       checkScript(script.source, script.type === 'module' ? 'module' : 'script');
     }
   }
-  for (const name of ['dashboard_runtime.js', 'graph_workspace.js', 'metric_visuals.js', 'automation_library.js', 'automation_transfer.js']) {
+  for (const name of ['dashboard_runtime.js', 'graph_workspace.js', 'localization.js', 'metric_visuals.js', 'automation_library.js', 'automation_transfer.js']) {
     const asset = await request.get(`/ui_static/js/${name}`);
     expect(asset.ok()).toBeTruthy();
-    checkScript(await asset.text(), name === 'graph_workspace.js' ? 'script' : 'module');
+    checkScript(await asset.text(), ['graph_workspace.js', 'localization.js'].includes(name) ? 'script' : 'module');
   }
   const comments = [];
   parse('const x = 1; // forbidden\n/* forbidden */ const y = 2;', { ecmaVersion: 'latest', onComment: comments });

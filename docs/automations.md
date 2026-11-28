@@ -3,7 +3,9 @@
 Automations are configured from **General Settings > Automations** and evaluated
 by the switch controller monitors.
 Local GPIO relays and remote Nodus switches share the same controller contract,
-so automation rules use the same behavior for both.
+so automation rules use the same behavior for both. The Saved Automations and
+rule editor controls follow **Language & Region**. Rules use the same
+condition and action values across display languages.
 
 **Saved Automations** starts with four collapsible sections: **Indoor**, **Outdoor**,
 **Greenhouse**, and **Other**, styled like the other settings sections.

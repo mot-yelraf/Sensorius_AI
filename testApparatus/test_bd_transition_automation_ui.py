@@ -30,13 +30,13 @@ def test_calendar_condition_serializes_selectors_and_loads_legacy_bd_rules():
         repo_root / "ui_static" / "js" / "advanced_automation.js"
     ).read_text(encoding="utf-8")
 
-    assert '<option value="calendar">Calendar</option>' in js_text
-    assert '<option value="date_range">Stage Date Range</option>' in js_text
-    assert '<option value="datetime_range">Stage Date/Time Range</option>' in js_text
+    assert '["calendar", "Calendar"]' in js_text
+    assert '["date_range", "Stage Date Range"]' in js_text
+    assert '["datetime_range", "Stage Date/Time Range"]' in js_text
     assert 'return { type:"calendar", calendar_kind:' in js_text
     assert 'cond?.type === "bd_transitions" ? "calendar"' in js_text
     assert 'opt.value = "none";' in js_text
-    assert 'opt.textContent = "Alert";' in js_text
+    assert 'opt.textContent = t("Alert");' in js_text
     assert 'type: "none"' in js_text
     assert "appendNoneOption();" in js_text
 
@@ -60,11 +60,11 @@ def test_switch_action_controls_use_operator_facing_restore_labels():
         repo_root / "ui_static" / "js" / "advanced_automation.js"
     ).read_text(encoding="utf-8")
 
-    assert 'setLab.textContent = "Set State";' in js_text
-    assert 'revertLab.textContent = "Restore Action";' in js_text
-    assert '<option value="previous_state">To previous state</option>' in js_text
-    assert '<option value="do_nothing">Leave at set state</option>' in js_text
-    assert 'delayLab.textContent = "Delay Action (secs)";' in js_text
+    assert 'setLab.textContent = t("Set State");' in js_text
+    assert 'revertLab.textContent = t("Restore Action");' in js_text
+    assert '["previous_state", "To previous state"]' in js_text
+    assert '["do_nothing", "Leave at set state"]' in js_text
+    assert 'delayLab.textContent = t("Delay Action (secs)");' in js_text
 
 
 def test_none_actor_is_available_for_astral_and_other_conditions():

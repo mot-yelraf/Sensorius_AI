@@ -229,10 +229,10 @@ def _period_name(hour: int) -> str:
     return "overnight"
 
 
-def _overall_summary(rows: list[dict[str, Any]]) -> str:
+def _overall_summary_message(rows: list[dict[str, Any]]) -> tuple[str, dict[str, str]]:
     """Describe the day's early sky and most likely precipitation period."""
     if not rows:
-        return "Forecast unavailable"
+        return "Forecast unavailable", {}
     third = max(1, len(rows) // 3)
     early_clouds = [float(row["cloud"]) for row in rows[:third] if row.get("cloud") is not None]
     average_cloud = sum(early_clouds) / len(early_clouds) if early_clouds else None
@@ -258,8 +258,8 @@ def _overall_summary(rows: list[dict[str, Any]]) -> str:
             late_average = sum(late_clouds) / len(late_clouds)
             late = "Clear" if late_average < 20 else "Mostly clear" if late_average < 45 else "Partly cloudy" if late_average < 75 else "Cloudy"
             if late != opening:
-                return f"{opening} early, {late.lower()} late"
-        return f"{opening} early"
+                return "{opening} early, {later} late", {"opening": opening, "later": late}
+        return "{opening} early", {"opening": opening}
     periods = Counter(
         _period_name(int(row.get("local_hour") or 0))
         for row in wet_rows
@@ -271,7 +271,9 @@ def _overall_summary(rows: list[dict[str, Any]]) -> str:
         intensity = "snow/sleet"
     elif any("thunder" in forecast_condition(row).lower() for row in wet_rows):
         intensity = "thunderstorms"
-    return f"{opening} early, {intensity} {wet_period}"
+    return "{opening} early, {precipitation} {period}", {
+        "opening": opening, "precipitation": intensity, "period": wet_period,
+    }
 
 
 def _date_label(local_date: date) -> str:
@@ -286,12 +288,15 @@ def _summarize_hours(hours: list[dict[str, Any]], *, label: str = "") -> dict[st
         for value in (_normalize_probability(hour.get("precip_probability")) for hour in hours)
         if value is not None
     ]
+    message, values = _overall_summary_message(hours)
+    summary = message.format(**{key: value.lower() if key == "later" else value for key, value in values.items()})
     return {
         "label": label,
         "condition": Counter(forecast_condition(row) for row in hours).most_common(1)[0][0] if hours else "Forecast unavailable",
         "precip_label": "Snow chance" if any(any(word in forecast_condition(row).lower() for word in ("snow", "sleet")) for row in hours) else "Rain chance",
-        "forecast": _overall_summary(hours),
-        "overall": _overall_summary(hours),
+        "forecast": summary,
+        "overall": summary,
+        "summary_message": [message, values],
         "temp_range": _format_temp_range(hours),
         "wind": _format_wind(hours),
         "rh_range": _format_rh_range(hours),

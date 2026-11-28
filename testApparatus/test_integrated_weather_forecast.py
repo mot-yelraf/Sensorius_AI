@@ -43,7 +43,7 @@ class _Settings:
         ("Astral", "LOCATION_NAME"): "Silver City",
     }
 
-    def get_setting(self, section, key, default=None):
+    def get_setting(self, section, key, default=None, *, reload_if_changed=False):
         return self.values.get((section, key), default)
 
     def resolve_astral_location(self, **_kwargs):
@@ -292,8 +292,7 @@ def test_caelus_header_shows_living_weather_and_attribution():
     css = (ROOT / "ui_static" / "weather_forecast" / "app.css").read_text()
     javascript = (ROOT / "ui_static" / "weather_forecast" / "app.js").read_text()
 
-    assert '<p class="eyebrow">Living Weather</p>' in template
-    assert template.index('<p class="eyebrow">Living Weather</p>') < template.index('data-open-caelus-theme')
+    assert template.index("forecast_text('Living Weather')") < template.index('data-open-caelus-theme')
     assert 'data-open-caelus-theme aria-label="Preview Caelus themes">Theme</button>' in template
     assert 'id="caelusThemeView"' in template
     assert 'data-caelus-preview-theme="pollinator"' in template
@@ -559,6 +558,11 @@ async def test_integrated_weather_routes_render_dashboard_and_namespaced_apis(mo
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         page = await client.get("/weather-forecast")
+        french = await client.get("/weather-forecast?force_refresh=true", headers={"Accept-Language": "fr-FR"})
+        assert french.headers["content-language"] == "fr-CA"
+        assert french.headers["vary"] == "Accept-Language"
+        assert "Prévisions du jour" in french.text
+        assert "Températures de" in french.text
         current = await client.get("/api/weather-forecast-app/current-readings")
         forecast = await client.get("/api/weather-forecast-app/forecast")
 
@@ -893,8 +897,30 @@ def test_synopsis_prefers_nws_native_text_with_generated_fallback():
     }]}
     result = weather_app.build_weather_display_forecast(payload, "Metric")
     assert result["synopsis"] == "This Afternoon (NWS · original units): Sunny, with a high near 80."
+    french = weather_app.build_weather_display_forecast(
+        payload, "Metric", display_locale=weather_app.DisplayLocale("fr-CA", "fr-FR")
+    )
+    assert french["synopsis"] == "Ensoleillé. Températures de 20 à 20°C."
+    assert "Sunny" in payload["hourly"][0]["narrative"]
     del payload["hourly"][0]["narrative"]
     assert "Temperatures 20–20°C" in weather_app.build_weather_display_forecast(payload, "Metric")["synopsis"]
+
+
+def test_daily_forecast_localizes_the_generated_summary():
+    from sensorius.saiWeatherForecast import _summarize_hours
+
+    day = _summarize_hours([
+        {"condition": "Clear", "cloud": 5, "local_hour": 8},
+        {"condition": "Rain showers", "precip_mm": 2, "local_hour": 13},
+    ])
+    forecast = {"ok": True, "days": [day]}
+    english = weather_app.build_weather_display_forecast(forecast)
+    french = weather_app.build_weather_display_forecast(
+        forecast, display_locale=weather_app.DisplayLocale("fr-CA", "fr-FR")
+    )
+    assert english["days"][0]["summary"] == "Clear early, light rain/showers afternoon"
+    assert french["days"][0]["summary"] == "Dégagé en début de période, avec pluie faible ou averses l’après-midi"
+    assert day["forecast"] == english["days"][0]["summary"]
 
 
 @pytest.mark.parametrize('symbol,is_day,expected', [

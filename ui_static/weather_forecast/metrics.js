@@ -2,6 +2,7 @@ import { renderWindRose, gaugeZonesBackgroundMicro, convertMetricValue } from '/
 import { pressureGaugeConfig } from '/ui_static/js/pressure_gauges.js';
 import { startRainGauges } from '/ui_static/js/rain_gauges.js';
 
+const { translate: t } = window.sensoriusLocale;
 const grid = document.getElementById('stationMetricGrid');
 const cards = new Map();
 const windCharts = new Map();
@@ -87,8 +88,8 @@ function setMode(card, mode) {
 
 function updateTitle(card) {
   const graph = card.mode !== 'Gauge';
-  const prefix = graph ? (card.mode === 'Graph6hr' ? '6hr ' : '24hr ') : '';
-  const name = graph && card.metric.config.render === 'compass' ? 'Wind-Rose' : card.metric.name;
+  const prefix = graph ? `${t(card.mode === 'Graph6hr' ? '6hr' : '24hr')} ` : '';
+  const name = t(graph && card.metric.config.render === 'compass' ? 'Wind-Rose' : card.metric.name);
   const unit = graph && card.metric.config.render === 'compass' ? '' : card.metric.config.unit;
   card.title.textContent = `${prefix}${name}${unit ? ` (${unit})` : ''}`;
 }
@@ -302,7 +303,7 @@ function update(payload) {
     try { stationExpanded = sessionStorage.getItem(expansionKey()) === 'true'; } catch (_) {}
   }
   const label = String(payload.sensor_id || '').toUpperCase().replace(/^(ECOWITT|ACURITE)-([A-Z0-9]+)$/, (_, prefix, id) => `${prefix}-${id.slice(-6)}`);
-  if (stationLabel) stationLabel.textContent = label ? `${label} · ${payload.location || 'Weather Station'}` : 'Weather Station metrics';
+  if (stationLabel) stationLabel.textContent = label ? `${label} · ${payload.location || t('Weather Station')}` : t('Weather Station metrics');
   if (stationToggle) stationToggle.dataset.tileStyle = payload.metric_tile_style || 'Theme';
   const layout = payload.metric_layout || {};
   grid.style.setProperty('--container-width', layout.container_width || '260px');

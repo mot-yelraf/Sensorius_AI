@@ -76,7 +76,10 @@ def test_settings_dialogs_use_titlebar_close_controls_without_dashboard_buttons(
             'class="onboard-title settings-modal-header"' in template
         ) or 'class="system-settings-header settings-modal-header"' in template
         assert 'title="Close"' in template
-        assert 'aria-label="Close ' in template
+        if template_name == "system_settings.html":
+            assert 'aria-label="{{ tr(\'Close General Settings\') }}"' in template
+        else:
+            assert 'aria-label="Close ' in template
 
     calibration_js = (repo_root / "ui_static/js/system_calibration.js").read_text(encoding="utf-8")
     assert 'modalEl.querySelector("#sysCalCloseBtn")' in calibration_js

@@ -1,10 +1,13 @@
 <!doctype html>
-<html lang="en">
+{% macro forecast_text(message) -%}{{ display_locale.translate(message) if display_locale is defined else message }}{%- endmacro %}
+<html lang="{{ display_locale.language if display_locale is defined else 'en-US' }}" dir="{{ display_locale.direction if display_locale is defined else 'ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#123c45">
-  <title>Weather Forecast {{ app_version }}</title>
+  <title>{{ forecast_text('Weather Forecast') }} {{ app_version }}</title>
+  <script id="display-locale" type="application/json">{{ (display_locale.bootstrap() if display_locale is defined else {}) | tojson }}</script>
+  <script src="/ui_static/js/localization.js?v={{ app_version }}"></script>
   <link rel="stylesheet" href="/ui_static/weather_forecast/app.css?v={{ app_version }}">
   <link rel="stylesheet" href="/ui_static/weather_forecast/metrics.css?v={{ app_version }}">
   <link rel="stylesheet" href="/ui_static/css/metric_tile_finishes.css?v={{ app_version }}">
@@ -32,12 +35,12 @@
         <div class="caelus-title-line">
           <img class="caelus-brand-icon" src="/ui_static/weather_forecast/caelus-weather-compass-titled.png?v={{ app_version }}" alt="Caelus" width="52" height="52">
           <div class="caelus-brand-copy">
-            <p class="eyebrow">Living Weather</p>
+            <p class="eyebrow">{{ forecast_text('Living Weather') }}</p>
             <p class="caelus-attribution">Created by Peace Hill Studios</p>
           </div>
           <button type="button" class="caelus-theme-trigger" data-open-caelus-theme aria-label="Preview Caelus themes">Theme</button>
         </div>
-        <h1 id="station-title">{{ location.name or 'Your weather, alive.' }}</h1>
+        <h1 id="station-title">{{ location.name or forecast_text('Your weather, alive.') }}</h1>
         <p class="station-subtitle" id="stationSubtitle">
           {% if latest.ok %}{{ latest.sensor_id }} · Last observation <time datetime="{{ latest.timestamp }}">{{ latest_observation_time }}</time>
           {% elif settings.sensor_id %}Waiting for readings from {{ settings.sensor_id }}
@@ -46,31 +49,31 @@
       </div>
     </section>
 
-    <section class="conditions-row" id="conditions" aria-label="Weather overview">
+    <section class="conditions-row" id="conditions" aria-label="{{ forecast_text('Weather overview') }}">
       <article class="glass-card readings-panel" data-current-readings data-refresh-interval-sec="{{ latest.refresh_interval_sec | default(60) }}">
-        <div class="card-heading"><div><p class="eyebrow">Current readings</p><h2 data-readings-sensor>{{ latest.location or latest.sensor_id or 'Sensor not selected' }}</h2></div><span class="weather-badge" data-readings-badge>{{ 'Live' if latest.ok else 'Waiting' }}</span></div>
+        <div class="card-heading"><div><p class="eyebrow">{{ forecast_text('Current readings') }}</p><h2 data-readings-sensor>{{ latest.location or latest.sensor_id or forecast_text('Sensor not selected') }}</h2></div><span class="weather-badge" data-readings-badge>{{ 'Live' if latest.ok else 'Waiting' }}</span></div>
         {% set display_metrics = latest.display_metrics | default([]) %}
         {% set primary_metric = display_metrics[0] if display_metrics else none %}
-        <div class="reading-hero"><div class="weather-symbol compact-symbol" aria-hidden="true"><span class="symbol-sun"></span><span class="symbol-cloud"></span></div><div class="reading-primary"><span class="temperature-number" data-readings-primary-value>{{ reading(primary_metric.value if primary_metric else none) }}</span><span class="temperature-unit" data-readings-primary-unit>{{ primary_metric.unit if primary_metric else '' }}</span><p data-readings-primary-name>{{ primary_metric.name if primary_metric else 'No Display Metrics configured' }}</p><div class="current-thermal" data-readings-thermal{% if not latest.thermal_metrics %} hidden{% endif %}>{% for metric in latest.thermal_metrics | default([]) %}<div><span>{{ metric.name }}</span><strong>{{ reading(metric.value, ' ' ~ metric.unit) }}</strong></div>{% endfor %}</div></div></div>
+        <div class="reading-hero"><div class="weather-symbol compact-symbol" aria-hidden="true"><span class="symbol-sun"></span><span class="symbol-cloud"></span></div><div class="reading-primary"><span class="temperature-number" data-readings-primary-value>{{ reading(primary_metric.value if primary_metric else none) }}</span><span class="temperature-unit" data-readings-primary-unit>{{ primary_metric.unit if primary_metric else '' }}</span><p data-readings-primary-name>{{ forecast_text(primary_metric.name if primary_metric else 'No Display Metrics configured') }}</p><div class="current-thermal" data-readings-thermal{% if not latest.thermal_metrics %} hidden{% endif %}>{% for metric in latest.thermal_metrics | default([]) %}<div><span>{{ forecast_text(metric.name) }}</span><strong>{{ reading(metric.value, ' ' ~ metric.unit) }}</strong></div>{% endfor %}</div></div></div>
         <div class="current-reading-list" data-readings-list>
-          {% for metric in display_metrics[1:] %}<div><span>{{ metric.name }}</span><strong>{{ reading(metric.value, (' ' ~ metric.unit) if metric.unit else '') }}</strong></div>{% endfor %}
+          {% for metric in display_metrics[1:] %}<div><span>{{ forecast_text(metric.name) }}</span><strong>{{ reading(metric.value, (' ' ~ metric.unit) if metric.unit else '') }}</strong></div>{% endfor %}
         </div>
         <footer class="station-state readings-footer {{ 'is-live' if latest.ok else 'is-waiting' }}" data-readings-footer><span class="status-dot"></span><span data-readings-status>{{ 'Station reporting' if latest.ok else 'Sensor standing by' }}</span><span class="readings-battery" data-readings-battery{% if not (latest.is_ecowitt or latest.is_weewx or latest.is_acurite or latest.is_usb_weather) %} hidden{% endif %}>Battery Status <img data-battery-icon src="/ui_static/icons/battery-{{ (latest.battery_status | default('UNKNOWN')).lower() }}.svg" alt="Battery Status: {{ latest.battery_status | default('UNKNOWN') }}" title="Battery Status: {{ latest.battery_status | default('UNKNOWN') }}" width="26" height="18"></span></footer>
       </article>
 
       {% set severe = forecast.severe_weather | default({}) %}
       <article class="glass-card forecast-panel{{ ' severe-weather-active' if severe.active else '' }}">
-        <div class="card-heading"><div><p class="eyebrow">Today’s forecast</p><h2>{{ forecast.condition }}</h2></div><span class="provider-label">{{ forecast.provider_label }}</span></div>
+        <div class="card-heading"><div><p class="eyebrow">{{ forecast_text("Today’s forecast") }}</p><h2>{{ forecast.condition }}</h2></div><span class="provider-label">{{ forecast.provider_label }}</span></div>
         {% if forecast.ok %}
           <div class="forecast-summary">
             <span class="forecast-main-icon">{{ weather_icon(forecast.icon_key, forecast.condition) }}</span>
             <div class="forecast-summary-content">
-              <div class="forecast-ranges"><span><strong>{{ reading(forecast.low, forecast.temperature_unit) }}–{{ reading(forecast.high, forecast.temperature_unit) }}</strong>Temperature</span><span><strong>{{ forecast.rh_range }}</strong>RH</span><span><strong>{{ forecast.wind_range }}</strong>Wind</span><span><strong>{{ reading(forecast.precip_probability, '%') }}</strong> {{ forecast.precip_label }}</span></div>
+              <div class="forecast-ranges"><span><strong>{{ reading(forecast.low, forecast.temperature_unit) }}–{{ reading(forecast.high, forecast.temperature_unit) }}</strong>{{ forecast_text('Temperature') }}</span><span><strong>{{ forecast.rh_range }}</strong>{{ forecast_text('RH') }}</span><span><strong>{{ forecast.wind_range }}</strong>{{ forecast_text('Wind') }}</span><span><strong>{{ reading(forecast.precip_probability, '%') }}</strong> {{ forecast_text(forecast.precip_label) }}</span></div>
               <div class="forecast-history" data-weather-history data-unit-system="{{ forecast.unit_system }}" aria-label="Historical minima, maxima and averages">
-                <a class="forecast-history-label" href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener noreferrer">Historical Min, Max, Avg since 1991</a>
+                <a class="forecast-history-label" href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener noreferrer">{{ forecast_text('Historical Min, Max, Avg since 1991') }}</a>
                 <div class="forecast-ranges"><span data-history-value="temperature_c" aria-label="Historical minimum, maximum and average temperature"><span>Min —</span><span>Max —</span><span>Avg —</span></span><span data-history-value="humidity_pct" aria-label="Historical minimum, maximum and average relative humidity"><span>Min —</span><span>Max —</span><span>Avg —</span></span><span data-history-value="wind_kmh" aria-label="Historical minimum, maximum and average wind speed"><span>Min —</span><span>Max —</span><span>Avg —</span></span><span data-history-value="rain_mm" aria-label="Historical minimum, maximum and average rainfall amount"><span>Min —</span><span>Max —</span><span>Avg —</span></span></div>
               </div>
-              <p class="forecast-synopsis" tabindex="0" aria-live="polite" aria-label="Forecast synopsis" data-normal-synopsis="{{ forecast.synopsis }}">{{ severe.message if severe.active else forecast.synopsis }}</p>
+              <p class="forecast-synopsis" tabindex="0" aria-live="polite" aria-label="{{ forecast_text('Forecast synopsis') }}" data-normal-synopsis="{{ forecast.synopsis }}">{{ severe.message if severe.active else forecast.synopsis }}</p>
             </div>
           </div>
           {% set hour_count = forecast.hours | length %}
@@ -83,11 +86,11 @@
           <p class="hourly-page-status" data-hourly-status aria-live="polite">Hours 1–{{ 8 if hour_count > 8 else hour_count }} of {{ hour_count }}</p>
           {% if forecast.stale %}<p class="forecast-meta">Cached forecast · provider temporarily unavailable</p>{% endif %}
           {% if forecast.days %}
-          <div class="future-heading"><span>Looking ahead</span></div>
+          <div class="future-heading"><span>{{ forecast_text('Looking ahead') }}</span></div>
           <div class="daily-strip">
             {% for day in forecast.days %}
             <article class="forecast-day">
-              <time datetime="{{ day.date }}">{{ day.label }}</time>
+              <time datetime="{{ day.date }}" data-forecast-date="{{ day.date }}">{{ day.label }}</time>
               <span>{{ weather_icon(day.icon_key, day.condition) }}</span>
               <strong aria-label="Temperature range">{{ day.temp_range }}</strong>
               <small class="forecast-day-stat">RH {{ day.rh_range }}</small>
@@ -101,17 +104,17 @@
       </article>
 
       <article class="glass-card daylight-card">
-        <div class="card-heading compact"><div><p class="eyebrow">Sunlight today</p><h2 id="daylightDuration">{{ moon.get('daylight_duration', '—') }}</h2></div><span class="sun-state" id="sunState">{{ 'Sun above horizon' if moon.get('sun_is_up', false) else 'Sun below horizon' }}</span></div>
+        <div class="card-heading compact"><div><p class="eyebrow">{{ forecast_text('Sunlight today') }}</p><h2 id="daylightDuration">{{ moon.get('daylight_duration', '—') }}</h2></div><span class="sun-state" id="sunState">{{ forecast_text('Sun above horizon' if moon.get('sun_is_up', false) else 'Sun below horizon') }}</span></div>
         <div class="daylight-orbit" aria-hidden="true"><span class="daylight-sun" id="daylightSun" data-daylight-progress="{{ moon.get('daylight_progress', 0) }}">☀</span></div>
-        <dl class="daylight-times"><div><dt>Sunrise</dt><dd id="mapSunriseTime">{{ moon.get('sunrise_display', moon.sunrise) }}</dd></div><div><dt>Solar noon</dt><dd id="solarNoonTime">{{ moon.get('solar_noon_display', moon.get('solar_noon', '—')) }}</dd></div><div><dt>Sunset</dt><dd id="mapSunsetTime">{{ moon.get('sunset_display', moon.sunset) }}</dd></div></dl>
+        <dl class="daylight-times"><div><dt>{{ forecast_text('Sunrise') }}</dt><dd id="mapSunriseTime">{{ moon.get('sunrise_display', moon.sunrise) }}</dd></div><div><dt>{{ forecast_text('Solar noon') }}</dt><dd id="solarNoonTime">{{ moon.get('solar_noon_display', moon.get('solar_noon', '—')) }}</dd></div><div><dt>{{ forecast_text('Sunset') }}</dt><dd id="mapSunsetTime">{{ moon.get('sunset_display', moon.sunset) }}</dd></div></dl>
         <section class="daylight-detail-section" aria-labelledby="nextSeasonHeading">
-          <h3 id="nextSeasonHeading">Next seasonal event</h3>
-          <p class="next-season-note"><strong id="nextSeasonLabel">{{ moon.get('next_season_label', '—') }}</strong><time id="nextSeasonDate" datetime="{{ moon.get('next_season_at', '') }}">{{ moon.get('next_season_date', '—') }}</time></p>
+          <h3 id="nextSeasonHeading">{{ forecast_text('Next seasonal event') }}</h3>
+          <p class="next-season-note"><strong id="nextSeasonLabel">{{ forecast_text(moon.get('next_season_label', '—')) }}</strong><time id="nextSeasonDate" datetime="{{ moon.get('next_season_at', '') }}">{{ moon.get('next_season_date', '—') }}</time></p>
         </section>
         <section class="daylight-detail-section eclipse-section" aria-labelledby="nextEclipseHeading">
-          <h3 id="nextEclipseHeading">Next eclipse for your location</h3>
+          <h3 id="nextEclipseHeading">{{ forecast_text('Next eclipse for your location') }}</h3>
           <ul class="eclipse-list" id="nextEclipseList">
-            {% for eclipse in moon.get('next_eclipses', []) %}<li><strong>{{ eclipse.kind }}</strong><time datetime="{{ eclipse.at }}">{{ eclipse.date }}</time></li>{% else %}<li class="eclipse-empty">No visible eclipses for the next 12 months</li>{% endfor %}
+            {% for eclipse in moon.get('next_eclipses', []) %}<li><strong>{{ forecast_text(eclipse.kind) }}</strong><time datetime="{{ eclipse.at }}">{{ eclipse.date }}</time></li>{% else %}<li class="eclipse-empty">{{ forecast_text('No visible eclipses for the next 12 months') }}</li>{% endfor %}
           </ul>
         </section>
       </article>
@@ -119,7 +122,7 @@
 
     <section class="map-row" id="map">
       <article class="glass-card map-card">
-        <div class="card-heading compact map-heading"><div><p class="eyebrow">Weather in motion</p><h2>Regional radar</h2></div><div class="map-tools"><button type="button" data-reset-windy title="Close Windy's forecast panel and return to the station map">× Close forecast</button><span>Windy</span></div></div>
+        <div class="card-heading compact map-heading"><div><p class="eyebrow">{{ forecast_text('Weather in motion') }}</p><h2>{{ forecast_text('Regional radar') }}</h2></div><div class="map-tools"><button type="button" data-reset-windy title="Close Windy's forecast panel and return to the station map">× Close forecast</button><span>Windy</span></div></div>
         <div class="windy-map-interaction" data-windy-interaction>
           <iframe data-windy-map src="{{ windy_iframe_url }}" title="Regional Windy weather map" loading="lazy" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" tabindex="-1"></iframe>
           <button class="windy-map-guard" type="button" data-windy-guard aria-label="Activate the Windy weather map">
@@ -131,32 +134,32 @@
       <section class="glass-card lunar-header" id="moon" data-lunar-header>
         {% set moon_altitude = moon.get('moon_altitude') %}
         {% set phase_illuminations = (0, 15, 50, 85, 100, 85, 50, 15) %}
-        <h2 class="lunar-calendar-title">Lunar Calendar</h2>
+        <h2 class="lunar-calendar-title">{{ forecast_text('Lunar Calendar') }}</h2>
         <div class="lunar-arc" aria-hidden="true"></div>
-        <div class="lunar-side lunar-side-left" data-lunar-period="previous" aria-label="Previous four moon phases">
-          <p class="lunar-side-title">Previous phases</p>
-          {% for phase in moon.get('previous_phases', []) %}<div class="lunar-step"><canvas class="lunar-step-disk" width="96" height="96" data-phase-moon data-phase-index="{{ phase.index }}" data-illumination="{{ phase.get('illumination', phase_illuminations[phase.index]) }}" data-bright-limb-angle="{{ phase.get('bright_limb_angle', 0) }}" data-disk-rotation="{{ phase.get('disk_rotation', 0) }}" data-representative-date="{{ phase.representative_date }}" role="img" aria-label="Observer-local view of the {{ phase.name }}"></canvas><small data-phase-name>{{ phase.name }}</small><time data-phase-date datetime="{{ phase.representative_date }}">{{ phase.date_label }}</time></div>{% endfor %}
+        <div class="lunar-side lunar-side-left" data-lunar-period="previous" aria-label="{{ forecast_text('Previous four moon phases') }}">
+          <p class="lunar-side-title">{{ forecast_text('Previous phases') }}</p>
+          {% for phase in moon.get('previous_phases', []) %}<div class="lunar-step"><canvas class="lunar-step-disk" width="96" height="96" data-phase-moon data-phase-index="{{ phase.index }}" data-illumination="{{ phase.get('illumination', phase_illuminations[phase.index]) }}" data-bright-limb-angle="{{ phase.get('bright_limb_angle', 0) }}" data-disk-rotation="{{ phase.get('disk_rotation', 0) }}" data-representative-date="{{ phase.representative_date }}" role="img" aria-label="Observer-local view of the {{ phase.name }}"></canvas><small data-phase-name>{{ forecast_text(phase.name) }}</small><time data-phase-date datetime="{{ phase.representative_date }}">{{ phase.date_label }}</time></div>{% endfor %}
         </div>
         <div class="lunar-current">
-          <p class="eyebrow">Moon now · live</p>
+          <p class="eyebrow">{{ forecast_text('Moon now · live') }}</p>
           <canvas class="lunar-current-disk" id="currentMoonDisk" width="192" height="192" data-illumination="{{ moon.illumination }}" data-bright-limb-angle="{{ moon.get('bright_limb_angle', 0) }}" data-disk-rotation="{{ moon.get('disk_rotation', 0) }}" data-moon-altitude="{{ '' if moon_altitude is none else moon_altitude }}" role="img" aria-label="Observer-local view of the {{ moon.name }}, {{ moon.illumination }} percent illuminated"></canvas>
-          <h2 id="currentMoonName">{{ moon.name }}</h2>
+          <h2 id="currentMoonName">{{ forecast_text(moon.name) }}</h2>
           <p><strong id="currentMoonIllumination">{{ moon.illumination }}%</strong> illuminated · lunar day <span id="currentMoonAge">{{ moon.age_days }}</span><br><span class="observer-view-label" id="moonLocalView">Observer-local orientation{% if moon_altitude is not none %} · {{ moon_altitude }}° altitude{% if moon_altitude < 0 %} (below horizon){% endif %}{% endif %}</span></p>
         </div>
-        <div class="lunar-side lunar-side-right" data-lunar-period="upcoming" aria-label="Upcoming four moon phases">
-          <p class="lunar-side-title">Upcoming phases</p>
-          {% for phase in moon.get('upcoming_phases', []) %}<div class="lunar-step"><canvas class="lunar-step-disk" width="96" height="96" data-phase-moon data-phase-index="{{ phase.index }}" data-illumination="{{ phase.get('illumination', phase_illuminations[phase.index]) }}" data-bright-limb-angle="{{ phase.get('bright_limb_angle', 0) }}" data-disk-rotation="{{ phase.get('disk_rotation', 0) }}" data-representative-date="{{ phase.representative_date }}" role="img" aria-label="Observer-local view of the {{ phase.name }}"></canvas><small data-phase-name>{{ phase.name }}</small><time data-phase-date datetime="{{ phase.representative_date }}">{{ phase.date_label }}</time></div>{% endfor %}
+        <div class="lunar-side lunar-side-right" data-lunar-period="upcoming" aria-label="{{ forecast_text('Upcoming four moon phases') }}">
+          <p class="lunar-side-title">{{ forecast_text('Upcoming phases') }}</p>
+          {% for phase in moon.get('upcoming_phases', []) %}<div class="lunar-step"><canvas class="lunar-step-disk" width="96" height="96" data-phase-moon data-phase-index="{{ phase.index }}" data-illumination="{{ phase.get('illumination', phase_illuminations[phase.index]) }}" data-bright-limb-angle="{{ phase.get('bright_limb_angle', 0) }}" data-disk-rotation="{{ phase.get('disk_rotation', 0) }}" data-representative-date="{{ phase.representative_date }}" role="img" aria-label="Observer-local view of the {{ phase.name }}"></canvas><small data-phase-name>{{ forecast_text(phase.name) }}</small><time data-phase-date datetime="{{ phase.representative_date }}">{{ phase.date_label }}</time></div>{% endfor %}
         </div>
         <div class="lunar-event-footer">
           <div class="lunar-event-timeline" id="lunarEventTimeline" role="img" aria-label="Moon and Sun events from sunrise to the next sunrise" data-start-at="{{ moon.get('timeline_start_at', '') }}" data-sunset-at="{{ moon.get('timeline_sunset_at', '') }}" data-end-at="{{ moon.get('timeline_end_at', '') }}" data-moonrise-at="{{ moon.get('timeline_moonrise_at', '') }}" data-moonset-at="{{ moon.get('timeline_moonset_at', '') }}">
-            <div class="lunar-event-row lunar-event-row-moon"><span class="lunar-event-row-title">Moon</span><div class="lunar-event-track">
-              <span class="lunar-event-marker" id="forecastMoonriseMarker"><span>Moonrise</span><strong id="lunarMoonriseTime">{{ moon.get('timeline_moonrise', '—') }}</strong></span>
-              <span class="lunar-event-marker" id="forecastMoonsetMarker"><span>Moonset</span><strong id="lunarMoonsetTime">{{ moon.get('timeline_moonset', '—') }}</strong></span>
+            <div class="lunar-event-row lunar-event-row-moon"><span class="lunar-event-row-title">{{ forecast_text('Moon') }}</span><div class="lunar-event-track">
+              <span class="lunar-event-marker" id="forecastMoonriseMarker"><span title="{{ forecast_text('Moonrise') }}">{{ display_locale.short_label('Moonrise') if display_locale is defined else 'Moonrise' }}</span><strong id="lunarMoonriseTime">{{ moon.get('timeline_moonrise', '—') }}</strong></span>
+              <span class="lunar-event-marker" id="forecastMoonsetMarker"><span title="{{ forecast_text('Moonset') }}">{{ display_locale.short_label('Moonset') if display_locale is defined else 'Moonset' }}</span><strong id="lunarMoonsetTime">{{ moon.get('timeline_moonset', '—') }}</strong></span>
             </div></div>
-            <div class="lunar-event-row lunar-event-row-sun"><span class="lunar-event-row-title">Sun</span><div class="lunar-event-track">
-              <span class="lunar-event-marker is-start" id="forecastSunriseMarker" style="--timeline-left:0%"><span>Sunrise</span><strong id="sunriseTime">{{ moon.sunrise }}</strong></span>
-              <span class="lunar-event-marker" id="forecastSunsetMarker"><span>Sunset</span><strong id="sunsetTime">{{ moon.sunset }}</strong></span>
-              <span class="lunar-event-marker is-end" id="forecastNextSunriseMarker" style="--timeline-left:100%"><span>Next sunrise</span><strong id="nextSunriseTime">{{ moon.get('next_sunrise', '—') }}</strong></span>
+            <div class="lunar-event-row lunar-event-row-sun"><span class="lunar-event-row-title">{{ forecast_text('Sun') }}</span><div class="lunar-event-track">
+              <span class="lunar-event-marker is-start" id="forecastSunriseMarker" style="--timeline-left:0%"><span>{{ forecast_text('Sunrise') }}</span><strong id="sunriseTime">{{ moon.sunrise }}</strong></span>
+              <span class="lunar-event-marker" id="forecastSunsetMarker"><span>{{ forecast_text('Sunset') }}</span><strong id="sunsetTime">{{ moon.sunset }}</strong></span>
+              <span class="lunar-event-marker is-end" id="forecastNextSunriseMarker" style="--timeline-left:100%"><span>{{ forecast_text('Next sunrise') }}</span><strong id="nextSunriseTime">{{ moon.get('next_sunrise', '—') }}</strong></span>
             </div></div>
           </div>
           <small id="lunarUpdated">Updated {{ moon.updated_at[11:16] }} UTC</small>
@@ -167,7 +170,7 @@
       <h2 class="station-metrics-heading" id="stationMetricsHeading">
         <button type="button" class="station-metrics-toggle" id="stationMetricsToggle" aria-controls="stationMetricGrid" aria-expanded="false" disabled>
           <span class="station-metrics-collapse-icon" aria-hidden="true">▶</span>
-          <span id="stationMetricsLabel">Weather Station metrics</span>
+          <span id="stationMetricsLabel">{{ forecast_text('Weather Station metrics') }}</span>
         </button>
       </h2>
       <p class="station-metrics-hint">Select a tile to cycle Gauge → 24Hr Graph → 6Hr Graph.</p>
@@ -179,9 +182,9 @@
 
 
   <dialog class="forecast-dialog" id="forecastDialog" aria-labelledby="forecastDialogTitle">
-    <header><div><p class="eyebrow">Weather outlook</p><h2 id="forecastDialogTitle">6-day forecast</h2></div><button type="button" data-close-forecast aria-label="Close six-day forecast">×</button></header>
+    <header><div><p class="eyebrow">{{ forecast_text('Weather outlook') }}</p><h2 id="forecastDialogTitle">{{ forecast_text('6-day forecast') }}</h2></div><button type="button" data-close-forecast aria-label="Close six-day forecast">×</button></header>
     <p class="forecast-dialog-meta">Forecast from {{ forecast.provider_label }} · {{ '%.4f' | format(location.latitude) }}, {{ '%.4f' | format(location.longitude) }}</p>
-    {% if forecast.days %}<div class="forecast-detail-grid">{% for day in forecast.days %}<article><h3>{{ day.label }}</h3><p>{{ day.summary }}</p><dl><dt>Temp</dt><dd>{{ day.temp_range }}</dd><dt>RH</dt><dd>{{ day.rh_range }}</dd><dt>Wind</dt><dd>{{ day.wind }}</dd><dt>{{ day.precip_label }}</dt><dd>{{ reading(day.precip_probability, '%') }}</dd></dl></article>{% endfor %}</div>{% else %}<p class="forecast-dialog-empty">Future forecast data is not available yet.</p>{% endif %}
+    {% if forecast.days %}<div class="forecast-detail-grid">{% for day in forecast.days %}<article><h3 data-forecast-date="{{ day.date }}">{{ day.label }}</h3><p>{{ day.summary }}</p><dl><dt>Temp</dt><dd>{{ day.temp_range }}</dd><dt>RH</dt><dd>{{ day.rh_range }}</dd><dt>Wind</dt><dd>{{ day.wind }}</dd><dt>{{ day.precip_label }}</dt><dd>{{ reading(day.precip_probability, '%') }}</dd></dl></article>{% endfor %}</div>{% else %}<p class="forecast-dialog-empty">Future forecast data is not available yet.</p>{% endif %}
   </dialog>
 
   <section class="caelus-theme-view" id="caelusThemeView" aria-label="Caelus theme preview" hidden>

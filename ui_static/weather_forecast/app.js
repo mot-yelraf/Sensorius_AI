@@ -1,4 +1,20 @@
 (function () {
+  const { translate: t, date: localeDate, region } = window.sensoriusLocale;
+
+  function formatForecastDate(value, options) {
+    const day = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(day.getTime()) ? localeDate(day, { timeZone: "UTC", ...options }) : "";
+  }
+
+  function localizeForecastDates(root = document) {
+    if (region === "en-US") return;
+    root.querySelectorAll("[data-forecast-date]").forEach((heading) => {
+      const label = formatForecastDate(heading.dataset.forecastDate, { weekday: "short", month: "short", day: "numeric" });
+      if (label) heading.textContent = label;
+    });
+  }
+
+  localizeForecastDates();
   const forecastDialog = document.getElementById("forecastDialog");
   forecastDialog?.querySelectorAll("[data-close-forecast]").forEach((button) => {
     button.addEventListener("click", () => forecastDialog.close());
@@ -185,12 +201,12 @@
     if (!panel) return;
     const metrics = Array.isArray(payload.display_metrics) ? payload.display_metrics : [];
     const primary = metrics[0];
-    const sensorName = payload.sensor_id || "Sensor not selected";
+    const sensorName = payload.sensor_id || t("Sensor not selected");
     panel.querySelector("[data-readings-sensor]").textContent = payload.location || sensorName;
     panel.querySelector("[data-readings-badge]").textContent = payload.ok ? "Live" : "Waiting";
     panel.querySelector("[data-readings-primary-value]").textContent = displayReading(primary?.value);
     panel.querySelector("[data-readings-primary-unit]").textContent = primary?.unit || "";
-    panel.querySelector("[data-readings-primary-name]").textContent = primary?.name || "No Display Metrics configured";
+    panel.querySelector("[data-readings-primary-name]").textContent = t(primary?.name || "No Display Metrics configured");
     const thermal = panel.querySelector("[data-readings-thermal]");
     const thermalMetrics = Array.isArray(payload.thermal_metrics) ? payload.thermal_metrics : [];
     thermal.hidden = thermalMetrics.length === 0;
@@ -199,7 +215,7 @@
       const row = document.createElement("div");
       const name = document.createElement("span");
       const value = document.createElement("strong");
-      name.textContent = metric.name;
+      name.textContent = t(metric.name);
       value.textContent = `${displayReading(metric.value)}${metric.value == null ? "" : ` ${metric.unit}`}`;
       row.append(name, value);
       thermal.append(row);
@@ -210,7 +226,7 @@
       const row = document.createElement("div");
       const name = document.createElement("span");
       const value = document.createElement("strong");
-      name.textContent = metric.name || "Metric";
+      name.textContent = t(metric.name || "Metric");
       value.textContent = `${displayReading(metric.value)}${metric.value == null || !metric.unit ? "" : ` ${metric.unit}`}`;
       row.append(name, value);
       list.append(row);
@@ -310,10 +326,12 @@
     row.dataset.status = payload.status;
     const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(payload.date || '');
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const displayDate = dateParts && monthNames[Number(dateParts[2]) - 1]
-      ? `${dateParts[3]}-${monthNames[Number(dateParts[2]) - 1]}` : '';
+    const displayDate = region === "en-US"
+      ? (dateParts && monthNames[Number(dateParts[2]) - 1] ? `${dateParts[3]}-${monthNames[Number(dateParts[2]) - 1]}` : '')
+      : formatForecastDate(payload.date, { month: "short", day: "numeric" });
     row.querySelector('.forecast-history-label').textContent = ready && payload.baseline && displayDate
-      ? `Historical Min, Max, Avg ${payload.baseline} for ${displayDate}` : 'Historical Min, Max, Avg since 1991';
+      ? t('Historical Min, Max, Avg {baseline} for {date}', { baseline: payload.baseline, date: displayDate })
+      : t('Historical Min, Max, Avg since 1991');
     row.title = ready
       ? `Daily minima, maxima and averages for the same calendar date as ${payload.date} across available years, using history from ${payload.start_date || "1991-01-01"} through ${payload.end_date || "the latest available date"} at the hub location (${averages.samples || "available"} samples). Open-Meteo / ERA5. Tied extremes show the earliest year. Rain is a daily amount, not a probability; dry days are included.`
       : (payload.status === 'warming' ? 'Historical statistics are loading' : 'Historical statistics are unavailable');
@@ -334,6 +352,7 @@
           const currentPanel = document.querySelector(".forecast-panel");
           if (nextPanel && currentPanel) {
             currentPanel.replaceWith(nextPanel);
+            localizeForecastDates(nextPanel);
             window.renderSevereWeather?.();
             initializeHourlyCarousels(nextPanel);
             initializeForecastButtons(nextPanel);
@@ -384,7 +403,7 @@
       canvas.dataset.brightLimbAngle = phase.bright_limb_angle;
       canvas.dataset.diskRotation = phase.disk_rotation;
       canvas.dataset.representativeDate = phase.representative_date;
-      if (name) name.textContent = phase.name;
+      if (name) name.textContent = t(phase.name);
       if (date) {
         date.textContent = phase.date_label;
         date.setAttribute("datetime", phase.representative_date);
@@ -512,7 +531,7 @@
       renderMoonDisk(currentMoonDisk, moon);
       updatePhaseStrip("previous", moon.previous_phases || []);
       updatePhaseStrip("upcoming", moon.upcoming_phases || []);
-      document.getElementById("currentMoonName").textContent = moon.name;
+      document.getElementById("currentMoonName").textContent = t(moon.name || "Moon");
       document.getElementById("currentMoonIllumination").textContent = `${moon.illumination}%`;
       document.getElementById("currentMoonAge").textContent = moon.age_days;
       updateMoonViewLabel(moon);
@@ -521,7 +540,7 @@
       document.getElementById("mapSunsetTime").textContent = moon.sunset_display || formatSolarTime(moon.sunset);
       document.getElementById("solarNoonTime").textContent = moon.solar_noon_display || formatSolarTime(moon.solar_noon);
       document.getElementById("daylightDuration").textContent = moon.daylight_duration;
-      document.getElementById("nextSeasonLabel").textContent = moon.next_season_label ?? "—";
+      document.getElementById("nextSeasonLabel").textContent = t(moon.next_season_label ?? "—");
       const nextSeasonDate = document.getElementById("nextSeasonDate");
       nextSeasonDate.textContent = moon.next_season_date ?? "—";
       nextSeasonDate.setAttribute("datetime", moon.next_season_at || "");
@@ -531,21 +550,21 @@
       if (!eclipses.length) {
         const emptyItem = document.createElement("li");
         emptyItem.className = "eclipse-empty";
-        emptyItem.textContent = "No visible eclipses for the next 12 months";
+        emptyItem.textContent = t("No visible eclipses for the next 12 months");
         eclipseList.append(emptyItem);
       } else {
         eclipses.forEach((eclipse) => {
           const item = document.createElement("li");
           const kind = document.createElement("strong");
           const date = document.createElement("time");
-          kind.textContent = eclipse.kind || "Eclipse";
+          kind.textContent = t(eclipse.kind || "Eclipse");
           date.textContent = eclipse.date || "—";
           date.setAttribute("datetime", eclipse.at || "");
           item.append(kind, date);
           eclipseList.append(item);
         });
       }
-      document.getElementById("sunState").textContent = moon.sun_is_up ? "Sun above horizon" : "Sun below horizon";
+      document.getElementById("sunState").textContent = t(moon.sun_is_up ? "Sun above horizon" : "Sun below horizon");
       updateDaylightTrack(moon.daylight_progress);
       document.getElementById("lunarUpdated").textContent = `Updated ${moon.updated_at.slice(11, 16)} UTC`;
     } catch (_error) {

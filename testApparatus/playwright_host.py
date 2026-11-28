@@ -25,6 +25,7 @@ from fastapi.templating import Jinja2Templates  # noqa: E402
 
 from sensorius.saiHtml import get_gauge_config, render_dashboard  # noqa: E402
 from sensorius.saiDisplayUnits import apply_display_units_to_gauge_config  # noqa: E402
+from sensorius.saiLocalization import resolve_display_locale  # noqa: E402
 
 
 app = FastAPI()
@@ -62,8 +63,9 @@ async def switch_updates(websocket: WebSocket) -> None:
 
 
 @app.get("/", response_class=HTMLResponse)
-def dashboard(battery: str = "", station: str = "", documentation: bool = False, switches: bool = False, switches_first: bool = False, soil: bool = False, legacy: bool = False, unit_system: str = "Imperial", tile_style: str = "Theme", switch_tile_style: str = "Theme", gauge_size: str = "Small") -> HTMLResponse:
+def dashboard(request: Request, battery: str = "", station: str = "", documentation: bool = False, switches: bool = False, switches_first: bool = False, soil: bool = False, legacy: bool = False, unit_system: str = "Imperial", tile_style: str = "Theme", switch_tile_style: str = "Theme", gauge_size: str = "Small") -> HTMLResponse:
     """Render a deterministic dashboard with enough metrics to test interaction."""
+    locale = resolve_display_locale("system", request.headers.get("accept-language", ""))
     sensor_id = station or ("ecowitt-pr-check" if battery else "aht-pr-check")
     metrics = {
         "Temperature": 72.4,
@@ -126,22 +128,26 @@ def dashboard(battery: str = "", station: str = "", documentation: bool = False,
             switch_tile_style_map={"test room": switch_tile_style, "unknown": switch_tile_style, "__unknown__": switch_tile_style},
             display_style="Gauge",
             gauge_size=gauge_size,
+            display_locale=locale,
+            display_timezone="UTC",
             dashboard_background_theme="fruit" if documentation else "leaf",
             astro_payload={"ok": False, "reason": "documentation_fixture"} if documentation else None,
             biodynamic_payload={"ok": False, "reason": "documentation_fixture"} if documentation else None,
         )
     )
-    return HTMLResponse(html)
+    return HTMLResponse(html, headers=locale.headers())
 
 
 @app.get("/calendar", response_class=HTMLResponse)
 def biodynamic_calendar(request: Request):
     """Render the real integrated calendar shell for browser interaction tests."""
+    locale = resolve_display_locale("system", request.headers.get("accept-language", ""))
     return templates.TemplateResponse(
         request,
         "biodynamic_calendar/index.html",
         {
             "config": None,
+            "display_locale": locale,
             "plantings": [],
             "app_version": "playwright",
             "sensorius_launch": True,
@@ -151,15 +157,17 @@ def biodynamic_calendar(request: Request):
             "biodynamic_calendar_theme_style": "",
             "runtime_instance_id": "playwright",
         },
+        headers=locale.headers(),
     )
 
 
 @app.get("/edit-system", response_class=HTMLResponse)
-def system_settings(documentation: bool = False) -> HTMLResponse:
+def system_settings(request: Request, documentation: bool = False) -> HTMLResponse:
     """Render the actual settings dialog without production settings or hardware."""
     from sensorius import __version__
     from sensorius.saiThemeManager import ThemeManager
 
+    locale = resolve_display_locale("system", request.headers.get("accept-language", ""))
     example = {
         "hostname": "hub.example.com", "httpport": 8000,
         "astral_lat": 39.7, "astral_lon": -104.9,
@@ -175,9 +183,10 @@ def system_settings(documentation: bool = False) -> HTMLResponse:
         app_name_long="Sensorius Automatio Instrumentorum" if documentation else "Sensorius AI",
         app_version=__version__ if documentation else "playwright", custom_themes={},
         display_style="Gauge", metric_set="Pick 6", gauge_size="Small",
+        display_locale=locale, tr=locale.translate, language_mode="system",
         unit_system="Imperial", astral_altitude=1000, astral_altitude_unit="ft",
         **example,
-    ))
+    ), headers=locale.headers())
 
 
 @app.get("/edit-sensor", response_class=HTMLResponse)
@@ -288,6 +297,7 @@ def weather_forecast(request: Request, units: str = "Metric", native: bool = Fal
     """Render the real Caelus page with a complete, deterministic six-day outlook."""
     from sensorius.saiWeatherForecastApp import build_weather_display_forecast
 
+    locale = resolve_display_locale("system", request.headers.get("accept-language", ""))
     start = datetime(2026, 9, 9, 15, tzinfo=timezone.utc)
     forecast = build_weather_display_forecast({
         "ok": True, "provider": "us" if native else "open_meteo",
@@ -307,7 +317,7 @@ def weather_forecast(request: Request, units: str = "Metric", native: bool = Fal
             "rh_range": "35-85%", "wind": "Mostly light\n1-8 m/s / 2-18 mph",
             "precip_probability": 59,
         } for day in range(1, 7)],
-    }, units)
+    }, units, display_locale=locale)
     latest = {"is_ecowitt": station.startswith("ecowitt-"), "is_acurite": station.startswith("acurite-"), "is_weewx": station in {"weewx-station", "custom-weather-station"}, "battery_status": battery if battery in {"OK", "LOW"} else "UNKNOWN", "sensor_id": station, "location": "Weather Station", "ok": True} if battery else {}
     if thermal or metrics:
         from sensorius.saiWeatherForecastApp import WeatherForecastAppService
@@ -339,8 +349,8 @@ def weather_forecast(request: Request, units: str = "Metric", native: bool = Fal
         "settings": {"theme": "pollinator", "theme_class": "pollinator"},
         "location": {"name": "Greenhouse", "latitude": 39.7, "longitude": -104.9},
         "latest": latest, "moon": {"updated_at": start.isoformat()},
-        "forecast": forecast, "app_version": "playwright",
-    })
+        "forecast": forecast, "display_locale": locale, "app_version": "playwright",
+    }, headers=locale.headers())
 
 
 @app.get("/ac1100-fixture", response_class=HTMLResponse)

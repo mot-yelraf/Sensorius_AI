@@ -1,6 +1,9 @@
 import { renderWindRose, gaugeZonesBackgroundMicro } from './metric_visuals.js';
 
 export function initializeDashboard(config, { pressureGaugeConfig, startRainGauges }) {
+const locale = window.sensoriusLocale;
+const { translate: tr, number: localeNumber, date: localeDate } = locale;
+
 function displaySensorId(sid) {
   const label = String(sid || '').toUpperCase();
   const match = label.match(/^(ECOWITT|ACURITE)-([A-Z0-9]+)$/);
@@ -85,7 +88,7 @@ function astronomyLocalDateKey(now) {
 }
 function updateAstronomyDates(data){
   const timezoneName = String((data && (data.timezone || data.tz)) || (window.__weatherForecastPayload && window.__weatherForecastPayload.location && window.__weatherForecastPayload.location.timezone) || (biodynamicData && biodynamicData.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-  const date = new Intl.DateTimeFormat('en-US', { timeZone:timezoneName, weekday:'long', month:'long', day:'numeric' }).format(new Date());
+  const date = localeDate(new Date(), { timeZone: timezoneName, weekday:'long', month:'long', day:'numeric' });
   for (const id of ['moonDateLine', 'sunDateLine', 'forecastDateLine']) {
     const el = document.getElementById(id);
     if (el) el.textContent = date;
@@ -95,9 +98,10 @@ function updateLocalTime() {
   const now = new Date();
   const ts = document.getElementById('update_time');
   if (ts) {
-    const formatted = now.toLocaleString('en-CA', { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit' }).replace(',', '').replace(/-/g, '/');
-    const weekday = now.toLocaleDateString('en-CA', { weekday:'short' });
-    ts.textContent = `${weekday} ${formatted}`;
+    ts.textContent = localeDate(now, {
+      timeZone: config.displayTimezone || undefined, weekday:'short', year:'numeric', month:'2-digit',
+      day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit',
+    });
   }
   const biodynamicMinuteKey = `${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()}-${now.getHours()}-${now.getMinutes()}`;
   if (biodynamicMinuteKey !== __lastBiodynamicMinuteKey) {
@@ -177,11 +181,8 @@ function drawSunPath(data){
   const fmtSun = (hhmm) => {
     const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
     if (!m) return '--';
-    const hh = parseInt(m[1], 10);
-    const mm = m[2];
-    const ap = hh < 12 ? 'A' : 'P';
-    const h12 = (hh % 12) || 12;
-    return `${h12}:${mm}${ap}`;
+    const time = new Date(Date.UTC(2000, 0, 1, Number(m[1]), Number(m[2])));
+    return localeDate(time, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
   };
   const placeLabel = (el, minutes, fallback) => {
     const raw = Number.isFinite(minutes) ? minutes : fallback;
@@ -954,18 +955,15 @@ function drawMoonPhase(data){
     const s = fmtRaw(v);
     const m = s.match(/^(\d{1,2}):(\d{2})$/);
     if (!m) return s;
-    const hh = parseInt(m[1], 10);
-    const mm = m[2];
-    const ap = hh < 12 ? 'A' : 'P';
-    const h12 = (hh % 12) || 12;
-    return `${h12}:${mm}${ap}`;
+    const time = new Date(Date.UTC(2000, 0, 1, Number(m[1]), Number(m[2])));
+    return localeDate(time, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
   };
   const fmtMoonDate = (v) => {
     const s = fmtRaw(v);
     const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!m) return s;
-    const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Math.max(0, Math.min(11, parseInt(m[2],10)-1))];
-    return `${mon} ${parseInt(m[3], 10)}`;
+    const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return localeDate(day, { timeZone: 'UTC', month: 'short', day: 'numeric' });
   };
   const setMoonNextPhaseLabel = (rawLabel) => {
     const label = fmtRaw(rawLabel) === '--' ? 'Next Phase' : fmtRaw(rawLabel);
@@ -981,11 +979,11 @@ function drawMoonPhase(data){
     nextPhaseLabelEl.append(document.createTextNode('Moon'));
   };
   if (!data || !data.ok || typeof data.moon_phase_value !== 'number'){
-    meta.textContent = 'Moon data unavailable';
+    meta.textContent = tr('Moon data unavailable');
     riseEl.textContent = '--';
     setEl.textContent = '--';
     litEl.textContent = '--';
-    nextPhaseLabelEl.textContent = 'Next Phase';
+    nextPhaseLabelEl.textContent = tr('Next Phase');
     nextPhaseDateEl.textContent = '--';
     return;
   }
@@ -1088,7 +1086,7 @@ function drawMoonPhase(data){
   ctx.drawImage(phaseCanvas, -x, -y);
   ctx.restore();
   const litPct = Number.isFinite(Number(data.moon_lit_pct)) ? `${Math.round(Number(data.moon_lit_pct))}%` : `${(illum*100).toFixed(0)}%`;
-  meta.textContent = `${data.moon_phase_label || 'Moon'} • ${isReferenceMode ? 'Reference diagram' : 'Local sky view'}`;
+  meta.textContent = `${tr(data.moon_phase_label || 'Moon')} • ${tr(isReferenceMode ? 'Reference diagram' : 'Local sky view')}`;
   riseEl.textContent = fmtMoonTime(moonPhaseRiseRaw);
   setEl.textContent = fmtMoonTime(moonPhaseSetRaw);
   litEl.textContent = litPct;
@@ -1147,14 +1145,14 @@ function forecastCurrentTemperature(data){
   const rawValue = metric ? readings.temperature_c : readings.temperature_f;
   if (rawValue === null || rawValue === undefined || rawValue === '') return '';
   const value = Number(rawValue);
-  return Number.isFinite(value) ? `${value.toFixed(1)}${metric ? '°C' : '°F'}` : '';
+  return Number.isFinite(value) ? `${localeNumber(value, 1, 1)}${metric ? '°C' : '°F'}` : '';
 }
 function forecastCurrentHumidity(data){
   const readings = (data && data.current_readings && typeof data.current_readings === 'object') ? data.current_readings : null;
   if (!readings || !readings.ok || !readings.sensor_id) return '';
   if (readings.humidity === null || readings.humidity === undefined || readings.humidity === '') return '';
   const value = Number(readings.humidity);
-  return Number.isFinite(value) ? `${value.toFixed(1)}%` : '';
+  return Number.isFinite(value) ? `${localeNumber(value, 1, 1)}%` : '';
 }
 function forecastReadingAndRange(currentValue, forecastRange){
   const range = String(forecastRange || '').trim() || '--';
@@ -1190,7 +1188,7 @@ function setForecastPrecipitation(data, cur){
   const label = document.getElementById('forecastPrecipLabel');
   const rawChance = cur && cur.precip_probability;
   const chance = Number(rawChance);
-  if (label) label.textContent = forecastPrecipitationKind(data, cur);
+  if (label) label.textContent = tr(forecastPrecipitationKind(data, cur));
   setForecastText('forecastPrecipChance', rawChance !== null && rawChance !== undefined && rawChance !== '' && Number.isFinite(chance) ? `${Math.round(Math.max(0, Math.min(100, chance)))}% chance` : '--');
 }
 function forecastClockMinutes(value){
@@ -1599,7 +1597,7 @@ function drawBiodynamic(data){
   const fallbackCurrent = (data && data.current && typeof data.current === 'object') ? data.current : {};
   const cur = findActiveBiodynamicSegment(data || {}, fallbackCurrent);
   if (!data || !data.ok || !cur.sign) {
-    signEl.textContent = biodynamicWarming ? 'Loading...' : 'Biodynamics unavailable';
+    signEl.textContent = biodynamicWarming ? tr('Loading...') : 'Biodynamics unavailable';
     elementEl.textContent = biodynamicWarming ? 'Moon sign' : 'Automatic ephemeris install is enabled.';
     openBtn.style.background = '#fff7d6';
     openBtn.style.borderColor = '#c6bb8f';
@@ -1642,7 +1640,7 @@ function bioEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, (ch) =
 function bioTodayIso(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function bioMonthKeyFromDate(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }
 function bioShiftMonth(monthKey, delta){ const m = String(monthKey || '').match(/^(\d{4})-(\d{2})$/); if (!m) return bioMonthKeyFromDate(new Date()); const d = new Date(parseInt(m[1],10), parseInt(m[2],10)-1 + delta, 1); return bioMonthKeyFromDate(d); }
-function bioFmtDateLabel(iso){ const d = new Date(`${iso}T00:00:00`); if (!Number.isFinite(d.getTime())) return iso || '--'; return d.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric', year:'numeric' }); }
+function bioFmtDateLabel(iso){ const d = new Date(`${iso}T00:00:00`); if (!Number.isFinite(d.getTime())) return iso || '--'; return localeDate(d, { weekday:'short', month:'short', day:'numeric', year:'numeric' }); }
 function bioTextToHtml(s){ return bioEsc(s).replace(/\n/g, '<br>'); }
 function bioForecastSummaryText(){
   const data = window.__weatherForecastPayload || null;
@@ -2123,7 +2121,7 @@ function ensureSensorUI(sid, metricList, locationText) {
     const gaugeVisual = lazyVisual ? '' : `<div class='gauge-view' id='${safe}GaugeContainer'><canvas id='${safe}Gauge'></canvas></div>`;
     const graphVisual = lazyVisual ? '' : `<div class='graph-view' id='${safe}GraphContainer'><canvas class='micrograph-canvas' id='${safe}Micrograph' width='${metricCanvasWidth}' height='${metricCanvasHeight}'></canvas></div>`;
     container.innerHTML =
-      `<div class='metric-title'>${gaugeConfig?.[metric]?.display_label || metric}</div>` +
+      `<div class='metric-title'>${forecastEsc(tr(gaugeConfig?.[metric]?.display_label || metric))}</div>` +
       `<div class='gauge-container'>${gaugeVisual}</div>` +
       `<div class='graph-container'>${graphVisual}</div>` +
       `<div class='metric-current-value'><span id='${safe}_val'>--</span>` +
@@ -2608,20 +2606,19 @@ document.addEventListener('DOMContentLoaded', () => {
   checkAndRetryIfNoGauges();
 });
 function formatIsoForStats(ts) {
-  if (!ts || typeof ts !== 'string') return '--';
-  const noMicros = ts.replace(/\.\d{1,6}(?=Z|[+-]\d{2}:\d{2}|$)/, '');
-  const noTz = noMicros.replace(/(Z|[+-]\d{2}:\d{2})$/, '');
-  const match = noTz.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/);
-  if (!match) return noTz.replace('T', '<br>').replace(' ', '<br>');
-  const hour24 = Number.parseInt(match[2], 10);
-  const hour12 = ((hour24 + 11) % 12) + 1;
-  return `${match[1].replace(/-/g, '/')}<br>${hour12}:${match[3]}:${match[4]} ${hour24 < 12 ? 'AM' : 'PM'}`;
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$/.exec(ts);
+  if (!match) return forecastEsc(ts || '--');
+  const day = new Date(`${match[1]}T${match[2]}Z`);
+  if (!Number.isFinite(day.getTime())) return forecastEsc(ts);
+  const date = localeDate(day, { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const time = localeDate(day, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  return `${forecastEsc(date)}<br>${forecastEsc(time)}`;
 }
 
 function renderStatsHtml(minVal, avgVal, maxVal, minTs, maxTs) {
-  return `<div>Min<br><small>${minVal} at<br> ${minTs}</small></div>` +
-         `<div>Avg<br>${avgVal}</div>` +
-         `<div>Max<br><small>${maxVal} at<br> ${maxTs}</small></div>`;
+  return `<div>${forecastEsc(tr('Min'))}<br><small>${forecastEsc(tr('{value} at', {value: minVal}))}<br>${minTs}</small></div>` +
+         `<div>${forecastEsc(tr('Avg'))}<br>${forecastEsc(avgVal)}</div>` +
+         `<div>${forecastEsc(tr('Max'))}<br><small>${forecastEsc(tr('{value} at', {value: maxVal}))}<br>${maxTs}</small></div>`;
 }
 
 function toFixedOrDash(v) {
@@ -2632,7 +2629,7 @@ function formatStatValue(value, config) {
   const converted = convertForDisplay(value, config);
   if (converted === null) return '--';
   const precision = Number.isInteger(config?.display_precision) ? config.display_precision : 1;
-  return converted.toFixed(precision);
+  return localeNumber(converted, precision, precision);
 }
 
 function convertForDisplay(value, config, rate = false) {
@@ -2648,7 +2645,7 @@ function formatCurrentValue(value, config) {
   const converted = convertForDisplay(value, config);
   if (converted === null) return '--';
   const precision = config && config.display_precision;
-  const text = Number.isInteger(precision) ? converted.toFixed(precision) : String(Number(converted.toFixed(2)));
+  const text = Number.isInteger(precision) ? localeNumber(converted, precision, precision) : localeNumber(converted);
   return `${text} ${unit}`.trim();
 }
 
@@ -4748,7 +4745,7 @@ function updateSwitchVisuals(name, stateData, key) {
   window.SwitchCommands.apply(box, stateData || {});
   const plugStatus = box.parentElement && box.parentElement.querySelector('.ecowitt-plug-status');
   if (plugStatus && stateData && typeof stateData.online === 'boolean') {
-    plugStatus.textContent = stateData.online ? 'Online' : (stateData.confirmed ? 'Offline' : 'Awaiting status');
+    plugStatus.textContent = tr(stateData.online ? 'Online' : (stateData.confirmed ? 'Offline' : 'Awaiting status'));
     plugStatus.title = stateData.error || '';
   }
   try { console.debug('[switch-ui] setSwitchBoxState', { key, name, isOn, boxKey: box.dataset ? box.dataset.switchKey : '', boxText: (box.textContent || '').trim() }); } catch (_) {}
@@ -4954,7 +4951,7 @@ function setSwitchBoxState(box, isOn, confirmed = true) {
   const state = isOn ? 'on' : 'off';
   box.dataset.state = state;
   if (box.tagName === 'BUTTON') {
-    box.textContent = confirmed ? (isOn ? 'On' : 'Off') : 'Unknown';
+    box.textContent = tr(confirmed ? (isOn ? 'On' : 'Off') : 'Unknown');
     box.classList.toggle('switch-unconfirmed', !confirmed);
     const name = box.dataset.switchName || 'Switch';
     box.setAttribute('aria-label', confirmed ? name : `${name}: Unknown`);
@@ -5533,7 +5530,7 @@ window.toggleScriptEnable = async function(btn, channel, scriptName, enabled){
   try {
     btn.disabled = true;
     const next = !enabled;
-    btn.textContent = next ? 'On':'Off';
+    btn.textContent = tr(next ? 'On' : 'Off');
     btn.classList.toggle('green', next);
     btn.classList.toggle('black', !next);
     btn.setAttribute('onclick', `toggleScriptEnable(this, "${channel}", "${scriptName}", ${next})`);
@@ -5624,6 +5621,20 @@ function initializeDashboardThemePreview(){
 window.onload = function() {
   setTimeout(checkAndRetryIfNoGauges, 1000);
   initGauge();
+  document.querySelectorAll('.metric-container[data-sensor][data-metric]').forEach(container => {
+    const { sensor, metric } = container.dataset;
+    const config = gaugeConfig?.[metric];
+    const statMetric = config?.stats_metric || metric;
+    const stats = sensorStats?.[sensor]?.[statMetric];
+    const block = container.querySelector('.metric-stats');
+    if (!stats || !block) return;
+    const statConfig = gaugeConfig?.[statMetric] || config;
+    block.innerHTML = renderStatsHtml(
+      formatStatValue(stats.min, statConfig), formatStatValue(stats.avg, statConfig),
+      formatStatValue(stats.max, statConfig), formatIsoForStats(stats.min_ts),
+      formatIsoForStats(stats.max_ts),
+    );
+  });
   startRainGauges(gaugeConfig, initGauge);
   initializeDashboardThemePreview();
   initializeTrendArrows();

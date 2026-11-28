@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import date, datetime
 import math
 
+from .summary_messages import SummaryMessage as Message, SummaryValue as Value
+
 
 _GROUNDING_REMINDER = "Suggestion: prioritize actual plant health, irrigation status, weather, and disease pressure over calendar timing."
 _PLANT_PART_LABELS = {
@@ -254,25 +256,32 @@ def _stage_from_planting_entries(entries: list[dict[str, object]]) -> str:
     return stage if stage in {"immature", "seedling", "veg", "maturing", "mature", "harvest"} else ""
 
 
-def _days_away_phrase(days: int | None, *, past: str) -> str:
+def _days_away_phrase(days: int | None, *, past: str) -> str | Message | Value:
     if days is None:
         return ""
     if days == 0:
-        return "today"
+        return Value("label", "today")
+    count = abs(days)
     if days > 0:
-        return f"in {days} day{'s' if days != 1 else ''}"
-    return f"{abs(days)} day{'s' if abs(days) != 1 else ''} {past}"
+        text = "in {days} day" if count == 1 else "in {days} days"
+    elif past == "ago":
+        text = "{days} day ago" if count == 1 else "{days} days ago"
+    else:
+        text = "{days} day past expected harvest" if count == 1 else "{days} days past expected harvest"
+    return Message(text, days=Value("number", count))
 
 
-def _planting_alignment(day_part: str, planting_part: str) -> str:
+def _planting_alignment(day_part: str, planting_part: str) -> Message:
     if not planting_part or not day_part:
-        return "Use the configured crop timing as the practical anchor."
+        return Message("Use the configured crop timing as the practical anchor.")
     if planting_part.lower() == day_part.lower():
-        return f"{planting_part} focus aligns with this {day_part.title()} day."
-    return f"{planting_part} focus does not match this {day_part.title()} day; use plant health and schedule pressure first."
+        return Message("{part} focus aligns with this {day} day.",
+                       part=Value("label", planting_part), day=Value("label", day_part.title()))
+    return Message("{part} focus does not match this {day} day; use plant health and schedule pressure first.",
+                   part=Value("label", planting_part), day=Value("label", day_part.title()))
 
 
-def _planting_hint_lines(day: dict[str, object], plantings: list[dict[str, object]] | None) -> list[str]:
+def _planting_hint_messages(day: dict[str, object], plantings: list[dict[str, object]] | None) -> list[str | Message]:
     target_date = _parse_iso_date(day.get("date"))
     if target_date is None:
         return []
@@ -284,7 +293,7 @@ def _planting_hint_lines(day: dict[str, object], plantings: list[dict[str, objec
         return ["Plant Plan: no configured seed, transplant, or harvest dates are close to the selected day."]
 
     day_part = str(day.get("dominant_plant_part") or "").strip().lower()
-    lines: list[str] = []
+    lines: list[str | Message] = []
     for entry in entries[:5]:
         planting = entry["planting"]
         label = _planting_label(planting)
@@ -296,37 +305,58 @@ def _planting_hint_lines(day: dict[str, object], plantings: list[dict[str, objec
         days_to_harvest = entry.get("days_to_harvest") if isinstance(entry.get("days_to_harvest"), int) else None
         if reason == "start_due":
             action = "transplant" if method == "transplant" else "sow" if method == "seed" else "start"
-            lines.append(f"Plant Plan: {action.capitalize()} {label} on the selected day. {alignment}")
+            lines.append(Message("Plant Plan: {action} {plant} on the selected day. {alignment}",
+                                 action=Value("label", action.capitalize()), plant=label, alignment=alignment))
         elif reason == "upcoming_start":
             action = "transplant" if method == "transplant" else "sow" if method == "seed" else "start"
             days_until_start = abs(days_from_start) if days_from_start is not None else None
             phrase = _days_away_phrase(days_until_start, past="ago")
-            lines.append(f"Plant Plan: {label} is scheduled to {action} {phrase}; use this day for bed, media, label, and water planning.")
+            lines.append(Message(
+                "Plant Plan: {plant} is scheduled to {action} {when}; use this day for bed, media, label, and water planning.",
+                plant=label, action=Value("label", action), when=phrase,
+            ))
         elif reason == "recent_start":
             days_since_start = max(0, days_from_start) if days_from_start is not None else None
-            phrase = f"{days_since_start} day{'s' if days_since_start != 1 else ''} ago" if days_since_start is not None else "recently"
+            phrase = Message(
+                "{days} day ago" if days_since_start == 1 else "{days} days ago",
+                days=Value("number", days_since_start),
+            ) if days_since_start is not None else Value("label", "recently")
             stage = str(entry.get("stage") or "")
-            stage_note = f" and is in {stage} stage" if stage in {"immature", "seedling", "veg", "maturing", "mature"} else ""
-            lines.append(f"Plant Plan: {label} was started {phrase}{stage_note}; check establishment, moisture consistency, and early vigor. {alignment}")
+            stage_note = Message(" and is in {stage} stage", stage=Value("label", stage)) if stage in {
+                "immature", "seedling", "veg", "maturing", "mature"
+            } else ""
+            lines.append(Message(
+                "Plant Plan: {plant} was started {when}{stage}; check establishment, moisture consistency, and early vigor. {alignment}",
+                plant=label, when=phrase, stage=stage_note, alignment=alignment,
+            ))
         elif reason == "harvest_due":
-            lines.append(f"Plant Plan: {label} reaches its expected harvest date on the selected day. {alignment}")
+            lines.append(Message("Plant Plan: {plant} reaches its expected harvest date on the selected day. {alignment}",
+                                 plant=label, alignment=alignment))
         elif reason == "upcoming_harvest":
             phrase = _days_away_phrase(days_to_harvest, past="ago")
-            lines.append(f"Plant Plan: {label} is expected to harvest {phrase}; use hints for ripeness checks, irrigation restraint, and harvest logistics.")
+            lines.append(Message(
+                "Plant Plan: {plant} is expected to harvest {when}; use hints for ripeness checks, irrigation restraint, and harvest logistics.",
+                plant=label, when=phrase,
+            ))
         elif reason == "harvest_window":
             phrase = _days_away_phrase(days_to_harvest, past="past expected harvest")
-            lines.append(f"Plant Plan: {label} is {phrase}; inspect maturity and quality before waiting for a better calendar window.")
+            lines.append(Message(
+                "Plant Plan: {plant} is {when}; inspect maturity and quality before waiting for a better calendar window.",
+                plant=label, when=phrase,
+            ))
         else:
             stage = str(entry.get("stage") or "general")
-            lines.append(f"Plant Plan: {label} is in {stage} stage. {alignment}")
+            lines.append(Message("Plant Plan: {plant} is in {stage} stage. {alignment}",
+                                 plant=label, stage=Value("label", stage), alignment=alignment))
 
         location = str(planting.get("location") or planting.get("bed") or "").strip()
         attributes = str(planting.get("attributes") or planting.get("notes") or "").strip()
         details = "; ".join(part for part in (f"location: {location}" if location else "", attributes) if part)
         if details:
-            lines.append(f"Plant Attributes: {label}: {details[:180]}")
+            lines.append(Message("Plant Attributes: {plant}: {details}", plant=label, details=details[:180]))
     if len(entries) > 5:
-        lines.append(f"Plant Plan: {len(entries) - 5} additional configured plantings are near this date.")
+        lines.append(Message("Plant Plan: {count} additional configured plantings are near this date.",
+                             count=Value("number", len(entries) - 5)))
     return lines
 
 
@@ -336,8 +366,17 @@ def get_hint_lines_for_day(
     plant_state: dict | None = None,
     plantings: list[dict[str, object]] | None = None,
 ) -> list[str]:
-    """Return concise planting guidance for one biodynamic day record."""
-    lines = ["Biodynamic Hints"]
+    """Return concise English planting guidance for one biodynamic day record."""
+    return list(map(str, _hint_messages_for_day(day, crop_stage, plant_state, plantings)))
+
+
+def _hint_messages_for_day(
+    day: dict | None,
+    crop_stage: str | None = None,
+    plant_state: dict | None = None,
+    plantings: list[dict[str, object]] | None = None,
+) -> list[str | Message]:
+    lines: list[str | Message] = ["Biodynamic Hints"]
     if not isinstance(day, dict):
         lines.append("Suggestion: no biodynamic hint available for this day.")
         return lines
@@ -388,7 +427,8 @@ def get_hint_lines_for_day(
     if part in part_hints:
         lines.extend(part_hints[part].get(stage) or part_hints[part]["general"])
     else:
-        lines.append(f"Suggestion: use {sign} Moon as a planning cue rather than a rigid rule.")
+        lines.append(Message("Suggestion: use {sign} Moon as a planning cue rather than a rigid rule.",
+                             sign=Value("label", sign)))
 
     moon_direction = str(day.get("moon_direction") or "").strip().lower()
     if moon_direction == "ascending":
@@ -416,7 +456,7 @@ def get_hint_lines_for_day(
     if vpd is not None and vpd > 1.8:
         lines.append("Plant Condition: VPD is above 1.8; prioritize climate and irrigation correction before calendar-driven actions.")
 
-    lines.extend(_planting_hint_lines(day, plantings))
+    lines.extend(_planting_hint_messages(day, plantings))
     lines.append(_GROUNDING_REMINDER)
     return lines
 
