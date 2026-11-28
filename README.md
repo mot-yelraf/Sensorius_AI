@@ -22,6 +22,7 @@ For illustrated setup and operating instructions, see the
 - Supports manual and automated switch control
   - Automation Conditions include: sensor metric+operator+threshold+hysteresis, time of day, timer, astral, calendar, severe weather, system status and 'or' conditions
   - Automation Actions include: relay/switch state set+restoration+delay, (email) notification, and (dashboard) alerts
+  - Automation Libraries provide a wide-range of templates that are easily extendable
 - Supports calibration for sensor offsets: temperature, relative humidity, aqi, co2, altitude (automatically set)
 - Can publish discovery/state for Home Assistant to automatically be added to HA dashboard
 - Can export sensor telemetry to farmOS log entries
