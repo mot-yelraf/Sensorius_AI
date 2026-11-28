@@ -32,6 +32,7 @@ from .saiDisplayUnits import (
     display_conversion,
     normalize_display_unit_system,
 )
+from .saiLocalization import DEFAULT_LOCALE, DisplayLocale, resolve_display_locale
 from .saiMetricNames import normalize_metric_keys, normalize_metric_stats
 from .saiStats import saiStats
 from .saiSensorSettingsManager import SensorSettingsManager
@@ -351,44 +352,113 @@ def _hour_window_condition(hours: list[dict[str, Any]]) -> str:
     return Counter(forecast_condition(row) for row in hours).most_common(1)[0][0] if hours else "Forecast unavailable"
 
 
-def _forecast_synopsis(hours: list[dict[str, Any]], unit_system: str, provider: str) -> str:
-    """Describe the upcoming hourly window, preferring its native NWS period text."""
+def _localized_condition(condition: str, display_locale: DisplayLocale) -> str:
+    if display_locale.language == DEFAULT_LOCALE:
+        return condition
+    translate = display_locale.translate
+    translated = translate(condition)
+    if translated != condition:
+        return translated
+    text = condition.lower()
+    category = _condition_icon_key(condition)
+    source = {
+        "thunder": "Thunderstorms",
+        "snow": "Snow showers",
+        "rain": "Rain showers",
+        "fog": "Fog",
+        "partly-cloudy": "Partly cloudy",
+        "cloudy": "Cloudy",
+    }.get(category, "Clear" if "clear" in text or "sunny" in text else "Mixed skies")
+    translated = translate(source)
+    if "chance" in text or "possible" in text:
+        return translate("Chance of {condition}", condition=translated.lower())
+    if "likely" in text:
+        return translate("Likely {condition}", condition=translated.lower())
+    return translated
+
+
+def _localized_daily_summary(
+    raw: dict[str, Any], summary: str, condition: str, display_locale: DisplayLocale,
+) -> str:
+    if display_locale.language == DEFAULT_LOCALE:
+        return summary
+    message = raw.get("summary_message")
+    if not isinstance(message, (tuple, list)) or len(message) != 2:
+        return _localized_condition(condition, display_locale)
+    source, values = message
+    if not isinstance(source, str) or not isinstance(values, dict):
+        return _localized_condition(condition, display_locale)
+    localized = {
+        key: _localized_condition(value, display_locale) if key in {"opening", "later"}
+        else display_locale.translate(value)
+        for key, value in values.items()
+    }
+    if "later" in localized:
+        localized["later"] = localized["later"].lower()
+    return display_locale.translate(source, **localized)
+
+
+def _forecast_synopsis(
+    hours: list[dict[str, Any]], unit_system: str, provider: str, display_locale: DisplayLocale,
+) -> str:
+    """Describe the upcoming hourly window in the viewer's interface language."""
     if not hours:
         return ""
-    if provider == "us" and hours[0].get("narrative"):
-        return f"{hours[0].get('narrative_period') or 'Forecast period'} (NWS · original units): {hours[0]['narrative']}"
-    def condition(row):
-        return _hour_window_condition([row])
-    def when(row):
+    source_narrative = hours[0].get("narrative")
+    if display_locale.language == DEFAULT_LOCALE and provider == "us" and source_narrative:
+        return f"{hours[0].get('narrative_period') or 'Forecast period'} (NWS · original units): {source_narrative}"
+
+    translate = display_locale.translate
+    start = str(hours[0].get("local_time") or hours[0].get("time") or "")
+
+    def timing(row):
         value = str(row.get("local_time") or row.get("time") or "")
-        first = str(hours[0].get("local_time") or hours[0].get("time") or "")
-        return _format_hour_label(value) + (" next day" if value[:10] != first[:10] else "")
-    first_condition = condition(hours[0])
-    text = first_condition
+        time = _format_hour_label(value)
+        if display_locale.language != DEFAULT_LOCALE and time != "--":
+            time = value[11:16]
+        return time, value[:10] != start[:10]
+
+    first = _localized_condition(_hour_window_condition(hours[:1]), display_locale)
+    text = first
     for row in hours[1:]:
-        next_condition = condition(row)
-        if next_condition != first_condition:
-            text += f", then {next_condition.lower()} around {when(row)}"
+        following = _localized_condition(forecast_condition(row), display_locale)
+        if following != first:
+            time, next_day = timing(row)
+            message = (
+                "{first}, then {next} around {time} next day"
+                if next_day else "{first}, then {next} around {time}"
+            )
+            text = translate(message, first=first, next=following.lower(), time=time)
             break
     parts = [text + "."]
     temperatures = [value for row in hours if (value := _forecast_display_value(row.get("temp_c"), "Temperature", "°C", unit_system)[0]) is not None]
     temp_unit = _forecast_display_value(None, "Temperature", "°C", unit_system)[1]
     if temperatures:
-        parts.append(f"Temperatures {min(temperatures):.0f}–{max(temperatures):.0f}{temp_unit}.")
+        parts.append(translate(
+            "Temperatures {low}–{high}{unit}.", low=f"{min(temperatures):.0f}",
+            high=f"{max(temperatures):.0f}", unit=temp_unit,
+        ))
     winds = [value for row in hours if (value := _forecast_display_value(row.get("wind_mps"), "Wind Speed", "m/s", unit_system)[0]) is not None]
     wind_unit = _forecast_display_value(None, "Wind Speed", "m/s", unit_system)[1]
     if winds:
-        parts.append(f"Winds up to {max(winds):.0f} {wind_unit}.")
+        parts.append(translate("Winds up to {speed} {unit}.", speed=f"{max(winds):.0f}", unit=wind_unit))
     probabilities = [row for row in hours if _safe_float(row.get("precip_probability")) is not None]
     if probabilities:
         peak = max(probabilities, key=lambda row: float(row["precip_probability"]))
-        parts.append(f"Precipitation chance peaks at {float(peak['precip_probability']):.0f}% around {when(peak)}.")
+        time, next_day = timing(peak)
+        message = (
+            "Precipitation chance peaks at {percent}% around {time} next day."
+            if next_day else "Precipitation chance peaks at {percent}% around {time}."
+        )
+        parts.append(translate(message, percent=f"{float(peak['precip_probability']):.0f}", time=time))
     return " ".join(parts)
 
 
 def build_weather_display_forecast(
     payload: dict[str, Any],
     unit_system: object = "Imperial",
+    *,
+    display_locale: DisplayLocale = DisplayLocale(),
 ) -> dict[str, Any]:
     """Adapt the canonical Sensorius forecast payload for the full-screen UI."""
     display_unit_system = normalize_display_unit_system(unit_system)
@@ -416,7 +486,7 @@ def build_weather_display_forecast(
                     wind_mps / 0.44704 if (wind_mps := _safe_float(raw.get("wind_mps"))) is not None else None,
                     display_unit_system,
                 ),
-                "condition": condition,
+                "condition": _localized_condition(condition, display_locale),
                 "humidity": round(rh) if (rh := _safe_float(raw.get("rh"))) is not None else None,
                 "wind_speed": round(wind) if (wind := _forecast_display_value(raw.get("wind_mps"), "Wind Speed", "m/s", display_unit_system)[0]) is not None else None,
                 "wind_unit": _forecast_display_value(None, "Wind Speed", "m/s", display_unit_system)[1],
@@ -440,12 +510,13 @@ def build_weather_display_forecast(
         if not isinstance(raw, dict):
             continue
         summary = str(raw.get("forecast") or raw.get("overall") or "Forecast unavailable")
+        condition = str(raw.get("condition") or summary)
         days.append(
             {
                 "date": str(raw.get("date") or ""),
                 "label": str(raw.get("label") or raw.get("date") or "Day"),
-                "summary": summary,
-                "condition": str(raw.get("condition") or summary),
+                "summary": _localized_daily_summary(raw, summary, condition, display_locale),
+                "condition": _localized_condition(condition, display_locale),
                 "icon": _condition_icon(raw.get("condition") or summary),
                 "icon_key": _condition_icon_key(raw.get("condition") or summary),
                 "precip_label": raw.get("precip_label") or _precipitation_chance_label(summary),
@@ -492,8 +563,10 @@ def build_weather_display_forecast(
         ),
         "stale": bool(payload.get("stale", False)),
         "reason": str(payload.get("reason") or ""),
-        "condition": condition,
-        "synopsis": _forecast_synopsis(normalized_hours, display_unit_system, str(payload.get("provider") or "")) or condition,
+        "condition": _localized_condition(condition, display_locale),
+        "synopsis": _forecast_synopsis(
+            normalized_hours, display_unit_system, str(payload.get("provider") or ""), display_locale,
+        ) or _localized_condition(condition, display_locale),
         "wind_range": _forecast_wind(current.get("wind"), display_unit_system, include_description=False),
         "icon": _condition_icon(condition),
         "icon_key": _condition_icon_key(condition),
@@ -788,11 +861,15 @@ class WeatherForecastAppService:
             return await asyncio.shield(warm_task)
         return await self._load_forecast(force_refresh=force_refresh)
 
-    async def forecast(self, *, force_refresh: bool = False) -> dict[str, Any]:
+    async def forecast(
+        self, *, force_refresh: bool = False, display_locale: DisplayLocale = DisplayLocale(),
+    ) -> dict[str, Any]:
+        """Adapt the shared provider forecast for one viewer's display."""
         payload = await self.canonical_forecast(force_refresh=force_refresh)
         forecast = build_weather_display_forecast(
             payload,
             self.settings.get_setting("Display", "unit_system", "Imperial"),
+            display_locale=display_locale,
         )
         alerts = getattr(self.data_logger, "weather_alert_service", None)
         forecast["severe_weather"] = alerts.snapshot() if alerts else {}
@@ -821,8 +898,12 @@ def register_weather_forecast_app_routes(
 
     @router.get("/weather-forecast", response_class=HTMLResponse)
     async def weather_forecast_page(request: Request, force_refresh: bool = False):
+        language_mode = await asyncio.to_thread(
+            settings.get_setting, "Display", "language_mode", "system", reload_if_changed=True
+        )
+        display_locale = resolve_display_locale(language_mode, request.headers.get("accept-language", ""))
         forecast, moon, latest = await asyncio.gather(
-            service.forecast(force_refresh=force_refresh),
+            service.forecast(force_refresh=force_refresh, display_locale=display_locale),
             asyncio.to_thread(service.astronomy),
             asyncio.to_thread(service.current_readings),
         )
@@ -840,6 +921,7 @@ def register_weather_forecast_app_routes(
                 ),
                 "moon": moon,
                 "forecast": forecast,
+                "display_locale": display_locale,
                 "windy_iframe_url": _windy_url(
                     float(location.get("latitude") or 0.0),
                     float(location.get("longitude") or 0.0),
@@ -847,7 +929,7 @@ def register_weather_forecast_app_routes(
                 ),
                 "runtime_instance_id": str(getattr(request.app.state, "ui_runtime_instance_id", "") or ""),
             },
-            headers={"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"},
+            headers={"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache", **display_locale.headers()},
         )
 
     @router.get("/api/weather-forecast-app/forecast", response_class=JSONResponse)

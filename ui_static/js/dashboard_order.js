@@ -1,5 +1,6 @@
 /* Share manual ordering between dashboard controls and General Settings. */
 (() => {
+  const { translate: t } = window.sensoriusLocale;
   const sensorGroups = () => Array.from(document.querySelectorAll('.dashboard-content > .sensor-group[data-dashboard-row-id]'));
   const switchCards = () => Array.from(document.querySelectorAll('#row_switches > .switch-metric-container[data-switch-location]'));
 
@@ -21,8 +22,8 @@
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'button neutral';
-        button.textContent = direction === 'up' ? 'Move up' : 'Move down';
-        button.setAttribute('aria-label', `Move ${label} ${direction}`);
+        button.textContent = t(direction === 'up' ? 'Move up' : 'Move down');
+        button.setAttribute('aria-label', t(direction === 'up' ? 'Move {name} up' : 'Move {name} down', { name: label }));
         button.setAttribute(attribute, direction);
         button.dataset.rowId = id;
         button.disabled = direction === 'up' ? index === 0 : index === elements.length - 1;
@@ -30,7 +31,7 @@
       }
       list.appendChild(row);
     });
-    if (!elements.length) list.textContent = 'No rows are available.';
+    if (!elements.length) list.textContent = t('No rows are available.');
   }
 
   function renderRows() {
@@ -69,7 +70,7 @@
       if (button.hasAttribute('data-dashboard-move')) {
         if (typeof window.reorderSensorGroup !== 'function') return;
         const result = await window.reorderSensorGroup(button.dataset.rowId, button.dataset.dashboardMove);
-        if (result?.moved) saved('sensor_row_order', 'Dashboard row order saved.');
+        if (result?.moved) saved('sensor_row_order', t('Dashboard row order saved.'));
       } else {
         const cards = switchCards();
         const key = button.dataset.rowId || button.closest('[data-switch-location]')?.dataset.switchLocation;
@@ -84,12 +85,12 @@
         if (!response.ok) throw new Error('Failed to save switch card order');
         const parent = cards[0].parentElement;
         cards.forEach(card => parent.appendChild(card));
-        saved('switch_row_order', 'Switch card order saved.');
+        saved('switch_row_order', t('Switch card order saved.'));
       }
     } catch (error) {
       const status = document.getElementById('dashboard-row-order-status');
-      if (status) status.textContent = 'Could not save dashboard order. Please try again.';
-      if (typeof window.showToast === 'function') window.showToast('Could not save dashboard order', 'error');
+      if (status) status.textContent = t('Could not save dashboard order. Please try again.');
+      if (typeof window.showToast === 'function') window.showToast(t('Could not save dashboard order'), 'error');
     } finally {
       moving = false;
       renderRows();

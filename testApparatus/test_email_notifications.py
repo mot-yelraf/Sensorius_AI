@@ -548,7 +548,7 @@ def test_notifications_ui_has_email_only_layout_and_test_recipient():
     source = Path(__file__).resolve().parents[1] / "ui_templates" / "modals" / "system_settings.html"
     text = source.read_text(encoding="utf-8")
 
-    email_start = text.index("<summary>Notifications</summary>")
+    email_start = text.index('data-runtime-section="system-notifications"')
     assert "<summary>Notification Rules</summary>" not in text
     assert text.index('id="email_smtp_host"', email_start) < text.index('id="email_smtp_port"', email_start)
     assert text.index('id="email_smtp_port"', email_start) < text.index('id="email_security"', email_start)
@@ -577,12 +577,12 @@ def test_automations_move_to_system_settings_with_actor_and_notify_controls():
     assert system_text.index('data-target="pane-system"') < system_text.index('data-target="pane-automations"')
     assert 'id="pane-automations"' in system_text
     assert "switchMenuAutomations" not in switch_text
-    assert 'actorLab.textContent = "Actors"' in js_text
-    assert 'opt.textContent = "Notify"' in js_text
-    assert 'opt.textContent = "Alert"' in js_text
-    assert 'toLab.textContent = "To"' in js_text
+    assert 'actorLab.textContent = t("Actors")' in js_text
+    assert 'opt.textContent = t("Notify")' in js_text
+    assert 'opt.textContent = t("Alert")' in js_text
+    assert 'toLab.textContent = t("To")' in js_text
     assert 'legacyBadge.textContent = "Legacy — open and Save"' in js_text
-    assert 'window.confirm(`Delete automation “${displayName}”?`)' in js_text
+    assert 'window.confirm(t("Delete automation “{name}”?", { name: displayName }))' in js_text
 
 
 def test_automation_remove_buttons_have_dedicated_grid_columns():

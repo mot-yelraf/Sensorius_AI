@@ -1,3 +1,5 @@
+const { translate: t, date: localeDate, number: localeNumber } = window.sensoriusLocale;
+const calendarTimeZone = document.body.dataset.calendarTimezone || undefined;
 const bootstrapElement = document.getElementById("bd-calendar-bootstrap");
 const initialPlantings = JSON.parse(bootstrapElement?.textContent || "[]");
 const runtimeSectionStore = window.__sensoriusExpandableSectionState || (window.__sensoriusExpandableSectionState = {
@@ -167,10 +169,8 @@ function plantPartIconMarkup(value, className = "day-part-icon") {
 function formatTime(value) {
   const m = String(value || "").match(/^(\d{1,2}):(\d{2})$/);
   if (!m) return "--";
-  const hh = parseInt(m[1], 10);
-  const mm = m[2];
-  const suffix = hh < 12 ? "AM" : "PM";
-  return `${(hh % 12) || 12}:${mm} ${suffix}`;
+  const date = new Date(Date.UTC(2000, 0, 1, Number(m[1]), Number(m[2])));
+  return localeDate(date, { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
 }
 
 function formatIsoDate(value) {
@@ -388,7 +388,7 @@ function renderAstro(astro) {
 function formatCosmicDateTime(value) {
   const parsed = new Date(String(value || ""));
   if (Number.isNaN(parsed.getTime())) return "--";
-  return parsed.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return localeDate(parsed, { timeZone: calendarTimeZone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 function formatDaylightMinutes(value) {
@@ -401,55 +401,55 @@ function renderCosmicAttributes(cosmic) {
   const planetTarget = document.getElementById("planetaryAttributes");
   if (!moonTarget || !planetTarget) return;
   if (!cosmic || typeof cosmic !== "object" || !Object.keys(cosmic).length) {
-    moonTarget.innerHTML = '<div class="cosmic-empty">Moon attributes unavailable.</div>';
-    planetTarget.innerHTML = '<div class="cosmic-empty">Planetary information unavailable.</div>';
+    moonTarget.innerHTML = `<div class="cosmic-empty">${esc(t("Moon attributes unavailable."))}</div>`;
+    planetTarget.innerHTML = `<div class="cosmic-empty">${esc(t("Planetary information unavailable."))}</div>`;
     return;
   }
 
   const aspects = Array.isArray(cosmic.planetary_aspects) ? cosmic.planetary_aspects : [];
   const aspectLines = aspects.length
-    ? aspects.map((item) => `<div class="cosmic-line"><strong>${esc(item.bodies || "--")}</strong> ${esc(item.aspect || "")} · ${esc(item.orb_deg)}° orb</div>`).join("")
-    : '<div class="cosmic-line">No major aspect within 3°.</div>';
+    ? aspects.map((item) => `<div class="cosmic-line"><strong>${esc(renderSummaryValue({ kind: "bodies", value: item.bodies || "--" }))}</strong> ${esc(t(item.aspect || ""))} · ${esc(Number.isFinite(item.orb_deg) ? localeNumber(item.orb_deg, 3) + "°" : "--")}</div>`).join("")
+    : `<div class="cosmic-line">${esc(t("No major aspect within 3°."))}</div>`;
   const zodiac = Array.isArray(cosmic.planet_zodiac) ? cosmic.planet_zodiac : [];
   const zodiacLines = zodiac.length
-    ? zodiac.map((item) => `<div class="cosmic-line"><strong>${esc(item.body || "--")}</strong><span>${esc(item.sign || "--")}</span></div>`).join("")
-    : '<div class="cosmic-line">Planet zodiac information unavailable.</div>';
+    ? zodiac.map((item) => `<div class="cosmic-line"><strong>${esc(t(item.body || "--"))}</strong><span>${esc(t(item.sign || "--"))}</span></div>`).join("")
+    : `<div class="cosmic-line">${esc(t("Planet zodiac information unavailable."))}</div>`;
 
   const direction = cosmic.moon_direction_window || {};
   const distance = cosmic.moon_distance || {};
   const distanceEvents = Array.isArray(distance.events) ? distance.events : [];
-  const distanceEventLines = distanceEvents.map((item) => `<div class="cosmic-line">${esc(item.kind || "Event")} ${formatCosmicDateTime(item.at)} · ${Number(item.distance_km || 0).toLocaleString()} km</div>`).join("");
+  const distanceEventLines = distanceEvents.map((item) => `<div class="cosmic-line">${esc(t(item.kind || "Event"))} ${esc(formatCosmicDateTime(item.at))} · ${esc(Number.isFinite(item.distance_km) ? localeNumber(item.distance_km, 1) : "--")} km</div>`).join("");
 
   const eclipses = Array.isArray(cosmic.eclipses) ? cosmic.eclipses : [];
   const eclipseLines = eclipses.length
-    ? eclipses.map((item) => `<div class="cosmic-line"><strong>${esc(item.kind || "Eclipse")}</strong> · ${formatCosmicDateTime(item.at)}</div>`).join("")
-    : '<div class="cosmic-line">No lunar eclipse in the next year.</div>';
+    ? eclipses.map((item) => `<div class="cosmic-line"><strong>${esc(t(item.kind || "Eclipse"))}</strong> · ${esc(formatCosmicDateTime(item.at))}</div>`).join("")
+    : `<div class="cosmic-line">${esc(t("No lunar eclipse in the next year."))}</div>`;
 
   moonTarget.innerHTML = `
     <section class="cosmic-group">
-      <h3>Moon Direction Window</h3>
-      <div class="cosmic-line"><strong>${esc(String(direction.direction || "--").replace(/^./, (letter) => letter.toUpperCase()))}</strong></div>
-      <div class="cosmic-line">${formatCosmicDateTime(direction.start)} to ${formatCosmicDateTime(direction.end)}</div>
+      <h3>${esc(t("Moon Direction Window"))}</h3>
+      <div class="cosmic-line"><strong>${esc(t(direction.direction || "--"))}</strong></div>
+      <div class="cosmic-line">${esc(t("{start} to {end}", { start: formatCosmicDateTime(direction.start), end: formatCosmicDateTime(direction.end) }))}</div>
     </section>
     <section class="cosmic-group">
-      <h3>Moon Distance / Declination</h3>
-      <div class="cosmic-line"><strong>${Number(distance.km || 0).toLocaleString()} km</strong> · ${esc(distance.trend || "--")}</div>
-      <div class="cosmic-line">Declination ${Number(distance.declination_deg || 0).toFixed(1)}°</div>
+      <h3>${esc(t("Moon Distance / Declination"))}</h3>
+      <div class="cosmic-line"><strong>${esc(Number.isFinite(distance.km) ? localeNumber(distance.km, 1) : "--")} km</strong> · ${esc(t(distance.trend || "--"))}</div>
+      <div class="cosmic-line">${esc(t("Declination {degrees}°", { degrees: Number.isFinite(distance.declination_deg) ? localeNumber(distance.declination_deg, 1, 1) : "--" }))}</div>
       ${distanceEventLines}
     </section>
     <section class="cosmic-group">
-      <h3>Eclipses</h3>
+      <h3>${esc(t("Eclipses"))}</h3>
       ${eclipseLines}
     </section>
   `;
 
   planetTarget.innerHTML = `
     <section class="cosmic-group">
-      <h3>Current Major Aspects</h3>
+      <h3>${esc(t("Current Major Aspects"))}</h3>
       ${aspectLines}
     </section>
     <section class="cosmic-group">
-      <h3>Planet Zodiac</h3>
+      <h3>${esc(t("Planet Zodiac"))}</h3>
       <div class="planet-zodiac-list">${zodiacLines}</div>
     </section>
   `;
@@ -1022,7 +1022,9 @@ async function fetchDailySummary(dayIso) {
   const request = fetch(`/api/biodynamic-calendar-app/daily-summary?day=${encodeURIComponent(dayIso)}`)
     .then((resp) => resp.json().then((payload) => ({ resp, payload })))
     .then(({ resp, payload }) => {
-      const summary = resp.ok && payload && payload.ok ? String(payload.summary || "") : "Daily summary unavailable.";
+      const summary = resp.ok && payload?.ok
+        ? (payload.summary_sections?.length ? payload.summary_sections : String(payload.summary || ""))
+        : "Daily summary unavailable.";
       state.summaryCache[dayIso] = summary;
       return summary;
     })
@@ -1055,31 +1057,84 @@ async function loadDailySummary(dayIso) {
   setSummaryBusy(false);
 }
 
-function renderDailyGuidance(container, summary) {
-  const lines = String(summary || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const actions = [];
-  const warnings = [];
-  const plants = [];
-  const technical = [];
-  for (const line of lines) {
-    if (/^(Suggestion|Timing|Observation):/i.test(line)) actions.push(line.replace(/^[^:]+:\s*/, ""));
-    else if (/^(Caution|Plant Condition):/i.test(line)) warnings.push(line.replace(/^[^:]+:\s*/, ""));
-    else if (/^Plant (Plan|Attributes):/i.test(line)) plants.push(line.replace(/^[^:]+:\s*/, ""));
-    else if (line !== "Biodynamic Hints") technical.push(line);
-  }
-  const group = (title, items, className = "") => items.length ? `<section class="guidance-group ${className}"><h3>${esc(title)}</h3><ul>${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></section>` : "";
-  const astralDetails = technical.map((line) => {
-    if (["Selected Day", "Biodynamic Influences", "Astral Notes"].includes(line)) {
-      return `<strong class="astral-section-title">${esc(line)}</strong>`;
+function formatSelectedDate(value, weekday) {
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime())
+    ? localeDate(date, { timeZone: "UTC", weekday, month: weekday === "long" ? "long" : "short", day: "numeric", year: "numeric" })
+    : "--";
+}
+
+function renderSummaryValue(value) {
+  if (Array.isArray(value)) return value.map(renderSummaryValue).join(" | ");
+  if (value && typeof value === "object") {
+    switch (value.kind) {
+      case "date":
+        return formatSelectedDate(value.value, "long");
+      case "clock":
+        return formatTime(value.value);
+      case "timestamp":
+        return formatCosmicDateTime(value.value);
+      case "number":
+        return typeof value.value === "number" ? localeNumber(value.value, 3) : value.value;
+      case "label":
+        return t(value.value);
+      case "bodies":
+        return value.value.split("–").map((body) => t(body)).join("–");
+      case "labels":
+        return value.value.split(", ").map((label) => t(label)).join(", ");
+      default:
+        return renderSummaryMessage(value.text, value.values);
     }
-    return `<span>${esc(line)}</span>`;
+  }
+  return value;
+}
+
+function renderSummaryMessage(text, values = {}) {
+  const localized = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, renderSummaryValue(value)]));
+  return t(text, localized);
+}
+
+function summaryLines(summary) {
+  return Array.isArray(summary)
+    ? summary.flat()
+    : String(summary || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+const guidanceGroups = {
+  Suggestion: "actions",
+  Timing: "actions",
+  Observation: "actions",
+  Caution: "warnings",
+  "Plant Condition": "warnings",
+  "Plant Plan": "plants",
+  "Plant Attributes": "plants",
+};
+
+function renderDailyGuidance(container, summary) {
+  const groups = { actions: [], warnings: [], plants: [], technical: [] };
+  for (const line of summaryLines(summary)) {
+    const source = typeof line === "string" ? line : line.text;
+    if (source === "Biodynamic Hints") continue;
+    const prefix = source.split(":", 1)[0];
+    if (Object.hasOwn(guidanceGroups, prefix)) {
+      groups[guidanceGroups[prefix]].push(renderSummaryMessage(source.slice(prefix.length + 1).trimStart(), line.values));
+    } else {
+      groups.technical.push({ source, text: renderSummaryMessage(source, line.values) });
+    }
+  }
+  const group = (title, items, className = "") => items.length ? `<section class="guidance-group ${className}"><h3>${esc(t(title))}</h3><ul>${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></section>` : "";
+  const astralDetails = groups.technical.map(({ source, text }) => {
+    if (["Selected Day", "Biodynamic Influences", "Astral Notes"].includes(source)) {
+      return `<strong class="astral-section-title">${esc(text)}</strong>`;
+    }
+    return `<span>${esc(text)}</span>`;
   }).join("");
   container.innerHTML = [
-    group("Best actions", actions),
-    group("Cautions", warnings, "warning"),
-    group("Plant guidance", plants, "plants"),
-    technical.length ? `<details class="technical-details" data-runtime-section="calendar-astral-details"><summary>Astral details</summary><div class="astral-details-body">${astralDetails}</div></details>` : "",
-  ].join("") || `<div class="empty-list">Daily guidance unavailable.</div>`;
+    group("Best actions", groups.actions),
+    group("Cautions", groups.warnings, "warning"),
+    group("Plant guidance", groups.plants, "plants"),
+    groups.technical.length ? `<details class="technical-details" data-runtime-section="calendar-astral-details"><summary>${esc(t("Astral details"))}</summary><div class="astral-details-body">${astralDetails}</div></details>` : "",
+  ].join("") || `<div class="empty-list">${esc(t("Daily guidance unavailable."))}</div>`;
 }
 
 function renderSelectedFacts(day) {
@@ -1091,24 +1146,24 @@ function renderSelectedFacts(day) {
   }
   const events = Array.isArray(day.lunar_events) ? day.lunar_events : [];
   const eventText = events.length
-    ? events.map((ev) => `${ev.label || ev.type || "Event"} ${ev.start || "--"}-${ev.end || "--"}`).join(" | ")
-    : "None";
+    ? events.map((ev) => `${t(ev.label || ev.type || "Event")} ${formatTime(ev.start)}–${formatTime(ev.end)}`).join(" | ")
+    : t("None");
   const flags = [
     day.lunar_node ? "Lunar node" : "",
     day.perigee ? "Perigee" : "",
     day.apogee ? "Apogee" : "",
-  ].filter(Boolean).join(" | ") || "None";
+  ].filter(Boolean).map((label) => t(label)).join(" | ") || t("None");
   const segments = (Array.isArray(day.segments) ? day.segments : []).map((seg) => {
     const label = seg.off_label || seg.sign || "--";
-    const part = seg.plant_part && seg.plant_part !== "Rest" ? ` / ${seg.plant_part}` : "";
-    return `<li><span>${esc(seg.start || "--")} to ${esc(seg.end || "--")}</span><strong>${esc(label)}${esc(part)}</strong></li>`;
+    const part = seg.plant_part && seg.plant_part !== "Rest" ? ` / ${t(seg.plant_part)}` : "";
+    return `<li><span>${esc(t("{start} to {end}", { start: formatTime(seg.start), end: formatTime(seg.end) }))}</span><strong>${esc(t(label))}${esc(part)}</strong></li>`;
   }).join("");
   factsEl.innerHTML = `
-    <div><span>Zodiac Moon</span><strong>${esc(day.dominant_sign || "--")}</strong></div>
-    <div><span>Element / Part</span><strong>${esc(day.dominant_element || "--")} / ${esc(day.dominant_plant_part || "--")}</strong></div>
-    <div><span>Moon Direction</span><strong>${esc(day.moon_direction || "--")}</strong></div>
-    <div><span>Flags</span><strong>${esc(flags)}</strong></div>
-    <div class="wide"><span>Lunar Events</span><strong>${esc(eventText)}</strong></div>
+    <div><span>${esc(t("Zodiac Moon"))}</span><strong>${esc(t(day.dominant_sign || "--"))}</strong></div>
+    <div><span>${esc(t("Element / Part"))}</span><strong>${esc(t(day.dominant_element || "--"))} / ${esc(t(day.dominant_plant_part || "--"))}</strong></div>
+    <div><span>${esc(t("Moon Direction"))}</span><strong>${esc(t(day.moon_direction || "--"))}</strong></div>
+    <div><span>${esc(t("Flags"))}</span><strong>${esc(flags)}</strong></div>
+    <div class="wide"><span>${esc(t("Lunar Events"))}</span><strong>${esc(eventText)}</strong></div>
     <ul class="wide segment-list">${segments}</ul>
   `;
 }
@@ -1125,14 +1180,16 @@ async function selectDay(dayIso, options = {}) {
   document.querySelectorAll(".mini-day").forEach((el) => {
     el.classList.toggle("selected", el.dataset.date === dayIso);
   });
-  document.getElementById("selectedDate").textContent = day ? new Date(`${day.date}T00:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "Select a day";
-  document.getElementById("selectedSunTimes").textContent = `Sunrise: ${formatTime(day?.sunrise)} / Sunset: ${formatTime(day?.sunset)}`;
+  document.getElementById("selectedDate").textContent = day ? formatSelectedDate(day.date, "short") : t("Select a day");
+  document.getElementById("selectedSunTimes").textContent = `${t("Sunrise: {time}", { time: formatTime(day?.sunrise) })} / ${t("Sunset: {time}", { time: formatTime(day?.sunset) })}`;
   const daylightMinutes = day?.daylight_minutes;
-  const daylightLabel = String(day?.daylight_label || "").trim()
-    || (Number.isFinite(daylightMinutes) && daylightMinutes >= 0
-      ? `${Math.floor(daylightMinutes / 60)} Hrs ${Math.floor(daylightMinutes % 60)} Mins` : "--");
-  document.getElementById("selectedDaylight").textContent = `Hours of Daylight: ${daylightLabel}`;
-  document.getElementById("selectedMeta").textContent = day ? `${day.dominant_sign || "--"} / ${day.dominant_plant_part || "--"}` : "";
+  const daylightLabel = Number.isFinite(daylightMinutes) && daylightMinutes >= 0
+    ? t("{hours} Hrs {minutes} Mins", {
+      hours: localeNumber(Math.floor(daylightMinutes / 60)), minutes: localeNumber(Math.floor(daylightMinutes % 60)),
+    })
+    : String(day?.daylight_label || "").trim() || "--";
+  document.getElementById("selectedDaylight").textContent = `${t("Hours of Daylight:")} ${daylightLabel}`;
+  document.getElementById("selectedMeta").textContent = day ? `${t(day.dominant_sign || "--")} / ${t(day.dominant_plant_part || "--")}` : "";
   renderSelectedFacts(day);
   const noteInput = document.getElementById("noteInput");
   const preserveDraft = options.preserveNoteDraft === true && document.activeElement === noteInput && noteInput.dataset.date === dayIso;

@@ -106,8 +106,9 @@ See the Ecowitt section in the [user guide](user_guide.md#ecowitt-gateway).
 
 ## Common Metrics
 
-Metric names are compatibility-sensitive because they are stored in SQLite,
-used by dashboards, and referenced by automations.
+Metric names are compatibility-sensitive because they are stored in SQLite
+and referenced by automations. Dashboard and Graphum labels can be translated
+for the viewer while stored metric names continue to identify the readings.
 
 Common environmental metrics:
 

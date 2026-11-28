@@ -19,7 +19,8 @@ import threading
 import time as time_mod
 from zoneinfo import ZoneInfo
 
-from .hints import _GROUNDING_REMINDER, _hint_lines_for_day, _truthy, get_hint_lines_for_day
+from .hints import _GROUNDING_REMINDER, _hint_lines_for_day, _hint_messages_for_day, _truthy
+from .summary_messages import SummaryMessage as Message, SummaryValue as Value, render_summary
 
 try:
     from astral import LocationInfo
@@ -1779,6 +1780,21 @@ def get_daily_summary(
     plantings: list[dict[str, object]] | None = None,
 ) -> str:
     """Compose a human-readable biodynamic and astronomy daily summary."""
+    sections = build_daily_summary_sections(
+        summary_date, config=config, crop_stage=crop_stage, plant_state=plant_state, plantings=plantings,
+    )
+    return render_summary(sections)
+
+
+def build_daily_summary_sections(
+    summary_date: date,
+    *,
+    config: BiodynamicConfig | None = None,
+    crop_stage: str | None = None,
+    plant_state: dict | None = None,
+    plantings: list[dict[str, object]] | None = None,
+) -> list[list[str | Message]]:
+    """Build the daily summary as locale-independent messages."""
     resolved = _require_config(config)
     payload = get_biodynamic_payload(summary_date, config=resolved)
     biodynamic_day = next(
@@ -1787,120 +1803,134 @@ def get_daily_summary(
     )
 
     astral = get_astro_payload(config=resolved, target_date=summary_date, include_graphs=False)
-    day_lines = [
+    day_lines: list[str | Message] = [
         "Selected Day",
-        f"Date: {summary_date.strftime('%A, %B')} {summary_date.day}, {summary_date.year}",
+        Message("Date: {date}", date=Value("date", summary_date.isoformat(),
+                                          f"{summary_date.strftime('%A, %B')} {summary_date.day}, {summary_date.year}")),
     ]
-    influence_lines = ["Biodynamic Influences"]
-    astral_lines = ["Astral Notes"]
+    influence_lines: list[str | Message] = ["Biodynamic Influences"]
+    astral_lines: list[str | Message] = ["Astral Notes"]
     if not astral.get("ok"):
         astral_lines.append("Astral data unavailable.")
     else:
-        if astral.get("sunrise"):
-            day_lines.append(f"Sunrise: {astral['sunrise']}")
-        if astral.get("sunset"):
-            day_lines.append(f"Sunset: {astral['sunset']}")
-        if astral.get("sun_noon"):
-            day_lines.append(f"Solar Noon: {astral['sun_noon']}")
-        if astral.get("moon_phase_label"):
-            day_lines.append(f"Moon Phase: {astral['moon_phase_label']} ({astral.get('moon_lit_pct', '--')}% lit)")
-        if astral.get("moon_rise"):
-            day_lines.append(f"Moonrise: {astral['moon_rise']}")
-        if astral.get("moon_set"):
-            day_lines.append(f"Moonset: {astral['moon_set']}")
+        for field, message in (
+            ("sunrise", "Sunrise: {time}"),
+            ("sunset", "Sunset: {time}"),
+            ("sun_noon", "Solar Noon: {time}"),
+            ("moon_phase_label", "Moon Phase: {phase} ({percent}% lit)"),
+            ("moon_rise", "Moonrise: {time}"),
+            ("moon_set", "Moonset: {time}"),
+        ):
+            if not astral.get(field):
+                continue
+            if field == "moon_phase_label":
+                day_lines.append(Message(message, phase=Value("label", astral[field]),
+                                         percent=Value("number", astral.get("moon_lit_pct", "--"))))
+            else:
+                day_lines.append(Message(message, time=Value("clock", astral[field])))
 
         attributes = astral.get("cosmic_attributes")
         if isinstance(attributes, dict):
             aspects = [item for item in (attributes.get("planetary_aspects") or []) if isinstance(item, dict)]
             if aspects:
-                aspect_text = " | ".join(
-                    f"{item.get('bodies', '--')} {item.get('aspect', '')} ({item.get('orb_deg', '--')}° orb)"
+                aspect_text = [
+                    Message("{bodies} {aspect} ({orb}° orb)", bodies=Value("bodies", item.get("bodies", "--")),
+                            aspect=Value("label", item.get("aspect", "")), orb=Value("number", item.get("orb_deg", "--")))
                     for item in aspects
-                )
-                astral_lines.append(f"Planetary Aspects: {aspect_text}")
+                ]
+                astral_lines.append(Message("Planetary Aspects: {aspects}", aspects=aspect_text))
             else:
                 astral_lines.append("Planetary Aspects: no major aspect within 3°")
 
             direction = attributes.get("moon_direction_window")
             if isinstance(direction, dict) and (direction.get("start") or direction.get("end")):
-                astral_lines.append(
-                    f"Moon Direction Window: {direction.get('start', '--')} to {direction.get('end', '--')}"
-                )
+                astral_lines.append(Message(
+                    "Moon Direction Window: {start} to {end}",
+                    start=Value("timestamp", direction.get("start", "--")), end=Value("timestamp", direction.get("end", "--")),
+                ))
 
             distance = attributes.get("moon_distance")
             if isinstance(distance, dict) and distance:
-                astral_lines.append(
-                    "Moon Distance / Declination: "
-                    f"{distance.get('km', '--')} km, {distance.get('trend', '--')}; "
-                    f"declination {distance.get('declination_deg', '--')}°"
-                )
+                astral_lines.append(Message(
+                    "Moon Distance / Declination: {distance} km, {trend}; declination {degrees}°",
+                    distance=Value("number", distance.get("km", "--")), trend=Value("label", distance.get("trend", "--")),
+                    degrees=Value("number", distance.get("declination_deg", "--")),
+                ))
                 for event in distance.get("events") or []:
                     if isinstance(event, dict):
-                        astral_lines.append(
-                            f"{event.get('kind', 'Distance event')}: {event.get('at', '--')} "
-                            f"({event.get('distance_km', '--')} km)"
-                        )
+                        astral_lines.append(Message(
+                            "{kind}: {time} ({distance} km)", kind=Value("label", event.get("kind", "Distance event")),
+                            time=Value("timestamp", event.get("at", "--")), distance=Value("number", event.get("distance_km", "--")),
+                        ))
 
             eclipses = [item for item in (attributes.get("eclipses") or []) if isinstance(item, dict)]
             if eclipses:
-                astral_lines.append(
-                    "Upcoming Eclipses: "
-                    + " | ".join(f"{item.get('kind', 'Eclipse')} at {item.get('at', '--')}" for item in eclipses)
-                )
+                events = [
+                    Message("{kind} at {time}", kind=Value("label", item.get("kind", "Eclipse")),
+                            time=Value("timestamp", item.get("at", "--"))) for item in eclipses
+                ]
+                astral_lines.append(Message("Upcoming Eclipses: {events}", events=events))
             else:
                 astral_lines.append("Upcoming Eclipses: none in the next year")
 
             daylight = attributes.get("daylight_season")
             if isinstance(daylight, dict) and daylight:
-                minutes = daylight.get("daylight_minutes", "--")
-                change = daylight.get("daylight_change_minutes", "--")
-                astral_lines.append(f"Daylight: {minutes} minutes ({change} minutes tomorrow)")
+                astral_lines.append(Message(
+                    "Daylight: {minutes} minutes ({change} minutes tomorrow)",
+                    minutes=Value("number", daylight.get("daylight_minutes", "--")),
+                    change=Value("number", daylight.get("daylight_change_minutes", "--")),
+                ))
                 season = daylight.get("next_season")
                 if isinstance(season, dict) and season:
-                    astral_lines.append(
-                        f"Next Seasonal Event: {season.get('kind', '--')} at {season.get('at', '--')}"
-                    )
+                    astral_lines.append(Message(
+                        "Next Seasonal Event: {kind} at {time}", kind=Value("label", season.get("kind", "--")),
+                        time=Value("timestamp", season.get("at", "--")),
+                    ))
 
     if not payload.get("ok"):
-        influence_lines.append(f"Biodynamic data unavailable ({payload.get('reason') or 'unavailable'}).")
+        influence_lines.append(Message("Biodynamic data unavailable ({reason}).", reason=payload.get("reason") or "unavailable"))
     elif not biodynamic_day:
         influence_lines.append("Biodynamic data unavailable for selected date.")
     else:
-        sign = str(biodynamic_day.get("dominant_sign") or "--")
-        element = str(biodynamic_day.get("dominant_element") or "--")
-        part = str(biodynamic_day.get("dominant_plant_part") or "--")
-        influence_lines.append(f"Zodiac: {sign} Moon | {element} / {part}")
+        influence_lines.append(Message(
+            "Zodiac: {sign} Moon | {element} / {part}", sign=Value("label", biodynamic_day.get("dominant_sign") or "--"),
+            element=Value("label", biodynamic_day.get("dominant_element") or "--"),
+            part=Value("label", biodynamic_day.get("dominant_plant_part") or "--"),
+        ))
         if biodynamic_day.get("moon_direction"):
-            day_lines.append(f"Moon Direction: {biodynamic_day['moon_direction']}")
-        segments = list(biodynamic_day.get("segments") or [])
-        if segments:
-            for seg in segments:
-                if not isinstance(seg, dict):
-                    continue
-                label = str(seg.get("off_label") or seg.get("sign") or "--")
-                detail = str(seg.get("plant_part") or "")
-                suffix = f" ({detail})" if detail and detail != "Rest" else ""
-                influence_lines.append(f"- {seg.get('start', '--')} to {seg.get('end', '--')}: {label}{suffix}")
-        events = [ev for ev in list(biodynamic_day.get("lunar_events") or []) if isinstance(ev, dict)]
+            day_lines.append(Message("Moon Direction: {direction}", direction=Value("label", biodynamic_day["moon_direction"])))
+        for seg in biodynamic_day.get("segments") or []:
+            if not isinstance(seg, dict):
+                continue
+            detail = seg.get("plant_part") or ""
+            suffix = Message(" ({part})", part=Value("label", detail)) if detail and detail != "Rest" else ""
+            influence_lines.append(Message(
+                "- {start} to {end}: {label}{suffix}", start=Value("clock", seg.get("start", "--")),
+                end=Value("clock", seg.get("end", "--")), label=Value("label", seg.get("off_label") or seg.get("sign") or "--"),
+                suffix=suffix,
+            ))
+        events = [ev for ev in (biodynamic_day.get("lunar_events") or []) if isinstance(ev, dict)]
         if events:
             influence_lines.append("Lunar Events:")
             for ev in events:
-                influence_lines.append(f"- {ev.get('label', 'Event')}: {ev.get('start', '--')} to {ev.get('end', '--')}")
+                influence_lines.append(Message(
+                    "- {event}: {start} to {end}", event=Value("label", ev.get("label", "Event")),
+                    start=Value("clock", ev.get("start", "--")), end=Value("clock", ev.get("end", "--")),
+                ))
         flags = [
-            label
+            Value("label", label)
             for key, label in (("lunar_node", "Lunar node"), ("perigee", "Perigee"), ("apogee", "Apogee"))
             if _truthy(biodynamic_day.get(key))
         ]
         if flags:
-            influence_lines.append(f"Flags: {', '.join(flags)}")
+            influence_lines.append(Message("Flags: {flags}", flags=Value("labels", ", ".join(map(str, flags)))))
 
-    parts = [
-        "\n".join(get_hint_lines_for_day(biodynamic_day, crop_stage=crop_stage, plant_state=plant_state, plantings=plantings)),
-        "\n".join(day_lines),
-        "\n".join(influence_lines),
-        "\n".join(astral_lines),
+    return [
+        _hint_messages_for_day(biodynamic_day, crop_stage=crop_stage, plant_state=plant_state, plantings=plantings),
+        day_lines,
+        influence_lines,
+        astral_lines,
     ]
-    return "\n\n".join(part for part in parts if part.strip())
 
 
 def get_biodynamic_payload(target_date: date | None = None, *, config: BiodynamicConfig | None = None) -> dict[str, object]:

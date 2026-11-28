@@ -104,6 +104,7 @@ REQUEST_TIMEOUT_SEC = 10.0
 RULES_JSON = "[]"
 
 [Display]
+language_mode = "system"
 sensor_row_order = "location_device"
 switch_row_order = "location_device"
 gauge_size = "Small"

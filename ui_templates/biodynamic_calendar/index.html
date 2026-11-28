@@ -1,14 +1,15 @@
 <!doctype html>
-<html lang="en">
+{% macro calendar_text(message) -%}{{ display_locale.translate(message) if display_locale is defined else message }}{%- endmacro %}
+<html lang="{{ display_locale.language if display_locale is defined else 'en-US' }}" dir="{{ display_locale.direction if display_locale is defined else 'ltr' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Biodynamic Calendar{% if app_version %} {{ app_version }}{% endif %}</title>
+  <title>{{ calendar_text('Biodynamic Calendar') }}{% if app_version %} {{ app_version }}{% endif %}</title>
   <link rel="icon" type="image/png" sizes="512x512" href="/ui_static/biodynamic_calendar/bd-calendar-icon-512.png?v={{ app_version }}">
   <link rel="icon" type="image/svg+xml" href="/ui_static/biodynamic_calendar/favicon.svg?v={{ app_version }}">
   <link rel="stylesheet" href="/ui_static/biodynamic_calendar/app.css?v={{ app_version }}">
 </head>
-<body class="{% if sensorius_launch %}sensorius-launch {% endif %}biodynamic-theme-{{ biodynamic_calendar_resolved_theme | default('garden_tools') }}"{% if biodynamic_calendar_theme_style %} style="{{ biodynamic_calendar_theme_style }}"{% endif %} data-theme-preference="{{ biodynamic_calendar_theme | default('garden_tools') }}" data-automatic-theme="{{ biodynamic_calendar_automatic_theme | default('spring') }}" data-runtime-instance-id="{{ runtime_instance_id | default('') }}">
+<body class="{% if sensorius_launch %}sensorius-launch {% endif %}biodynamic-theme-{{ biodynamic_calendar_resolved_theme | default('garden_tools') }}"{% if biodynamic_calendar_theme_style %} style="{{ biodynamic_calendar_theme_style }}"{% endif %} data-calendar-timezone="{{ config.timezone_name if config else '' }}" data-theme-preference="{{ biodynamic_calendar_theme | default('garden_tools') }}" data-automatic-theme="{{ biodynamic_calendar_automatic_theme | default('spring') }}" data-runtime-instance-id="{{ runtime_instance_id | default('') }}">
   <a class="dashboard-return" id="dashboardReturn" href="/?dashboard_return=true" aria-label="Return to Sensorius dashboard">
     <span class="dashboard-return-spinner" aria-hidden="true"></span>
     <span class="dashboard-close-icon" aria-hidden="true">&times;</span>
@@ -16,7 +17,7 @@
   <main class="page">
     <header class="standalone-app-header">
       <div class="header-title-group">
-        <h1>Biodynamic Calendar{% if app_version %} <span class="title-version">{{ app_version }}</span>{% endif %}</h1>
+        <h1>{{ calendar_text('Biodynamic Calendar') }}{% if app_version %} <span class="title-version">{{ app_version }}</span>{% endif %}</h1>
         <div id="headerDate" class="header-date">Today</div>
         <div class="header-meta">
           <button id="printBtn" class="header-report" type="button" aria-label="Print monthly report">
@@ -34,7 +35,7 @@
     <section class="hero-grid">
       <section class="panel astro-panel cosmic-panel moon-attributes-panel" aria-labelledby="cosmicAttributesTitle">
         <div class="astro-head cosmic-head">
-          <h2 id="cosmicAttributesTitle">Moon Attributes</h2>
+          <h2 id="cosmicAttributesTitle">{{ calendar_text('Moon Attributes') }}</h2>
         </div>
         <div id="cosmicAttributes" class="cosmic-scroll" aria-live="polite">
           <div class="cosmic-empty">Moon attributes loading&hellip;</div>
@@ -47,7 +48,7 @@
 
       <section class="panel astro-panel cosmic-panel planetary-panel" aria-labelledby="planetaryAspectsTitle">
         <div class="astro-head cosmic-head">
-          <h2 id="planetaryAspectsTitle">Planetary Aspects</h2>
+          <h2 id="planetaryAspectsTitle">{{ calendar_text('Planetary Aspects') }}</h2>
         </div>
         <div id="planetaryAttributes" class="cosmic-scroll" aria-live="polite">
           <div class="cosmic-empty">Planetary information loading&hellip;</div>
@@ -131,29 +132,29 @@
               </symbol>
             </defs>
           </svg>
-          <div class="calendar-legend" aria-label="Calendar legend">
-            <span><svg class="legend-plant-icon legend-root" aria-hidden="true"><use href="#legend-icon-root"></use></svg>Root</span>
-            <span><svg class="legend-plant-icon legend-leaf" aria-hidden="true"><use href="#legend-icon-leaf"></use></svg>Leaf</span>
-            <span><svg class="legend-plant-icon legend-flower" aria-hidden="true"><use href="#legend-icon-flower"></use></svg>Flower</span>
-            <span><svg class="legend-plant-icon legend-fruit" aria-hidden="true"><use href="#legend-icon-fruit"></use></svg>Fruit</span>
-            <span><svg class="legend-plant-icon legend-rest" aria-hidden="true"><use href="#legend-icon-rest"></use></svg>Rest</span>
-            <span><i class="legend-transition"></i>Transition</span>
+          <div class="calendar-legend" aria-label="{{ calendar_text('Calendar legend') }}">
+            <span><svg class="legend-plant-icon legend-root" aria-hidden="true"><use href="#legend-icon-root"></use></svg>{{ calendar_text('Root') }}</span>
+            <span><svg class="legend-plant-icon legend-leaf" aria-hidden="true"><use href="#legend-icon-leaf"></use></svg>{{ calendar_text('Leaf') }}</span>
+            <span><svg class="legend-plant-icon legend-flower" aria-hidden="true"><use href="#legend-icon-flower"></use></svg>{{ calendar_text('Flower') }}</span>
+            <span><svg class="legend-plant-icon legend-fruit" aria-hidden="true"><use href="#legend-icon-fruit"></use></svg>{{ calendar_text('Fruit') }}</span>
+            <span><svg class="legend-plant-icon legend-rest" aria-hidden="true"><use href="#legend-icon-rest"></use></svg>{{ calendar_text('Rest') }}</span>
+            <span><i class="legend-transition"></i>{{ calendar_text('Transition') }}</span>
           </div>
           <div id="calendar" class="calendar"></div>
         </section>
 
         <details class="panel range-panel" data-runtime-section="calendar-twelve-month-overview">
           <summary class="range-head">
-            <h2>Twelve-Month Overview</h2>
+            <h2>{{ calendar_text('Twelve-Month Overview') }}</h2>
             <div id="rangeStatus" class="hint"></div>
           </summary>
-          <div class="calendar-legend range-legend" aria-label="Twelve-month calendar legend">
-            <span><svg class="legend-plant-icon legend-root" aria-hidden="true"><use href="#legend-icon-root"></use></svg>Root</span>
-            <span><svg class="legend-plant-icon legend-leaf" aria-hidden="true"><use href="#legend-icon-leaf"></use></svg>Leaf</span>
-            <span><svg class="legend-plant-icon legend-flower" aria-hidden="true"><use href="#legend-icon-flower"></use></svg>Flower</span>
-            <span><svg class="legend-plant-icon legend-fruit" aria-hidden="true"><use href="#legend-icon-fruit"></use></svg>Fruit</span>
-            <span><svg class="legend-plant-icon legend-rest" aria-hidden="true"><use href="#legend-icon-rest"></use></svg>Rest</span>
-            <span><i class="legend-transition"></i>Transition</span>
+          <div class="calendar-legend range-legend" aria-label="{{ calendar_text('Twelve-month calendar legend') }}">
+            <span><svg class="legend-plant-icon legend-root" aria-hidden="true"><use href="#legend-icon-root"></use></svg>{{ calendar_text('Root') }}</span>
+            <span><svg class="legend-plant-icon legend-leaf" aria-hidden="true"><use href="#legend-icon-leaf"></use></svg>{{ calendar_text('Leaf') }}</span>
+            <span><svg class="legend-plant-icon legend-flower" aria-hidden="true"><use href="#legend-icon-flower"></use></svg>{{ calendar_text('Flower') }}</span>
+            <span><svg class="legend-plant-icon legend-fruit" aria-hidden="true"><use href="#legend-icon-fruit"></use></svg>{{ calendar_text('Fruit') }}</span>
+            <span><svg class="legend-plant-icon legend-rest" aria-hidden="true"><use href="#legend-icon-rest"></use></svg>{{ calendar_text('Rest') }}</span>
+            <span><i class="legend-transition"></i>{{ calendar_text('Transition') }}</span>
           </div>
           <div id="rangeCalendar" class="range-calendar"></div>
         </details>
@@ -163,8 +164,8 @@
         <section class="panel day-inspector">
           <div class="inspector-head">
             <div class="inspector-date">
-              <span class="eyebrow">Selected Day</span>
-              <div id="selectedDate" class="date-label">Select a day</div>
+              <span class="eyebrow">{{ calendar_text('Selected Day') }}</span>
+              <div id="selectedDate" class="date-label">{{ calendar_text('Select a day') }}</div>
             </div>
             <div class="inspector-daylight" aria-live="polite">
               <div id="selectedSunTimes">Sunrise: -- / Sunset: --</div>
@@ -172,7 +173,7 @@
             </div>
           </div>
           <details class="inspector-section" data-runtime-section="calendar-summary">
-            <summary>Summary</summary>
+            <summary>{{ calendar_text('Summary') }}</summary>
           <div id="selectedFacts" class="selected-facts"></div>
             <div id="dailySummary" class="summary-box"></div>
           </details>
@@ -262,6 +263,8 @@
     </div>
   </section>
 
+  <script id="display-locale" type="application/json">{{ (display_locale.bootstrap() if display_locale is defined else {}) | tojson }}</script>
+  <script src="/ui_static/js/localization.js?v={{ app_version }}"></script>
   <script id="bd-calendar-bootstrap" type="application/json">{{ plantings|tojson }}</script>
   <script type="module" src="/ui_static/biodynamic_calendar/app.js?v={{ app_version }}"></script>
 </body>

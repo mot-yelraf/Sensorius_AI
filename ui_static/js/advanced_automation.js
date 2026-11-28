@@ -3,6 +3,17 @@
 // ----- tiny helpers -----
 const $ = (s, r = document) => r.querySelector(s);
 const create = (t, c) => { const el = document.createElement(t); if (c) el.className = c; return el; };
+const { translate: t, date: localeDate, number: localeNumber, region } = window.sensoriusLocale;
+const dayPeriodFormat = new Intl.DateTimeFormat(region, { hour: "numeric", hour12: true, timeZone: "UTC" });
+
+function setOptions(select, choices) {
+  select.replaceChildren(...choices.map(([value, label]) => new Option(t(label), value)));
+}
+
+function dayPeriodLabel(hour, fallback) {
+  const date = new Date(Date.UTC(2024, 0, 1, hour));
+  return dayPeriodFormat.formatToParts(date).find(part => part.type === "dayPeriod")?.value || fallback;
+}
 
 // ----- module state (set per-modal in init) -----
 let currentSwitchId = "";
@@ -151,7 +162,7 @@ function fillActionSwitchOptions(selectEl, modal, preferredValue = "") {
   const appendNoneOption = () => {
     const opt = create("option");
     opt.value = "none";
-    opt.textContent = "Alert";
+    opt.textContent = t("Alert");
     selectEl.appendChild(opt);
   };
 
@@ -168,7 +179,7 @@ function fillActionSwitchOptions(selectEl, modal, preferredValue = "") {
   if (emailActorEnabled) {
     const opt = create("option");
     opt.value = "notify";
-    opt.textContent = "Notify";
+    opt.textContent = t("Notify");
     selectEl.appendChild(opt);
   }
   if (!hasBdTransitionCondition(modal)) {
@@ -197,8 +208,8 @@ function fillActionSwitchOptions(selectEl, modal, preferredValue = "") {
   if (aliasOption) {
     selectEl.value = aliasOption.value;
   } else {
-    const label = preferredText === "notify" ? "Notify" : preferredText;
-    selectEl.add(new Option(`${label} (unavailable)`, preferredText));
+    const label = preferredText === "notify" ? t("Notify") : preferredText;
+    selectEl.add(new Option(t("{name} (unavailable)", { name: label }), preferredText));
     selectEl.value = preferredText;
   }
 }
@@ -257,7 +268,7 @@ async function changeAutomationGroup(modal, group, choice) {
   const status = modal.querySelector("#automationArrangeStatus");
   const controls = modal.querySelectorAll("#automationChooser button");
   controls.forEach(button => { button.disabled = true; });
-  if (status) status.textContent = "Saving…";
+  if (status) status.textContent = t("Saving…");
   try {
     const fd = new FormData();
     fd.set("group", group);
@@ -267,7 +278,7 @@ async function changeAutomationGroup(modal, group, choice) {
     if (!response.ok || !body.ok) throw new Error(body.error || "Unable to update automation groups.");
     selectedGroup = choice === "Remove" ? null : group;
     await loadAutomationsListInto(modal, {preserveSelection: true, throwOnError: true, keepChooser: true});
-    if (status) status.textContent = "Saved.";
+    if (status) status.textContent = t("Saved.");
   } catch (error) {
     renderList(modal);
     if (status) status.textContent = error.message || "Unable to update automation groups.";
@@ -303,7 +314,7 @@ function renderList(rootLike) {
     const groupName = create("span", "automation-group-name");
     groupName.textContent = `${group} -`;
     const groupCount = create("span", "automation-group-count");
-    groupCount.textContent = `${items.length} Automations`;
+    groupCount.textContent = t("{count} Automations", { count: localeNumber(items.length) });
     label.append(groupName, document.createTextNode(" "), groupCount);
     const groupMenu = create("button", "automation-group-menu");
     groupMenu.type = "button";
@@ -332,7 +343,7 @@ function renderList(rootLike) {
     ["Up", "Down"].forEach(choice => {
       const button = create("button");
       button.type = "button";
-      button.textContent = choice;
+      button.textContent = t(choice);
       button.disabled = choice === "Up" ? groupIndex === 0 : groupIndex === groups.length - 1;
       button.onclick = () => changeAutomationGroup(modal, group, choice);
       groupChoices.appendChild(button);
@@ -346,7 +357,7 @@ function renderList(rootLike) {
       const item = create("div", "list-item" + (a.id === selectedId ? " active" : ""));
       const name = create("button", "item-name automation-open");
       name.type = "button";
-      name.textContent = a.name || "(unnamed)";
+      name.textContent = a.name || t("(unnamed)");
       name.onclick = () => {
         selectedId = a.id;
         renderList(modal);
@@ -355,7 +366,7 @@ function renderList(rootLike) {
       };
       const controls = create("div", "automation-item-controls");
       const badge = create("div", `item-badge ${a.enabled ? "enabled" : "disabled"}`);
-      badge.textContent = a.enabled ? "Enabled" : "Disabled";
+      badge.textContent = t(a.enabled ? "Enabled" : "Disabled");
       const menu = create("details", "automation-menu");
       menu.setAttribute("data-mobile-inline", "");
       const toggle = create("summary");
@@ -387,13 +398,13 @@ function renderList(rootLike) {
       ["Up", "Down", ...groups].forEach(choice => {
         const button = create("button");
         button.type = "button";
-        button.textContent = choice;
+        button.textContent = choice === "Up" || choice === "Down" ? t(choice) : choice;
         button.disabled = (choice === "Up" && index === 0) ||
           (choice === "Down" && index === items.length - 1) || choice === group;
         button.onclick = async () => {
           const status = modal.querySelector("#automationArrangeStatus");
           choices.querySelectorAll("button").forEach(el => { el.disabled = true; });
-          if (status) status.textContent = "Saving…";
+          if (status) status.textContent = t("Saving…");
           try {
             const fd = new FormData();
             fd.set("switch_id", currentSwitchId);
@@ -409,7 +420,7 @@ function renderList(rootLike) {
             const moved = [...list.querySelectorAll(".automation-menu summary")]
               .find(el => el.getAttribute("aria-label") === toggle.getAttribute("aria-label"));
             moved?.focus();
-            if (status) status.textContent = "Saved.";
+            if (status) status.textContent = t("Saved.");
           } catch (error) {
             renderList(modal);
             if (status) status.textContent = error.message || "Unable to organize automation.";
@@ -503,10 +514,11 @@ function createAutomationTimePicker(className, value) {
 
   const periodSel = create("select");
   periodSel.classList.add("time-period");
-  periodSel.innerHTML = `
-    <option value="AM">AM</option>
-    <option value="PM">PM</option>
-    <option value="24">24:00</option>`;
+  periodSel.replaceChildren(
+    new Option(dayPeriodLabel(0, "AM"), "AM"),
+    new Option(dayPeriodLabel(12, "PM"), "PM"),
+    new Option("24:00", "24"),
+  );
   periodSel.value = parts.period;
 
   const syncDisabled = () => {
@@ -539,17 +551,19 @@ function addCondition(modal, cond) {
   // Type
   const typeWrap = create("div");
   const typeLab = create("label");
-  typeLab.textContent = "Type";
+  typeLab.textContent = t("Type");
   const typeSel = create("select");
-  typeSel.innerHTML = `
-    <option value="sensor">Sensor</option>
-    <option value="time">Time of Day</option>
-    <option value="timer">Timer</option>
-    <option value="astral">Astral</option>
-    <option value="calendar">Calendar</option>
-    <option value="severe_weather">Severe Weather</option>
-    <option value="system_status">System Status</option>
-    <option value="or">Or</option>`;
+  typeSel.setAttribute("aria-label", t("Type"));
+  setOptions(typeSel, [
+    ["sensor", "Sensor"],
+    ["time", "Time of Day"],
+    ["timer", "Timer"],
+    ["astral", "Astral"],
+    ["calendar", "Calendar"],
+    ["severe_weather", "Severe Weather"],
+    ["system_status", "System Status"],
+    ["or", "Or"],
+  ]);
   typeSel.value = initialType;
   typeSel.style.width = "8rem";
   typeWrap.append(typeLab, typeSel);
@@ -557,13 +571,13 @@ function addCondition(modal, cond) {
   // Time inputs
   const startWrap = create("div");
   const startLab = create("label");
-  startLab.textContent = "Start Time";
+  startLab.textContent = t("Start Time");
   const startPicker = createAutomationTimePicker("start-time", cond?.start || "00:00");
   startWrap.append(startLab, startPicker);
 
   const endWrap = create("div");
   const endLab = create("label");
-  endLab.textContent = "Stop Time";
+  endLab.textContent = t("Stop Time");
   const endPicker = createAutomationTimePicker("end-time", cond?.end || "00:00");
   endWrap.append(endLab, endPicker);
 
@@ -575,7 +589,7 @@ function addCondition(modal, cond) {
   dowWrap.style.gap = "0.5rem";
 
   const dowLab = create("label");
-  dowLab.textContent = "Days";
+  dowLab.textContent = t("Days");
 
   const dowBox = create("div");
   dowBox.className = "dow-box";
@@ -590,7 +604,8 @@ function addCondition(modal, cond) {
         .filter(n => Number.isFinite(n) && n >= 0 && n <= 6)
     : [0, 1, 2, 3, 4, 5, 6];
 
-  const dowLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const dowLabels = Array.from({ length: 7 }, (_, idx) =>
+    localeDate(new Date(Date.UTC(2024, 0, idx + 1)), { weekday: "short", timeZone: "UTC" }));
   dowLabels.forEach((name, idx) => {
     const cbLabel = create("label", "dow-pill");
     cbLabel.style.display = "inline-flex";
@@ -610,14 +625,15 @@ function addCondition(modal, cond) {
   // Astral controls
   const astralEventWrap = create("div");
   const astralEventLab = create("label");
-  astralEventLab.textContent = "Event";
+  astralEventLab.textContent = t("Event");
   const astralEventSel = create("select");
   astralEventSel.classList.add("astral-event");
-  astralEventSel.innerHTML = `
-    <option value="sunrise_to_sunset">sunrise to sunset (start & end)</option>
-    <option value="sunset_to_sunrise">sunset to sunrise (start & end)</option>
-    <option value="sunrise">sunrise (start)</option>
-    <option value="sunset">sunset (start)</option>`;
+  setOptions(astralEventSel, [
+    ["sunrise_to_sunset", "sunrise to sunset (start & end)"],
+    ["sunset_to_sunrise", "sunset to sunrise (start & end)"],
+    ["sunrise", "sunrise (start)"],
+    ["sunset", "sunset (start)"],
+  ]);
   const astralRawEvent = String(cond?.astral_event || cond?.event || "sunrise").trim().toLowerCase();
   const astralKnownEvent = new Set(["sunrise_to_sunset", "sunset_to_sunrise", "sunrise", "sunset"]);
   astralEventSel.value = astralKnownEvent.has(astralRawEvent) ? astralRawEvent : "sunrise";
@@ -625,7 +641,7 @@ function addCondition(modal, cond) {
 
   const astralOffsetWrap = create("div");
   const astralOffsetLab = create("label");
-  astralOffsetLab.textContent = "Offset (minutes)";
+  astralOffsetLab.textContent = t("Offset (minutes)");
   const astralOffsetIn = create("input");
   astralOffsetIn.type = "number";
   astralOffsetIn.min = "-120";
@@ -642,10 +658,11 @@ function addCondition(modal, cond) {
   timerDurWrap.style.gap = "0.25rem";
 
   const timerDurLab  = create("label");
-  timerDurLab.textContent = "Duration";
+  timerDurLab.textContent = t("Duration");
 
   const timerDurIn   = create("input");
   timerDurIn.type = "number";
+  timerDurIn.setAttribute("aria-label", t("Duration"));
   timerDurIn.min  = "1";
   timerDurIn.step = "1";
   timerDurIn.value = cond?.duration_min ?? 5;
@@ -660,19 +677,17 @@ function addCondition(modal, cond) {
   timerFreqWrap.style.gap = "0.25rem";
 
   const timerFreqLab  = create("label");
-  timerFreqLab.textContent = "Every";
+  timerFreqLab.textContent = t("Every");
 
   const timerFreqSel  = create("select");
   timerFreqSel.classList.add("timer-frequency");
-  timerFreqSel.innerHTML = `
-    <option value="5">5 minutes</option>
-    <option value="15">15 minutes</option>
-    <option value="30">30 minutes</option>
-    <option value="60">1 hour</option>
-    <option value="180">3 hours</option>
-    <option value="360">6 hours</option>
-    <option value="720">12 hours</option>
-    <option value="1440">24 hours</option>`;
+  timerFreqSel.setAttribute("aria-label", t("Every"));
+  timerFreqSel.replaceChildren(...[5, 15, 30, 60, 180, 360, 720, 1440].map(minutes => {
+    const label = minutes < 60
+      ? t("{count} minutes", { count: localeNumber(minutes) })
+      : minutes === 60 ? t("1 hour") : t("{hours} hours", { hours: localeNumber(minutes / 60) });
+    return new Option(label, String(minutes));
+  }));
   const timerPeriodMin = Number.parseInt(String(cond?.period_min ?? ((cond?.freq_hours || 1) * 60)), 10);
   timerFreqSel.value = String(Number.isFinite(timerPeriodMin) && timerPeriodMin > 0 ? timerPeriodMin : 60);
   timerFreqSel.style.width = "7rem";
@@ -687,14 +702,14 @@ function addCondition(modal, cond) {
   // Sensor controls
   const sensorWrap = create("div");
   const sensorLab = create("label");
-  sensorLab.textContent = "Sensor";
+  sensorLab.textContent = t("Sensor");
   const sensorSel = create("select");
   sensorSel.classList.add("sensor-select");
   sensorSel.innerHTML = "";
   if (sensorDirectory.length === 0) {
     const opt = create("option");
     opt.value = "";
-    opt.textContent = "(no sensors)";
+    opt.textContent = t("(no sensors)");
     opt.disabled = true;
     opt.selected = true;
     sensorSel.appendChild(opt);
@@ -710,7 +725,7 @@ function addCondition(modal, cond) {
   if (cond?.sensor && !Array.from(sensorSel.options).some(option => option.value === cond.sensor)) {
     const opt = create("option");
     opt.value = cond.sensor;
-    opt.textContent = `${cond.sensor} (unavailable)`;
+    opt.textContent = t("{name} (unavailable)", { name: cond.sensor });
     sensorSel.appendChild(opt);
     sensorSel.value = cond.sensor;
   }
@@ -718,7 +733,7 @@ function addCondition(modal, cond) {
 
   const metricWrap = create("div");
   const metricLab = create("label");
-  metricLab.textContent = "Metric";
+  metricLab.textContent = t("Metric");
   const metricSel = create("select");
   metricSel.classList.add("metric-select");
   metricWrap.append(metricLab, metricSel);
@@ -732,7 +747,7 @@ function addCondition(modal, cond) {
     if (metrics.length === 0) {
       const opt = create("option");
       opt.value = "";
-      opt.textContent = "(no metrics)";
+      opt.textContent = t("(no metrics)");
       opt.disabled = true;
       opt.selected = true;
       metricSel.appendChild(opt);
@@ -741,7 +756,7 @@ function addCondition(modal, cond) {
     for (const m of metrics) {
       const opt = create("option");
       opt.value = m;
-      opt.textContent = m;
+      opt.textContent = t(m);
       metricSel.appendChild(opt);
     }
     if (cond?.metric && metrics.includes(cond.metric)) metricSel.value = cond.metric;
@@ -750,7 +765,7 @@ function addCondition(modal, cond) {
 
   const opWrap = create("div");
   const opLab = create("label");
-  opLab.textContent = "Operator";
+  opLab.textContent = t("Operator");
   const opSel = create("select");
   opSel.classList.add("op-select");
   opSel.innerHTML = `<option value=">">&gt;</option><option value=">=">&gt;=</option><option value="<">&lt;</option><option value="==">==</option><option value="!=">!=</option>`;
@@ -759,7 +774,7 @@ function addCondition(modal, cond) {
 
   const valueWrap = create("div");
   const valueLab = create("label");
-  valueLab.textContent = "Threshold";
+  valueLab.textContent = t("Threshold");
   const valueIn = create("input");
   valueIn.type = "number";
   valueIn.disabled = !sensorUnitsReady;
@@ -770,7 +785,7 @@ function addCondition(modal, cond) {
 
   const hystWrap = create("div");
   const hystLab = create("label");
-  hystLab.textContent = "Hysteresis";
+  hystLab.textContent = t("Hysteresis");
   const hystIn = create("input");
   hystIn.type = "number";
   hystIn.disabled = !sensorUnitsReady;
@@ -785,8 +800,8 @@ function addCondition(modal, cond) {
     const initial = inputMetric === null && metric === cond?.metric;
     const meta = sensorDirectory.find(s => s.id === sensorSel.value)?.metricUnits?.[metric] || {};
     const unit = meta.unit || "";
-    valueLab.textContent = `Threshold (${unit || "native units"})`;
-    hystLab.textContent = `Hysteresis (${unit ? "Δ " + unit : "native units"})`;
+    valueLab.textContent = t("Threshold ({unit})", { unit: unit || t("native units") });
+    hystLab.textContent = t("Hysteresis ({unit})", { unit: unit ? "Δ " + unit : t("native units") });
     for (const [input, value, delta] of [[valueIn, initial ? cond.value : 0, false], [hystIn, initial ? (cond.hyst ?? 0) : 0, true]]) {
       const native = Number(value);
       input.value = String(Number((native * (meta.factor ?? 1) + (delta ? 0 : (meta.offset ?? 0))).toPrecision(12)));
@@ -802,7 +817,7 @@ function addCondition(modal, cond) {
   rem.type = "button";
   rem.setAttribute("aria-label","Remove condition");
   rem.textContent = "×";
-  rem.title = "Remove condition";
+  rem.title = t("Remove condition");
   rem.onclick = () => {
     group.remove();
     updateAstralDependencyWarning(modal);
@@ -810,7 +825,7 @@ function addCondition(modal, cond) {
   };
 
   const orChip = create("div","or-chip");
-  orChip.textContent = "OR";
+  orChip.textContent = t("OR");
 
 function renderAsTime() {
   group.innerHTML = "";
@@ -852,35 +867,42 @@ function renderAsTime() {
 
   const calendarKindWrap = create("div");
   const calendarKindLabel = create("label");
-  calendarKindLabel.textContent = "Calendar";
+  calendarKindLabel.textContent = t("Calendar");
   const calendarKind = create("select", "calendar-kind");
-  calendarKind.setAttribute("aria-label", "Calendar event type");
-  calendarKind.innerHTML = '<option value="date_time">Date/Time</option><option value="bd_transitions">BD Transitions</option><option value="lunar_events">Lunar Events</option><option value="season">Season</option><option value="date_range">Stage Date Range</option><option value="datetime_range">Stage Date/Time Range</option>';
+  calendarKind.setAttribute("aria-label", t("Calendar event type"));
+  setOptions(calendarKind, [
+    ["date_time", "Date/Time"],
+    ["bd_transitions", "BD Transitions"],
+    ["lunar_events", "Lunar Events"],
+    ["season", "Season"],
+    ["date_range", "Stage Date Range"],
+    ["datetime_range", "Stage Date/Time Range"],
+  ]);
   calendarKind.value = ["lunar_events", "date_time", "season", "date_range", "datetime_range"].includes(cond?.calendar_kind) ? cond.calendar_kind : "bd_transitions";
   calendarKindWrap.append(calendarKindLabel, calendarKind);
   const calendarEventWrap = create("div");
   const calendarEventLabel = create("label");
-  calendarEventLabel.textContent = "Event";
+  calendarEventLabel.textContent = t("Event");
   const calendarEvent = create("select", "calendar-event");
-  calendarEvent.setAttribute("aria-label", "Calendar event");
+  calendarEvent.setAttribute("aria-label", t("Calendar event"));
   calendarEventWrap.append(calendarEventLabel, calendarEvent);
   const calendarDateWrap = create("div");
   const calendarDateLabel = create("label");
-  calendarDateLabel.textContent = `Date / Time (${cond?.calendar_timezone || calendarTimezone})`;
+  calendarDateLabel.textContent = t("Date / Time ({zone})", { zone: t(cond?.calendar_timezone || calendarTimezone) });
   const calendarDate = create("input", "calendar-datetime");
   calendarDate.type = "datetime-local";
   calendarDate.step = "60";
   calendarDate.dataset.timezone = cond?.calendar_timezone || calendarTimezone;
-  calendarDate.setAttribute("aria-label", "Calendar date and time");
+  calendarDate.setAttribute("aria-label", t("Calendar date and time"));
   calendarDate.value = String(cond?.calendar_local || "");
   calendarDateWrap.append(calendarDateLabel, calendarDate);
   const calendarRangeWrap = create("div", "calendar-range");
   for (const [key, label] of [["start", "Stage start"], ["end", "Stage end (exclusive)"]]) {
     const wrapper = create("label");
-    wrapper.textContent = label;
+    wrapper.textContent = t(label);
     const input = create("input", "calendar-range-" + key);
     input.type = "date";
-    input.setAttribute("aria-label", label);
+    input.setAttribute("aria-label", t(label));
     input.value = String(cond?.["calendar_" + key] || "");
     input.dataset.timezone = cond?.calendar_timezone || calendarTimezone;
     wrapper.appendChild(input);
@@ -889,11 +911,11 @@ function renderAsTime() {
   const calendarDatetimeRangeWrap = create("div", "calendar-range calendar-datetime-range");
   for (const [key, label] of [["start", "Stage start (UTC)"], ["end", "Stage end (UTC, optional)"]]) {
     const wrapper = create("label");
-    wrapper.textContent = label;
+    wrapper.textContent = t(label);
     const input = create("input", "calendar-datetime-range-" + key);
     input.type = "datetime-local";
     input.step = "1";
-    input.setAttribute("aria-label", label);
+    input.setAttribute("aria-label", t(label));
     if (cond?.calendar_kind === "datetime_range" && cond["calendar_" + key]) {
       const stored = cond["calendar_" + key];
       const instant = new Date(stored);
@@ -920,7 +942,7 @@ function renderAsTime() {
          ["last_quarter", "Last Quarter"], ["waning_crescent", "Waning Crescent"]]
       : [["all", "All"], ["earth", "Earth/Root"], ["water", "Water/Leaf"],
          ["air", "Air/Flower"], ["fire", "Fire/Fruit"]];
-    calendarEvent.replaceChildren(...choices.map(([value, label]) => new Option(label, value)));
+    setOptions(calendarEvent, choices);
     calendarEvent.value = choices.some(([value]) => value === preferred) ? preferred : "all";
   }
   fillCalendarEvents(cond?.calendar_event || "all");
@@ -947,10 +969,15 @@ function renderAsTime() {
 
   const statusWrap = create("div");
   const statusLabel = create("label");
-  statusLabel.textContent = "System Status";
+  statusLabel.textContent = t("System Status");
   const statusSelect = create("select", "system-status-kind");
-  statusSelect.setAttribute("aria-label", "System status metric");
-  statusSelect.innerHTML = '<option value="disk_free">Low disk space</option><option value="db_write_errors">Database write errors</option><option value="sensor_offline">Sensor offline</option><option value="mqtt_disconnected">MQTT disconnected</option>';
+  statusSelect.setAttribute("aria-label", t("System status metric"));
+  setOptions(statusSelect, [
+    ["disk_free", "Low disk space"],
+    ["db_write_errors", "Database write errors"],
+    ["sensor_offline", "Sensor offline"],
+    ["mqtt_disconnected", "MQTT disconnected"],
+  ]);
   statusSelect.value = cond?.status || "disk_free";
   statusWrap.append(statusLabel, statusSelect);
   const statusValueWrap = create("div");
@@ -960,9 +987,9 @@ function renderAsTime() {
   statusValueWrap.append(statusValueLabel, statusValue);
   const statusDeviceWrap = create("div", "system-status-device-row");
   const statusDeviceLabel = create("label");
-  statusDeviceLabel.textContent = "MQTT device";
+  statusDeviceLabel.textContent = t("MQTT device");
   const statusDevice = create("select", "system-status-device");
-  statusDevice.setAttribute("aria-label", "System status device");
+  statusDevice.setAttribute("aria-label", t("System status device"));
   statusDevice.style.width = "100%";
   statusDeviceWrap.append(statusDeviceLabel, statusDevice);
   function configureSystemStatus(saved = false) {
@@ -970,7 +997,7 @@ function renderAsTime() {
     const isDisk = kind === "disk_free";
     const isWrite = kind === "db_write_errors";
     const defaultValue = isDisk ? 1 : isWrite ? 3 : kind === "sensor_offline" ? 60 : 15;
-    statusValueLabel.textContent = isDisk ? "Free space below (GiB)" : isWrite ? "Consecutive failures" : "Offline longer than (minutes)";
+    statusValueLabel.textContent = t(isDisk ? "Free space below (GiB)" : isWrite ? "Consecutive failures" : "Offline longer than (minutes)");
     statusValue.setAttribute("aria-label", statusValueLabel.textContent);
     statusValue.min = isDisk ? "0.01" : "1";
     statusValue.max = isDisk ? "1048576" : isWrite ? "1000000" : "525600";
@@ -980,9 +1007,9 @@ function renderAsTime() {
     const previous = saved && cond?.device_id ? `${cond.device_type || "sensor"}:${cond.device_id}` : statusDevice.value;
     const choices = systemStatusDevices.filter(device => kind !== "sensor_offline" || device.type === "sensor");
     const allValue = kind === "sensor_offline" ? "sensor:__all__" : "all:__all__";
-    statusDevice.replaceChildren(new Option("All", allValue), ...choices.map(device => new Option(`${device.label || device.id} (${device.type})`, `${device.type}:${device.id}`)));
+    statusDevice.replaceChildren(new Option(t("All"), allValue), ...choices.map(device => new Option(`${device.label || device.id} (${device.type})`, `${device.type}:${device.id}`)));
     if (saved && previous && !Array.from(statusDevice.options).some(option => option.value === previous)) {
-      statusDevice.add(new Option(`${cond.device_id} (unavailable)`, previous));
+      statusDevice.add(new Option(t("{name} (unavailable)", { name: cond.device_id }), previous));
     }
     if (Array.from(statusDevice.options).some(option => option.value === previous)) statusDevice.value = previous;
   }
@@ -1048,30 +1075,35 @@ function addAction(modal, action) {
 
   const actorWrap = create("div");
   const actorLab = create("label");
-  actorLab.textContent = "Actors";
+  actorLab.textContent = t("Actors");
   const actorSel = create("select");
+  actorSel.setAttribute("aria-label", t("Actors"));
   actorSel.classList.add("action-switch", "action-actor");
   actorWrap.append(actorLab, actorSel);
 
   const setWrap = create("div");
   const setLab = create("label");
-  setLab.textContent = "Set State";
+  setLab.textContent = t("Set State");
   const setSel = create("select");
+  setSel.setAttribute("aria-label", t("Set State"));
   setSel.classList.add("action-set");
-  setSel.innerHTML = `
-    <option value="on">On</option>
-    <option value="off">Off</option>`;
+  setOptions(setSel, [
+    ["on", "On"],
+    ["off", "Off"],
+  ]);
   setSel.value = action?.set ? "on" : "off";
   setWrap.append(setLab, setSel);
 
   const revertWrap = create("div");
   const revertLab = create("label");
-  revertLab.textContent = "Restore Action";
+  revertLab.textContent = t("Restore Action");
   const revertSel = create("select");
+  revertSel.setAttribute("aria-label", t("Restore Action"));
   revertSel.classList.add("action-revert");
-  revertSel.innerHTML = `
-    <option value="previous_state">To previous state</option>
-    <option value="do_nothing">Leave at set state</option>`;
+  setOptions(revertSel, [
+    ["previous_state", "To previous state"],
+    ["do_nothing", "Leave at set state"],
+  ]);
   const revertValue = (typeof action?.revert_action === "string" && action.revert_action.trim())
     ? action.revert_action.trim()
     : "previous_state";
@@ -1080,21 +1112,22 @@ function addAction(modal, action) {
 
   const delayWrap = create("div");
   const delayLab = create("label");
-  delayLab.textContent = "Delay Action (secs)";
+  delayLab.textContent = t("Delay Action (secs)");
   const delayIn = create("input");
   delayIn.type = "number";
+  delayIn.setAttribute("aria-label", t("Delay Action (secs)"));
   delayIn.min = "0";
   delayIn.max = "60";
   delayIn.step = "1";
   delayIn.classList.add("action-delay");
-  delayIn.title = "Wait this many seconds after the rule becomes true before applying the action.";
+  delayIn.title = t("Wait this many seconds after the rule becomes true before applying the action.");
   const actionDelay = parseInt(String(action?.delay_s ?? "0"), 10);
   delayIn.value = String(Number.isFinite(actionDelay) ? Math.max(0, Math.min(60, actionDelay)) : 0);
   delayWrap.append(delayLab, delayIn);
 
   const toWrap = create("div");
   const toLab = create("label");
-  toLab.textContent = "To";
+  toLab.textContent = t("To");
   const toIn = create("input");
   toIn.type = "email";
   toIn.classList.add("action-notify-to");
@@ -1104,9 +1137,9 @@ function addAction(modal, action) {
 
   const rem = create("button", "remove");
   rem.type = "button";
-  rem.setAttribute("aria-label", "Remove action");
+  rem.setAttribute("aria-label", t("Remove action"));
   rem.textContent = "×";
-  rem.title = "Remove action";
+  rem.title = t("Remove action");
   rem.onclick = () => {
     const groups = [...container.querySelectorAll(".action-group")];
     if (groups.length <= 1) {
@@ -1229,7 +1262,7 @@ function serializeForm(modal){
       let periodMin = parseInt(freqSel?.value || "60", 10);
       if (!Number.isFinite(periodMin) || periodMin <= 0) periodMin = 60;
       if (duration >= periodMin) {
-        throw new Error(`Timer duration must be less than Every (${periodMin} minutes).`);
+        throw new Error(t("Timer duration must be less than Every ({count} minutes).", { count: localeNumber(periodMin) }));
       }
 
       const condition = { type:"timer", duration_min: duration, period_min: periodMin };
@@ -1500,9 +1533,9 @@ async function saveCurrent(modal){
   if (saveBtn) {
     if (!saveBtn.dataset.baseLabel) saveBtn.dataset.baseLabel = saveBtn.textContent || "Save";
     saveBtn.disabled = true;
-    saveBtn.textContent = "Saving...";
+    saveBtn.textContent = t("Saving...");
   }
-  if (statusEl) statusEl.textContent = "Saving...";
+  if (statusEl) statusEl.textContent = t("Saving...");
   const doc = serializeForm(modal);
   const payload = {
     switch_id: currentSwitchId,
@@ -1535,8 +1568,8 @@ async function saveCurrent(modal){
   if (typeof window.scheduleSwitchStatusRefreshes === "function") {
     window.scheduleSwitchStatusRefreshes([1500, 6000, 12000]);
   }
-  if (statusEl) statusEl.textContent = "Saved.";
-  if (typeof window.showToast === "function") window.showToast("Automation saved", "ok");
+  if (statusEl) statusEl.textContent = t("Saved.");
+  if (typeof window.showToast === "function") window.showToast(t("Automation saved"), "ok");
   if (saveBtn) {
     saveBtn.disabled = false;
     saveBtn.textContent = saveBtn.dataset.baseLabel || "Save";
@@ -1547,7 +1580,7 @@ async function deleteSelected(modal){
   const selected = automations.find(item => item.id === selectedId);
   if (!selected) return;
   const displayName = String(selected?.name || selectedId).trim();
-  if (!window.confirm(`Delete automation “${displayName}”?`)) return;
+  if (!window.confirm(t("Delete automation “{name}”?", { name: displayName }))) return;
   await deleteAutomation(selectedId);
   selectedId = null;
   await loadAutomationsListInto(modal);
@@ -1652,13 +1685,13 @@ window.initAdvancedAutomationModal = async function (modalEl) {
     const btnAddGroup = rootForQuery.querySelector("#btnAddAutomationGroup");
     const btnRemoveGroup = rootForQuery.querySelector("#btnRemoveAutomationGroup");
     if (btnAddGroup) btnAddGroup.onclick = () => {
-      const name = window.prompt("Group name:");
+      const name = window.prompt(t("Group name:"));
       if (name !== null) changeAutomationGroup(modalRoot, name.trim(), "Add");
     };
     if (btnRemoveGroup) btnRemoveGroup.onclick = () => {
       if (!automationGroups.includes(selectedGroup) || automationGroups.length <= 1) return;
       if (automations.some(item => item.group === selectedGroup)) return;
-      if (window.confirm(`Remove empty group “${selectedGroup}”?`)) {
+      if (window.confirm(t("Remove empty group “{name}”?", { name: selectedGroup }))) {
         changeAutomationGroup(modalRoot, selectedGroup, "Remove");
       }
     };
@@ -1693,13 +1726,13 @@ window.initAdvancedAutomationModal = async function (modalEl) {
     await loadSwitchInfoInto(modalRoot);
     if (!currentSwitchId) {
       const statusEl = modalRoot.querySelector("#automationSaveStatus");
-      if (statusEl) statusEl.textContent = "Add a switch before creating automations.";
+      if (statusEl) statusEl.textContent = t("Add a switch before creating automations.");
     }
     await loadAutomationsListInto(modalRoot);
 
     // ---- load sensors in background so slow sensor endpoints don't block the list ----
     const unitsStatus = modalRoot.querySelector("#automationSaveStatus");
-    if (unitsStatus) unitsStatus.textContent = "Loading sensor units…";
+    if (unitsStatus) unitsStatus.textContent = t("Loading sensor units…");
     Promise.resolve()
       .then(() => loadSensors())
       .then(() => {
@@ -1715,7 +1748,7 @@ window.initAdvancedAutomationModal = async function (modalEl) {
       })
       .catch(e => {
         console.warn("[AdvancedAutomation] loadSensors failed:", e);
-        if (unitsStatus) unitsStatus.textContent = "Could not load sensor units. Close and reopen settings to retry.";
+        if (unitsStatus) unitsStatus.textContent = t("Could not load sensor units. Close and reopen settings to retry.");
       });
 
     // ---- finally show (parent sets display:none initially) ----

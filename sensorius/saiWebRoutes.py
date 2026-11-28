@@ -113,9 +113,11 @@ from .saiWebDiagnostics import (
     _format_stats_timestamp, _format_switch_state_label, _is_true_text,
     _switch_channel_display_name, _switch_channels_from_settings,
 )
+from .saiLocalization import LANGUAGE_MODES, normalize_language_mode, resolve_display_locale
 from .saiHtml import (
     DASHBOARD_BACKGROUND_THEMES,
     DASHBOARD_METRIC_SETS,
+    _json_script,
     canonicalize_metric_name,
     extend_gauge_config_for_metrics,
     get_gauge_config,
@@ -732,6 +734,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         fresh_settings = saiSettings(apply_live=False)
         payload = {
             "pressure_altitude": fresh_settings.get_setting("Astral", "ALTITUDE", ""),
+            "display_timezone": fresh_settings.get_setting("Time", "TZ"),
             "gauge_size": fresh_settings.get_setting("Display", "gauge_size") or "Small",
             "display_style": fresh_settings.get_setting("Display", "display_style") or "Gauge",
             "unit_system": normalize_display_unit_system(
@@ -2136,6 +2139,12 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         return False, f"Unsupported platform: {platform.system()}"
 
 
+    def _display_locale(request: Request, system_settings=None):
+        if system_settings is None:
+            system_settings = saiSettings(make_startup_backup=False, apply_live=False)
+        mode = system_settings.get_setting("Display", "language_mode", "system")
+        return resolve_display_locale(mode, request.headers.get("accept-language", ""))
+
     @router.get("/", response_class=HTMLResponse)
     async def current_data_page(
         request: Request,
@@ -2147,7 +2156,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         _route_started = time.monotonic()
         phase_ms: dict[str, float] = {}
         _phase_started = time.monotonic()
-        dashboard_cache_key = str(sensor_id or "All")
+        display_locale = None if json_only else await asyncio.to_thread(_display_locale, request)
+        dashboard_cache_key = (str(sensor_id or "All"), display_locale)
         if json_only:
             cache_key = (str(sensor_id or "All"), 1 if include_extras else 0)
             now_mono = time.monotonic()
@@ -2172,7 +2182,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                     "dashboard",
                     _route_started,
                     shell_cache=1,
-                    sensor_id=dashboard_cache_key,
+                    sensor_id=(sensor_id or "All"),
                 )
                 return HTMLResponse(
                     content=cached_dashboard,
@@ -2180,6 +2190,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                         "Cache-Control": "no-store, max-age=0",
                         "Pragma": "no-cache",
                         "X-Sensorius-Dashboard-Shell": "hit",
+                        **display_locale.headers(),
                     },
                 )
         try:
@@ -3375,6 +3386,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 weather_forecast_theme = weatherForecastTheme,
                 astro_payload=astro_payload,
                 biodynamic_payload=biodynamic_payload,
+                display_locale=display_locale,
+                display_timezone=display_settings.get("display_timezone"),
             ))
         )
         phase_ms["render"] = (time.monotonic() - render_started) * 1000.0
@@ -3401,7 +3414,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         )
         return HTMLResponse(
             content=rendered_dashboard,
-            headers={"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"},
+            headers={"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache", **display_locale.headers()},
         )
 
     _dashboard_metric_position_lock = asyncio.Lock()
@@ -3685,6 +3698,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
 
         settings = saiSettings(apply_live=False)
         templates = request.app.state.templates
+        display_locale = _display_locale(request, settings)
 
         # Prepare values for the template (let Jinja handle escaping)
         hostname   = settings.get_setting("Network", "HOSTNAME", "") or ""
@@ -3855,6 +3869,9 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
 
         templates = request.app.state.templates
         system_modal_html = templates.get_template("modals/system_settings.html").render(
+            tr=display_locale.translate,
+            display_locale=display_locale,
+            language_mode=normalize_language_mode(settings.get_setting("Display", "language_mode")),
             app_name_long=APP_NAME_LONG,
             app_version=APP_VERSION,
             runtime_instance_id=app.state.ui_runtime_instance_id,
@@ -3942,25 +3959,31 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         fragment_parts.append(system_modal_html)
         fragment_html = "\n".join(fragment_parts)
 
+        localized_headers = {"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache", **display_locale.headers()}
         embed = str(request.query_params.get("embed", "")).strip().lower() in {"1", "true", "yes"}
         if embed:
             _ui_profile_log("edit-system", _route_started, embed=1, clients=len(clients))
             return HTMLResponse(
                 content=fragment_html,
-                headers={"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"},
+                headers=localized_headers,
             )
 
         html_parts: list[str] = []
         html_parts.append("<!DOCTYPE html>")
-        html_parts.append("<html><head><title>General Settings</title>")
+        html_parts.append(
+            f'<html lang="{display_locale.language}" dir="{display_locale.direction}"><head>'
+            f'<title>{escape(display_locale.translate("General Settings"))}</title>'
+        )
         html_parts.append('<meta name="viewport" content="width=device-width, initial-scale=1">')
+        html_parts.append(_json_script("display-locale", display_locale.bootstrap()))
+        html_parts.append(f"<script src='/ui_static/js/localization.js?v={APP_VERSION}'></script>")
         html_parts.append("</head><body>")
         html_parts.append(fragment_html)
         html_parts.append("</body></html>")
         _ui_profile_log("edit-system", _route_started, embed=0, clients=len(clients))
         return HTMLResponse(
             content="\n".join(html_parts),
-            headers={"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"},
+            headers=localized_headers,
         )
 
     # /itaot helpers
@@ -4632,6 +4655,12 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         raw_lon = str(form.get("astral_lon", "") or "").strip()
         raw_altitude = str(form.get("astral_altitude", "") or "").strip()
         raw_astral_location_name = str(form.get("astral_location_name", "") or "").strip()
+        display_locale = _display_locale(request, settings)
+        language_mode = form.get("language_mode")
+        if "language_mode" in form and language_mode not in LANGUAGE_MODES:
+            return _modal_error_response(
+                request, display_locale.translate("Language mode is not supported."), status_code=400
+            )
         gauge_size = str(form.get("gauge_size", "") or "").strip()
         display_style = str(form.get("display_style", "") or "").strip()
         raw_unit_system = str(
@@ -4885,6 +4914,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             settings.replace_setting("Astral", "ALTITUDE", altitude_to_store)
         if "astral_location_name" in form:
             settings.replace_setting("Astral", "LOCATION_NAME", raw_astral_location_name)
+        if "language_mode" in form:
+            settings.replace_setting("Display", "language_mode", language_mode)
         if "gauge_size" in form:
             settings.replace_setting("Display", "gauge_size", gauge_size)
         if "display_style" in form:
@@ -4938,7 +4969,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             "lon": None,
             "tz": "",
         }
-        message = "General settings saved."
+        message = display_locale.translate("General settings saved.")
         if astral_reset_requested:
             try:
                 resolved = await resolve_astral_location_async(

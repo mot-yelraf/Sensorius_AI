@@ -75,9 +75,10 @@ window.initMobileSettings = function initMobileSettings(root) {
     clearPath();
     root.classList.toggle("mobile-settings-root", !pane);
     back.hidden = !pane;
+    const settingsLabel = root.dataset.settingsLabel || "Settings";
     title.textContent = path.length
       ? path[path.length - 1].querySelector(":scope > summary").dataset.mobileLabel
-      : (pane ? trigger?.dataset.mobileLabel || "Settings" : "Settings");
+      : (pane ? trigger?.dataset.mobileLabel || settingsLabel : settingsLabel);
     if (media.matches) {
       content.querySelectorAll("details:not([data-mobile-inline])").forEach((detail) => { detail.open = path.includes(detail); });
       if (path.length) {

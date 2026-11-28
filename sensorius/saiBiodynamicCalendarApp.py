@@ -18,6 +18,7 @@ from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -26,10 +27,11 @@ from .biodynamic_calendar import (
     BiodynamicConfig,
     get_astro_payload,
     get_biodynamic_payload,
-    get_daily_summary,
 )
-from .biodynamic_calendar.core import CALCULATION_IMPLEMENTATION_VERSION
+from .biodynamic_calendar.core import CALCULATION_IMPLEMENTATION_VERSION, build_daily_summary_sections
 from .biodynamic_calendar.storage_validation import MAX_NOTE_LENGTH, _normalize_planting
+from .biodynamic_calendar.summary_messages import render_summary
+from .saiLocalization import resolve_display_locale
 from .saiDataLogger import BiodynamicStorageError
 from .saiUtils import debug_enabled, printDM
 from .saiThemeManager import ThemeManager, normalize_theme_selection
@@ -138,7 +140,7 @@ class PlantingRequest(BaseModel):
 class BiodynamicSettingsStore(Protocol):
     """Describe the shared settings behavior required by the calendar service."""
 
-    def get_setting(self, section: str, key: str, default=None): ...
+    def get_setting(self, section: str, key: str, default=None, *, reload_if_changed: bool = False): ...
 
     def resolve_astral_location(self, **kwargs) -> dict[str, object]: ...
 
@@ -447,12 +449,18 @@ class BiodynamicCalendarService:
         )
 
     async def daily_summary(self, summary_date: date, config: BiodynamicConfig) -> str:
+        """Return the daily summary in its original English text format."""
+        payload = await self.daily_summary_payload(summary_date, config)
+        return payload["summary"]
+
+    async def daily_summary_payload(self, summary_date: date, config: BiodynamicConfig) -> dict:
+        """Build or reuse one summary with text and locale-independent messages."""
         plantings = await asyncio.to_thread(
             self.data_logger.get_biodynamic_plantings,
             raise_on_error=True,
         )
         cache_key = (
-            f"calculation-v{CALCULATION_IMPLEMENTATION_VERSION}:daily-summary:"
+            f"calculation-v{CALCULATION_IMPLEMENTATION_VERSION}:daily-summary:v2:"
             f"{summary_date.isoformat()}:{_cache_digest(plantings)}"
         )
         location_key = self._location_key(config)
@@ -461,35 +469,42 @@ class BiodynamicCalendarService:
             cache_key,
             location_key,
         )
-        if isinstance(cached, dict):
-            return str(cached.get("summary") or "")
+        if isinstance(cached, dict) and isinstance(cached.get("summary_sections"), list):
+            return cached
         task_key = f"{location_key}:{cache_key}"
         task = self._summary_tasks.get(task_key)
         if task is None or task.done():
-            async def _build() -> str:
+            async def _build() -> dict:
                 async with self._build_lock:
-                    summary = await asyncio.to_thread(
-                        get_daily_summary,
+                    sections = await asyncio.to_thread(
+                        build_daily_summary_sections,
                         summary_date,
                         config=config,
                         plantings=plantings,
                     )
+                    summary = render_summary(sections)
+                    payload = {
+                        "ok": True,
+                        "date": summary_date.isoformat(),
+                        "summary": summary,
+                        "summary_sections": jsonable_encoder(sections),
+                    }
                     await asyncio.to_thread(
                         self.data_logger.save_biodynamic_calendar_cache,
                         cache_key,
                         location_key,
-                        {"ok": True, "date": summary_date.isoformat(), "summary": str(summary or "")},
+                        payload,
                     )
                     await asyncio.to_thread(
                         self.data_logger.save_biodynamic_daily_summary,
                         summary_date.isoformat(),
-                        str(summary or ""),
+                        summary,
                     )
-                    return str(summary or "")
+                    return payload
             task = asyncio.create_task(_build(), name=f"BDCalendarSummary:{summary_date.isoformat()}")
             self._summary_tasks[task_key] = task
         try:
-            return str(await task)
+            return await task
         finally:
             if self._summary_tasks.get(task_key) is task and task.done():
                 self._summary_tasks.pop(task_key, None)
@@ -589,6 +604,10 @@ def register_biodynamic_calendar_routes(
     async def calendar_page(request: Request):
         await service.ensure_legacy_import()
         config, _location = await asyncio.to_thread(service.location)
+        language_mode = await asyncio.to_thread(
+            settings.get_setting, "Display", "language_mode", "system", reload_if_changed=True
+        )
+        display_locale = resolve_display_locale(language_mode, request.headers.get("accept-language", ""))
         biodynamic_calendar_theme = normalize_theme_selection(
             theme_manager,
             "biodynamic",
@@ -618,6 +637,7 @@ def register_biodynamic_calendar_routes(
             "biodynamic_calendar/index.html",
             {
                 "config": config,
+                "display_locale": display_locale,
                 "plantings": plantings,
                 "app_version": SAI_APP_VERSION,
                 "sensorius_launch": True,
@@ -627,6 +647,7 @@ def register_biodynamic_calendar_routes(
                 "biodynamic_calendar_theme_style": custom_theme_style,
                 "runtime_instance_id": str(getattr(request.app.state, "ui_runtime_instance_id", "") or ""),
             },
+            headers={"Cache-Control": "no-cache", **display_locale.headers()},
         )
 
     @router.get("/calendar/report", response_class=HTMLResponse)
@@ -703,10 +724,10 @@ def register_biodynamic_calendar_routes(
         except Exception:
             return JSONResponse({"error": "invalid_day"}, status_code=400)
         try:
-            summary = await service.daily_summary(summary_date, config)
+            payload = await service.daily_summary_payload(summary_date, config)
         except BiodynamicStorageError as exc:
             return storage_unavailable(exc)
-        return JSONResponse({"ok": True, "date": summary_date.isoformat(), "summary": summary})
+        return JSONResponse(payload)
 
     @router.post("/api/biodynamic-calendar-app/note", response_class=JSONResponse)
     async def api_note(body: NoteRequest):

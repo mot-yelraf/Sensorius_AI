@@ -406,11 +406,52 @@ moon, biodynamic, weather, and location-aware automation calculations:
 
 ![Display section open with Fruit, Desert Bloom, and Spring themes selected](<../assets/screenshots/system-settings-display.png>)
 
-The **Display** section supplies system-wide presentation defaults. The controls
-appear in the order **Units**, **Metric Set**, and **Display Style**. **Gauge
-Size** is shown only while **Gauge** is selected. Each of the three theme areas
-has its own disclosure marker so its thumbnail choices can be expanded or
-collapsed without moving the section's **Save** button.
+The **Display** section supplies system-wide presentation defaults. Use
+**Language & Region** to select **System** or **English**, then select **Save**.
+System follows each viewer's browser or desktop webview. English uses US English
+wording and formatting for the installation. The language preference applies to
+dashboard controls, readings and statistics, Graphum, the Biodynamic Calendar’s
+title, legends, Summary and Astral details, Caelus’s tile headings and Today’s
+Forecast, and General Settings navigation and display controls. Caelus
+generates a translated overview from the provider’s hourly data for non-English
+viewers. The English view can show the original National Weather Service
+forecast narrative.
+
+Bundled interface translations are available in these languages.
+
+<table aria-label="Bundled interface languages">
+  <tbody>
+    <tr>
+      <td>Arabic</td>
+      <td>Brazilian Portuguese</td>
+      <td>Canadian French</td>
+      <td>Dutch</td>
+    </tr>
+    <tr>
+      <td>German</td>
+      <td>Hindi</td>
+      <td>Italian</td>
+      <td>Japanese</td>
+    </tr>
+    <tr>
+      <td>Latin American Spanish</td>
+      <td>Polish</td>
+      <td>Simplified Chinese</td>
+      <td>Ukrainian</td>
+    </tr>
+  </tbody>
+</table>
+
+Arabic uses a right-to-left layout.
+Unsupported languages and untranslated messages use English wording. Regional
+formats can still apply to English wording. The hub's timezone and **Units**
+settings control the observation context and measurement units.
+
+On desktop, the first row shows **Language & Region**, **Units**, **Metric
+Set**, and **Display Style**. **Gauge Size** appears below the row when **Gauge**
+is selected. Each of the three theme areas has its own disclosure marker so its
+thumbnail choices can be expanded or collapsed without moving the section's
+**Save** button.
 
 <a id="sensorius-dashboard-order"></a>**Sensorius Dashboard Order**, above the theme sections, controls sensor and
 switch ordering independently. Both default to **Location, then device name
@@ -1818,6 +1859,9 @@ investigate spikes, or see whether a switch action changed the environment.
 ![Fruit-themed Sensorius Graphum with the selector pane open and a selected Ambient VPD history](<../assets/screenshots/graph-fullscreen-selectors.png>)
 
 The full-screen graph displays up to four selected observations. The first selected metric uses the left axis, and additional metrics use the right axis. A switch channel counts as an observation and appears as ON/OFF transition markers. When average data is available, a purple dashed line labeled **Average** includes the arithmetic-average value for the selected visible window. The same value appears as a bold purple **Avg** tick at the line's height on its value axis. VPD graphs show VPD range coloring, and some metrics show gauge-zone background bands. These colored bands come from metric display zones, not automation thresholds.
+
+Hover near a solid data line to see its recorded reading closest in time, even
+between sample points. The tooltip follows the closest visible data line.
 
 On the dashboard, a WeeWX **Wind Direction** Sensor Tile configured as a **6Hr Graph**
 or **24Hr Graph** displays a wind rose instead of a direction line. Sixteen

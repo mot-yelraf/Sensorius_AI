@@ -286,6 +286,7 @@ RAIN_SOURCE = ""
 RAIN_RESET_HOUR = 0
 
 [Display]
+language_mode = "system"
 gauge_size = "Small"
 display_style = "Gauge"
 unit_system = "Imperial"
@@ -376,6 +377,12 @@ Runtime notes:
   gauge or graph canvases. Expanding the row creates those visuals, and
   collapsing it releases them again. `All` initially expands them. The default
   is `Pick 6`.
+- `[Display].language_mode` accepts `system` or `english`. In System mode, the
+  dashboard and General Settings resolve the viewing browser or desktop
+  webview's highest-priority valid `Accept-Language` preference. The interface
+  language and regional formatting can differ, for example `fr-CA` wording
+  with `fr-FR` dates and numbers. English forces US English. Existing
+  installations default to System when the setting is absent.
 - `[Display].unit_system` accepts `Imperial` or `Metric` and defaults to
   `Imperial`. It overrides sensor-reported units for dashboard presentation
   and also controls Caelus forecast values and the initial Windy map units,

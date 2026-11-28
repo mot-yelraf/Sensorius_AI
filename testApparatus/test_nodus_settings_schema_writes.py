@@ -772,7 +772,7 @@ def test_system_settings_template_has_astral_altitude_field():
     text = source.read_text(encoding="utf-8")
 
     assert 'class="field-grid-astral"' in text
-    assert "Altitude ({{ astral_altitude_unit | default('m') }})" in text
+    assert "{{ tr('Altitude') }} ({{ astral_altitude_unit | default('m') }})" in text
     assert 'id="astral_altitude" name="astral_altitude"' in text
     assert text.index('id="astral_lat"') < text.index('id="astral_lon"') < text.index('id="astral_altitude"')
     for removed_id in ("astral_sunrise", "astral_sunset", "astral_daylight", "astral_noon"):
@@ -798,7 +798,7 @@ def test_system_settings_template_has_weather_forecast_controls():
 
     assert 'class="field-grid-network"' in text
     assert 'data-runtime-section="system-weather-forecast"' in text
-    assert '<label for="weather_forecast_provider">Forecast Provider</label>' in text
+    assert '<label for="weather_forecast_provider">{{ tr(\'Forecast Provider\') }}</label>' in text
     assert 'name="weather_forecast_provider"' in text
     assert '<option value="met_no"' in text
     assert '<option value="us"' in text
@@ -828,21 +828,21 @@ def test_system_settings_display_has_conditional_gauge_size_and_theme_thumbnails
     assert display_section.index('id="display_style"') < display_section.index('id="gauge_size"')
     assert 'class="field-grid-stack display-settings-top-row"' in display_section
     assert 'id="gauge_size_field"' in display_section
-    assert '<label for="unit_system">Units</label>' in display_section
+    assert '<label for="unit_system">{{ tr(\'Units\') }}</label>' in display_section
     assert '<option value="Imperial"' in display_section
     assert '<option value="Metric"' in display_section
-    assert '<label for="metric_set">Metric Set</label>' in display_section
+    assert '<label for="metric_set">{{ tr(\'Metric Set\') }}</label>' in display_section
     assert '<option value="Pick 6"' in display_section
     assert '<option value="All"' in display_section
     assert 'id="dashboard_background_theme"' in display_section
-    assert '<summary>Sensorius Dashboard Theme</summary>' in display_section
-    assert '<legend class="theme-selector-legend">Sensorius Dashboard Theme</legend>' in display_section
+    assert "<summary>{{ tr('Sensorius Dashboard Theme') }}</summary>" in display_section
+    assert '<legend class="theme-selector-legend">{{ tr(\'Sensorius Dashboard Theme\') }}</legend>' in display_section
     assert 'id="weather_forecast_theme"' in display_section
-    assert '<summary>Caelus Theme</summary>' in display_section
-    assert '<legend class="theme-selector-legend">Caelus Theme</legend>' in display_section
+    assert "<summary>{{ tr('Caelus Theme') }}</summary>" in display_section
+    assert '<legend class="theme-selector-legend">{{ tr(\'Caelus Theme\') }}</legend>' in display_section
     assert 'id="biodynamic_calendar_theme"' in display_section
-    assert '<summary>Biodynamic Calendar Theme</summary>' in display_section
-    assert '<legend class="theme-selector-legend">Biodynamic Calendar Theme</legend>' in display_section
+    assert "<summary>{{ tr('Biodynamic Calendar Theme') }}</summary>" in display_section
+    assert '<legend class="theme-selector-legend">{{ tr(\'Biodynamic Calendar Theme\') }}</legend>' in display_section
     for section in ('dashboard', 'caelus', 'calendar'):
         assert f'<details class="theme-section" data-runtime-section="display-{section}-theme">' in display_section
     assert display_section.count('<div class="theme-section-content">') == 4
@@ -904,11 +904,11 @@ def test_system_settings_sections_match_integration_accordions():
 
     section_markup = 'class="integration-block system-section-block"'
     assert text.count(section_markup) == 6
-    assert 'data-target="pane-system">General Settings</button>' in text
-    assert '<h3 class="pane-title">General Settings</h3>' in text
+    assert 'data-target="pane-system">{{ tr(\'General Settings\') }}</button>' in text
+    assert '<h3 class="pane-title">{{ tr(\'General Settings\') }}</h3>' in text
     assert f'<details {section_markup} data-runtime-section="system-general">' in text
     assert f'<details {section_markup} id="nodus-wifi-section" data-runtime-section="system-wifi">' in text
-    assert '<summary>Network Settings</summary>' in text
+    assert "<summary>{{ tr('Network Settings') }}</summary>" in text
     expected_order = (
         'data-runtime-section="system-astral"',
         'data-runtime-section="system-display"',
@@ -942,8 +942,8 @@ def test_notifications_has_one_email_action_row():
     text = source.read_text(encoding="utf-8")
 
     email_section = text[
-        text.index("<summary>Notifications</summary>"):
-        text.index("<summary>Weather Forecast</summary>")
+        text.index('data-runtime-section="system-notifications"'):
+        text.index('data-runtime-section="system-weather-forecast"')
     ]
     assert "<summary>Notification Rules</summary>" not in email_section
     assert 'class="pane-footer section-action-footer"' in email_section
@@ -6764,8 +6764,8 @@ def test_nodus_wifi_update_ui_is_transient_and_revealable():
     template = source.read_text(encoding="utf-8")
 
     assert 'data-target="pane-wifi">Wi-Fi Settings</button>' not in template
-    assert '<summary>Nodus Wifi Update</summary>' in template
-    assert '<summary>Network Settings</summary>' in template
+    assert "<summary>{{ tr('Nodus Wifi Update') }}</summary>" in template
+    assert "<summary>{{ tr('Network Settings') }}</summary>" in template
     expected_order = (
         'data-runtime-section="system-astral"',
         'data-runtime-section="system-display"',
@@ -6797,7 +6797,7 @@ def test_nodus_wifi_update_ui_is_transient_and_revealable():
     assert 'if (silent) return nodusWifiDevices' in template
     assert 'stopNodusWifiAutoRefresh();' in template
     assert 'id="nodus-wifi-confirm-dialog"' in template
-    assert 'id="nodus-wifi-confirm-accept">Update Devices</button>' in template
+    assert 'id="nodus-wifi-confirm-accept">{{ tr(\'Update Devices\') }}</button>' in template
     assert 'await confirmNodusWifiUpdate(ssid, targets)' in template
     assert 'Stage Wi-Fi network “${ssid}” on ${targets.length}' in template
     assert 'const confirmed = window.confirm(' not in template[template.index('async function updateNodusWifiCredentials()'):]

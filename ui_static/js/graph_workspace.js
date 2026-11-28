@@ -1,6 +1,8 @@
 const { TZ_OFFSET_S, TZ_NAME, GRAPH_GAUGE_CONFIG, SWITCH_MAP } = JSON.parse(document.getElementById('graph-config').textContent);
+const graphLocale = window.sensoriusLocale;
+const graphText = graphLocale?.translate || (message => message);
 function graphMetricLabel(metric) {
-  return String(GRAPH_GAUGE_CONFIG?.[metric]?.display_label || metric);
+  return graphText(String(GRAPH_GAUGE_CONFIG?.[metric]?.display_label || metric));
 }
 function graphSeriesLabel(key) {
   const metric = graphMetricNameFromKey(key);
@@ -599,7 +601,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       const switches = selectedFullscreenSwitches();
       const total = metrics.length + switches.length;
       const count = document.getElementById('graphSelectionCount');
-      if(count) count.textContent = String(total) + ' of ' + String(FULLSCREEN_GRAPH_SELECTION_LIMIT);
+      if(count) count.textContent = graphText('{count} of {limit}', {count: graphLocale.number(total), limit: graphLocale.number(FULLSCREEN_GRAPH_SELECTION_LIMIT)});
       document.querySelectorAll('.fullscreen-metric-checkbox, .fullscreen-switch-checkbox').forEach(function(cb){
         cb.disabled = total >= FULLSCREEN_GRAPH_SELECTION_LIMIT && !cb.checked;
       });
@@ -711,7 +713,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       if(!host.children.length){
         const empty = document.createElement('div');
         empty.className = 'graph-control-note';
-        empty.textContent = 'No sensor metrics found.';
+        empty.textContent = graphText('No sensor metrics found.');
         host.appendChild(empty);
       }
     }
@@ -737,18 +739,19 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       if(!host.children.length){
         const empty = document.createElement('div');
         empty.className = 'graph-control-note';
-        empty.textContent = 'No switches found.';
+        empty.textContent = graphText('No switches found.');
         host.appendChild(empty);
       }
     }
 
     function fullscreenRangeTitle(value){
-      const labels = {
-        '1h':'Last hour', '3h':'Last 3 hours', '6h':'Last 6 hours', '12h':'Last 12 hours',
-        '24h':'Last 24 hours', '3d':'Last 3 days', '7d':'Last 7 days', '14d':'Last 14 days',
-        '30d':'Last 30 days', '60d':'Last 60 days', '90d':'Last 90 days', 'custom':'Custom time range'
-      };
-      return labels[String(value || '').toLowerCase()] || 'Selected time range';
+      const range = String(value || '').toLowerCase();
+      if (range === 'custom') return graphText('Custom time range');
+      if (range === '1h') return graphText('Last hour');
+      const match = /^(\d+)([hd])$/.exec(range);
+      if (!match) return graphText('Selected time range');
+      const message = match[2] === 'h' ? 'Last {count} hours' : 'Last {count} days';
+      return graphText(message, {count: graphLocale.number(Number(match[1]))});
     }
 
     function renderFullscreenGraphEmpty(message){
@@ -767,7 +770,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       ctx.font = '16px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(message || 'Select a sensor metric to begin.', canvas.width / 2, canvas.height / 2);
+      ctx.fillText(message || graphText('Select a sensor metric to begin.'), canvas.width / 2, canvas.height / 2);
     }
 
     function scheduleFullscreenGraphRefresh(){
@@ -795,7 +798,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       if(!metrics.length){
         const loading = document.getElementById('graphLoadingState');
         if(loading) loading.style.display = 'none';
-        renderFullscreenGraphEmpty(switches.length ? 'Select a sensor metric to display switch transitions.' : 'Select a sensor metric to begin.');
+        renderFullscreenGraphEmpty(switches.length ? 'Select a sensor metric to display switch transitions.' : graphText('Select a sensor metric to begin.'));
         return;
       }
       const rangeEl = document.querySelector("input[name='range']:checked");
@@ -867,7 +870,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       const title = document.getElementById('fullscreenGraphRangeTitle');
       if(title) title.textContent = fullscreenRangeTitle(rangeEl ? rangeEl.value : '24h');
       if(selectedFullscreenMetrics().length) await loadFullscreenGraph();
-      else renderFullscreenGraphEmpty('Select a sensor metric to begin.');
+      else renderFullscreenGraphEmpty(graphText('Select a sensor metric to begin.'));
       if(!fullscreenGraphRealtimeTimer){
         fullscreenGraphRealtimeTimer = window.setInterval(notifyFullscreenGraphDataChanged, 15000);
       }
@@ -1032,9 +1035,9 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       const d = new Date(ms);
       if (!Number.isFinite(d.getTime())) return '';
       if (spanMs <= 36 * 3600 * 1000){
-        return d.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+        return graphLocale.date(d, { hour:'2-digit', minute:'2-digit' });
       }
-      return d.toLocaleDateString(undefined, { month:'short', day:'numeric' });
+      return graphLocale.date(d, { month:'short', day:'numeric' });
     }
 
     function drawFullscreenAstralGraph(payload, xMin, xMax){
@@ -1239,6 +1242,37 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       ctx.restore();
     }
 
+    function fullscreenReadingHover(chart, event){
+      const cursor = Chart.helpers.getRelativePosition(event, chart);
+      if (!chart.isPointInArea(cursor)) return [];
+
+      const nearestSamples = new Map();
+      Chart.Interaction.evaluateInteractionItems(chart, 'x', cursor, (element, datasetIndex, index) => {
+        if (chart.data.datasets[datasetIndex].referenceLine) return;
+        const distance = Math.abs(element.x - cursor.x);
+        if (distance < (nearestSamples.get(datasetIndex)?.distance ?? Infinity)) {
+          nearestSamples.set(datasetIndex, { element, datasetIndex, index, distance });
+        }
+      });
+
+      let nearest = [];
+      let hoverDistance = 18;
+      for (const { element, datasetIndex, index, distance } of nearestSamples.values()) {
+        const line = chart.getDatasetMeta(datasetIndex).dataset;
+        const interpolated = line.interpolate(cursor, 'x');
+        const crossings = Array.isArray(interpolated) ? interpolated : [interpolated];
+        const lineDistance = Math.min(
+          Math.hypot(distance, element.y - cursor.y),
+          ...crossings.map(point => point ? Math.abs(point.y - cursor.y) : Infinity)
+        );
+        if (lineDistance < hoverDistance) {
+          hoverDistance = lineDistance;
+          nearest = [{ element, datasetIndex, index }];
+        }
+      }
+      return nearest;
+    }
+
     function renderGraphFullscreen_V2(data){
       const canvas = document.getElementById('fullscreen_graph');
       if (!canvas) return;
@@ -1321,8 +1355,8 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
           if (rollPoints.length){
             const averageValue = rollPoints[0].y;
             const averageText = graphPressureMetric(metricName)
-              ? Number(averageValue).toFixed(1)
-              : Number(Number(averageValue).toFixed(2)).toString();
+              ? graphLocale.number(Number(averageValue), 1, 1)
+              : graphLocale.number(Number(averageValue));
             averageAxisLabels[yAxisID].push({
               value: Number(averageValue),
               label: 'Avg ' + averageText + (metricUnit ? ' ' + metricUnit : '')
@@ -1335,6 +1369,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
               borderDash: [6, 3],
               yAxisID: yAxisID,
               pressureMetric: graphPressureMetric(metricName),
+              referenceLine: true,
               order: 2,
               tension: 0.2,
               pointRadius: (rollPoints.length <= 1 ? 3 : 0),
@@ -1405,13 +1440,13 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
         return d.getHours() === 0 && d.getMinutes() === 0;
       }
       function fmtDate(ms){
-        return new Date(ms).toLocaleDateString(undefined, { month:'short', day:'numeric' });
+        return graphLocale.date(new Date(ms), { month:'short', day:'numeric' });
       }
       function fmtTime(ms){
-        return new Date(ms).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+        return graphLocale.date(new Date(ms), { hour:'2-digit', minute:'2-digit' });
       }
       function fmtDayMarkerTime(ms){
-        return new Date(ms).toLocaleTimeString([], { hour:'numeric' });
+        return graphLocale.date(new Date(ms), { hour:'numeric' });
       }
 
       if (window.graphChart){
@@ -1440,8 +1475,8 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       const formatYAxisTick = function(val, pressureAxis){
         const num = Number(val);
         if (!Number.isFinite(num)) return val;
-        if (pressureAxis) return num.toFixed(1);
-        return Number(num.toFixed(2)).toString();
+        if (pressureAxis) return graphLocale.number(num, 1, 1);
+        return graphLocale.number(num);
       };
 
       const averageLabelsForTick = function(axisID, val){
@@ -1529,6 +1564,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
         pluginsArr.push(annotationPlugin);
       }
 
+      Chart.Interaction.modes.fullscreenReading = fullscreenReadingHover;
       window.graphChart = new Chart(ctx, {
         type: 'line',
         data: { datasets: datasets },
@@ -1537,6 +1573,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
           responsive: true,
           maintainAspectRatio: false,
           animation: false,
+          interaction: { mode: 'fullscreenReading', intersect: false },
           scales: {
             x: {
               type: 'time',
@@ -1604,8 +1641,8 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
               const numeric = Number(context.parsed && context.parsed.y);
               if (!Number.isFinite(numeric)) return label;
               const text = context.dataset.pressureMetric
-                ? numeric.toFixed(1)
-                : Number(numeric.toFixed(2)).toString();
+                ? graphLocale.number(numeric, 1, 1)
+                : graphLocale.number(numeric);
               return label ? (label + ': ' + text) : text;
             } } }
           }

@@ -25,6 +25,7 @@ For illustrated setup and operating instructions, see the
 - Supports calibration for sensor offsets: temperature, relative humidity, aqi, co2, altitude (automatically set)
 - Can publish discovery/state for Home Assistant to automatically be added to HA dashboard
 - Can export sensor telemetry to farmOS log entries
+- Dashboard, dialogs, graphum presentations support several language and regions including: US English, Modern Standard Arabic, German, Latin American Spanish, Canadian French, Hindi, Italian, Japanese, Dutch, Polish, Brazilian Portuguese, Ukrainian, Simplified Chinese
 - Integrated Caelus weather forecast from Open Meteo, MET Norway or US National Weather Service
 - Integrated Biodynamic Calendar with biodynaminc hints, planting tracking and notes
 

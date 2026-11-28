@@ -66,7 +66,7 @@ test('renders the Sensorius dashboard and expands additional metrics', async ({ 
   const response = await page.goto('/', { waitUntil: 'domcontentloaded' });
   expect(response?.ok()).toBeTruthy();
   await expect(page).toHaveTitle(/Sensorius/i);
-  await expect(page.locator('#update_time')).toHaveText(/^[A-Za-z]{3} \d{4}\/\d{2}\/\d{2} /);
+  await expect(page.locator('#update_time')).toHaveText(/^[A-Za-z]{3}, \d{2}\/\d{2}\/\d{4}, /);
   for (const id of ['moonDateLine', 'sunDateLine', 'forecastDateLine']) {
     await expect(page.locator(`#${id}`)).toHaveText(/^[A-Za-z]+, [A-Za-z]+ \d{1,2}$/);
   }
@@ -244,7 +244,7 @@ test('clears stale eclipse details at the next station-local midnight', async ({
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#moonEclipse24h')).toBeVisible();
-  await page.clock.fastForward(1_000);
+  await expect(page.locator('#update_time')).not.toHaveText('--');
   await page.clock.fastForward(60_000);
   await expect.poll(() => astronomyRequests).toBeGreaterThanOrEqual(2);
   await expect(page.locator('#moonEclipse24h')).toBeHidden();

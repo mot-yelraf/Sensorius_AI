@@ -24,7 +24,22 @@ for (const screenWidth of [1, 600]) {
       await expect(general.locator('.system-settings-content')).toBeVisible();
       const display = general.locator('[data-runtime-section="system-display"]');
       await display.locator(':scope > summary').click();
-      await expect(display.locator('#metric_set')).toBeVisible();
+      const selectors = ['language_mode', 'unit_system', 'metric_set', 'display_style'];
+      const columns = [];
+      for (const id of selectors) {
+        const control = display.locator(`#${id}`);
+        await expect(control).toBeVisible();
+        columns.push(await control.boundingBox());
+      }
+      for (let index = 1; index < columns.length; index++) {
+        expect(columns[index].y).toBeCloseTo(columns[0].y, 0);
+        expect(columns[index].x).toBeGreaterThan(columns[index - 1].x);
+      }
+      const gaugeSize = display.locator('#gauge_size');
+      await expect(gaugeSize).toBeVisible();
+      expect((await gaugeSize.boundingBox()).y).toBeGreaterThan(columns[0].y);
+      await display.locator('#display_style').selectOption('Graph24hr');
+      await expect(gaugeSize).toBeHidden();
       const order = display.locator('details').filter({ has: page.locator('summary', { hasText: /^Sensorius Dashboard Order$/ }) });
       await order.locator('summary').click();
       await expect(order.locator('#sensor_row_order')).toHaveValue('location_device');
