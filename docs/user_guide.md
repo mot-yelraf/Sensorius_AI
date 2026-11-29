@@ -448,10 +448,10 @@ formats can still apply to English wording. The hub's timezone and **Units**
 settings control the observation context and measurement units.
 
 On desktop, the first row shows **Language & Region**, **Units**, **Metric
-Set**, and **Display Style**. **Gauge Size** appears below the row when **Gauge**
-is selected. Each of the three theme areas has its own disclosure marker so its
-thumbnail choices can be expanded or collapsed without moving the section's
-**Save** button.
+Set**, and **Display Style**. **Gauge Size** appears directly below **Display
+Style** when **Gauge** is selected. Each of the three theme areas has its own
+disclosure marker so its thumbnail choices can be expanded or collapsed without
+moving the section's **Save** button.
 
 <a id="sensorius-dashboard-order"></a>**Sensorius Dashboard Order**, above the theme sections, controls sensor and
 switch ordering independently. Both default to **Location, then device name

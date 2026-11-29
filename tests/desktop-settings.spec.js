@@ -37,7 +37,10 @@ for (const screenWidth of [1, 600]) {
       }
       const gaugeSize = display.locator('#gauge_size');
       await expect(gaugeSize).toBeVisible();
-      expect((await gaugeSize.boundingBox()).y).toBeGreaterThan(columns[0].y);
+      const gaugeBox = await gaugeSize.boundingBox();
+      const displayStyleBox = columns.at(-1);
+      expect(gaugeBox.x).toBeCloseTo(displayStyleBox.x, 0);
+      expect(gaugeBox.y).toBeGreaterThan(displayStyleBox.y + displayStyleBox.height);
       await display.locator('#display_style').selectOption('Graph24hr');
       await expect(gaugeSize).toBeHidden();
       const order = display.locator('details').filter({ has: page.locator('summary', { hasText: /^Sensorius Dashboard Order$/ }) });
