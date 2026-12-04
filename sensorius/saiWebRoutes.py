@@ -91,6 +91,7 @@ from .saiWeatherStation import station_health
 from .saiEcowitt import EcowittError, EcowittGatewayIngest, ecowitt_sensor_health
 from .sensor_modules.station_ecowitt import DEFAULT_POLL_INTERVAL_SEC as ECOWITT_DEFAULT_POLL_INTERVAL_SEC
 from .saiRuntimePaths import resolve_runtime_base_dir
+from .saiArchiveSftp import DESTINATION_ERROR
 from .saiDataLogger import BiodynamicStorageError, saiDataLogger
 try:
     from .saiDataLogger import build_switch_key as _build_switch_key
@@ -5153,7 +5154,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             try:
                 await asyncio.to_thread(archives.configure, *(body[key] for key in archive_keys))
             except ValueError as exc:
-                return JSONResponse({"error": str(exc)}, status_code=400)
+                printDM(f"Invalid archive settings: {exc}", location=MODULE, level="warning")
+                return JSONResponse({"error": DESTINATION_ERROR}, status_code=400)
             except OSError as exc:
                 printDM(f"Archive settings save failed: {exc}", location=MODULE, level="warning")
                 return JSONResponse({"error": "Could not save archive settings."}, status_code=500)
@@ -5167,7 +5169,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 if "db_retention_days" in body and hasattr(services.data_logger, "_db_retention_days"):
                     services.data_logger._db_retention_days = retention_days
         except Exception as ex:
-            return JSONResponse({"error": f"env_write_failed: {ex}"}, status_code=500)
+            printDM(f"Advanced environment settings write failed: {ex}", location=MODULE, level="warning")
+            return JSONResponse({"error": "env_write_failed"}, status_code=500)
 
         ok, msg = (True, "Not changed")
         if autostart_present:
@@ -5195,8 +5198,14 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             return JSONResponse({"error": "Enter an SFTP destination."}, status_code=400)
         try:
             await asyncio.to_thread(test_destination, value)
-        except (OSError, ValueError) as exc:
-            return JSONResponse({"error": str(exc)}, status_code=400)
+        except ValueError:
+            return JSONResponse({"error": DESTINATION_ERROR}, status_code=400)
+        except OSError as exc:
+            printDM(f"SFTP destination test failed: {exc}", location=MODULE, level="warning")
+            return JSONResponse({
+                "error": "SFTP test failed. Check the SSH client, host key, credentials, and folder permissions. "
+                         "See the Sensorius log for details.",
+            }, status_code=400)
         return JSONResponse({"ok": True, "message": "SFTP upload, read-back, rename, and cleanup succeeded."})
 
     @router.post("/advanced/database/archive")
@@ -5207,7 +5216,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             archive_path = Path(archive_path)
         except Exception as ex:
             printDM(f"Database archive failed: {ex}", location=MODULE)
-            return JSONResponse({"ok": False, "error": str(ex) or "archive_failed"}, status_code=500)
+            return JSONResponse({"ok": False, "error": "archive_failed"}, status_code=500)
 
         return FileResponse(
             str(archive_path),
@@ -6159,7 +6168,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             printDM(f"[new-database] failed: {exc}", location=MODULE)
             return HTMLResponse(
                 "<html><body><h3>New database failed.</h3>"
-                f"<p>{escape(str(exc))}</p>"
+                "<p>See the Sensorius log for details.</p>"
                 "<a href='/'>Return to Dashboard</a></body></html>",
                 status_code=500,
             )

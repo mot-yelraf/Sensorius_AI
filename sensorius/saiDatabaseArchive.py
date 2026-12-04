@@ -490,8 +490,8 @@ class DatabaseArchives:
                     await asyncio.gather(job, return_exceptions=True)
                     raise
                 except ARCHIVE_ERRORS as exc:
-                    self.error = f"Archive update failed: {exc}"
-                    printDM(self.error, location="Database Archives", level="warning")
+                    self.error = "Archive update failed. See the Sensorius log for details."
+                    printDM(f"Archive update failed: {exc}", location="Database Archives", level="warning")
             if not enabled:
                 last_attempt = None
                 self._checked = None

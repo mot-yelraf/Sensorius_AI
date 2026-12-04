@@ -239,7 +239,7 @@ class ArchiveSftp:
                         await asyncio.gather(job, return_exceptions=True)
                     raise
                 except ARCHIVE_ERRORS as exc:
-                    self.error = str(exc)
+                    self.error = "SFTP archive copy failed. See the Sensorius log for details."
                     printDM(f"SFTP archive copy failed: {exc}", location="Archive SFTP", level="warning")
                 due = time.monotonic() + 300
             previous = key
