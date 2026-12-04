@@ -522,7 +522,12 @@ async def main(shutdown_requested: Event | None = None):
     net_mgr = rPiNetManager()
 
     from .saiDataLogger import saiDataLogger
+    from .saiDatabaseArchive import DatabaseArchives
+    from .saiArchiveSftp import ArchiveSftp
+
     data_logger = saiDataLogger()
+    data_logger.archives = DatabaseArchives(data_logger, settings)
+    data_logger.archive_sftp = ArchiveSftp(data_logger.archives)
 
     # Build local sensors only if we actually have any
     sensor_ids = await ensure_local_sensor_configs(settings)
@@ -721,6 +726,8 @@ async def main(shutdown_requested: Event | None = None):
         supervisor.add(service.run, name=service.label, fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(acurite_ingest.run, name="AcuRite USB Ingest", fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(ecowitt_ingest.run, name="Ecowitt Gateway Ingest", fatal_on_timeout=False, fatal_on_error=False)
+    supervisor.add(data_logger.archives.run, supervisor, name="Database Archives", fatal_on_timeout=False, fatal_on_error=False)
+    supervisor.add(data_logger.archive_sftp.run, supervisor, name="Archive SFTP", fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(data_logger.run_retention, supervisor, name="Database Retention", fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(farmos_bridge.run, name="FarmOS Bridge", fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(

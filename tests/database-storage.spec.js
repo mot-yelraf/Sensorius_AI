@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('database storage sits below Archive and refreshes only while visible', async ({ page }) => {
+test('database storage and archive status refresh only while visible', async ({ page }) => {
   await page.clock.install();
   let calls = 0;
   let failed = false;
@@ -9,7 +9,7 @@ test('database storage sits below Archive and refreshes only while visible', asy
     calls++;
     return failed
       ? route.fulfill({ status: 503, json: {} })
-      : route.fulfill({ json: { database_size: '1.6 GiB', disk_free: '220.6 GiB' } });
+      : route.fulfill({ json: { database_size: '1.6 GiB', disk_free: '220.6 GiB', archive_path: '/home/test/database_archives/weekly' } });
   });
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.getByRole('link', { name: 'Open General Settings' }).click();
@@ -18,7 +18,8 @@ test('database storage sits below Archive and refreshes only while visible', asy
   await section.locator(':scope > summary').click();
   await expect(page.locator('#adv-db-size')).toHaveText('1.6 GiB');
   await expect(page.locator('#adv-disk-free')).toHaveText('220.6 GiB');
-  await expect(section).not.toContainText('Includes SQLite working files');
+  await expect(section).not.toContainText('/home/test/database_archives/weekly');
+  await expect(section).not.toContainText('Save daily backups locally');
   const storage = section.locator('.adv-database-storage');
   const typography = await storage.evaluate(el => {
     const style = getComputedStyle(el);
@@ -32,11 +33,22 @@ test('database storage sits below Archive and refreshes only while visible', asy
     expect(row.height).toBeLessThanOrEqual(row.lineHeight + 1);
     expect(row.contentWidth).toBeLessThanOrEqual(row.width + 1);
   }
-  const archive = await page.locator('#btn-archive-db').boundingBox();
-  const size = await page.locator('#adv-db-size').boundingBox();
-  expect(size.y).toBeGreaterThan(archive.y + archive.height);
-  expect(size.x).toBeGreaterThanOrEqual(archive.x);
-  expect(size.x + size.width).toBeLessThanOrEqual(archive.x + archive.width);
+  const retention = await section.locator('#adv-db-retention').boundingBox();
+  const storageBox = await storage.boundingBox();
+  const renew = await section.getByRole('button', { name: 'Renew Database' }).boundingBox();
+  const archive = await section.getByText('Auto-archive', { exact: true }).boundingBox();
+  const sftp = await section.getByText('Copy weekly archives over SFTP').boundingBox();
+  const destination = await section.getByLabel('SFTP destination').boundingBox();
+  const testButton = await section.getByRole('button', { name: 'Test SFTP' }).boundingBox();
+  expect(storageBox.x + storageBox.width).toBeLessThan(retention.x);
+  expect(retention.x + retention.width).toBeLessThan(renew.x);
+  await expect(section.locator('.adv-database-setup')).toHaveCSS('border-top-width', '1px');
+  expect(archive.y).toBeGreaterThan(retention.y + retention.height);
+  expect(sftp.y).toBe(archive.y);
+  expect(sftp.x).toBeGreaterThan(archive.x);
+  expect(sftp.x).toBe(destination.x);
+  expect(testButton.x).toBe(destination.x);
+  expect(testButton.y).toBeGreaterThan(destination.y + destination.height);
   failed = true;
   await page.clock.fastForward(30000);
   await expect(page.locator('#adv-db-size')).toHaveText('Unavailable');
@@ -45,4 +57,62 @@ test('database storage sits below Archive and refreshes only while visible', asy
   const closedCalls = calls;
   await page.clock.fastForward(60000);
   expect(calls).toBe(closedCalls);
+});
+
+test('tests the proposed SFTP destination and saves the archive options', async ({ page }) => {
+  const destination = 'sftp://backup@nas.example/weekly';
+  await page.route('**/advanced/status', route => route.fulfill({ json: { db_retention_days: 90 } }));
+  await page.route('**/advanced/database/status', route => route.fulfill({ json: {} }));
+  await page.route('**/advanced/database/test-sftp', route => {
+    expect(route.request().postDataJSON()).toEqual({ destination });
+    return route.fulfill({ json: { ok: true, message: 'SFTP upload, read-back, rename, and cleanup succeeded.' } });
+  });
+  await page.route('**/advanced/save', route => {
+    expect(route.request().postDataJSON()).toEqual({
+      db_retention_days: 90,
+      auto_archive: true,
+      archive_sftp_enabled: true,
+      archive_sftp_url: destination,
+    });
+    return route.fulfill({ json: { status: 'ok' } });
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('link', { name: 'Open General Settings' }).click();
+  await page.locator('#setupPiModal').getByRole('button', { name: 'Advanced', exact: true }).click();
+  const section = page.locator('#adv-section-database');
+  await section.locator(':scope > summary').click();
+  await section.getByLabel('Auto-archive', { exact: true }).check();
+  await section.getByLabel('Copy weekly archives over SFTP').check();
+  await section.getByLabel('SFTP destination').fill(destination);
+  await section.getByRole('button', { name: 'Test SFTP' }).click();
+  await expect(section.locator('#adv-db-sftp-test-status')).toContainText('cleanup succeeded');
+  await section.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('#adv-status')).toHaveText('Saved.');
+});
+
+
+test('database controls stack in order on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/advanced/status', route => route.fulfill({ json: {} }));
+  await page.route('**/advanced/database/status', route => route.fulfill({ json: {} }));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('link', { name: 'Open General Settings' }).click();
+  await page.locator('#setupPiModal').getByRole('button', { name: 'Advanced', exact: true }).click();
+  const section = page.locator('#adv-section-database');
+  await section.locator(':scope > summary').click();
+
+  const controls = [
+    section.locator('.adv-database-storage'),
+    section.locator('#adv-db-retention'),
+    section.getByRole('button', { name: 'Renew Database' }),
+    section.getByText('Auto-archive', { exact: true }),
+    section.getByText('Copy weekly archives over SFTP'),
+    section.getByLabel('SFTP destination'),
+    section.getByRole('button', { name: 'Test SFTP' }),
+  ];
+  const boxes = await Promise.all(controls.map(control => control.boundingBox()));
+  for (let index = 1; index < boxes.length; index++) {
+    expect(boxes[index].y).toBeGreaterThan(boxes[index - 1].y + boxes[index - 1].height);
+  }
+  expect(boxes[5].x).toBe(boxes[6].x);
 });

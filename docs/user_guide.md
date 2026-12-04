@@ -1608,15 +1608,27 @@ Advanced settings affect startup, logging, and stored data. Change them only whe
 
 #### Database
 
-The top row contains Archive, Restore, Renew, and the day selector, with their
-top edges aligned. The retention label appears below the selector, and Save is
-at the bottom right. On narrow screens, these controls stack in the same order.
+- **Auto-archive** turns on daily and weekly SQLite archives. At midnight,
+  Sensorius backs up the day that just ended. At midnight ending Sunday, it
+  combines the completed Monday–Sunday week, verifies the result, and removes
+  the covered daily files. Weekly archives stay on the hub until you remove them.
+- **Maximum Days of Data (30-365)** sets how much history stays in the active
+  database. With auto-archiving enabled, expired records stay active if their
+  weekly archive cannot be verified.
+- **Copy weekly archives over SFTP** sends the weekly files to a server or NAS.
+  Enter an **SFTP destination** such as `sftp://backup@server/sensorius`.
+  **Test SFTP** checks the destination with the SSH credentials configured for
+  the Sensorius service account. Select **Save** to apply the archive and
+  retention settings.
+- **Renew Database** creates a full SQLite rollback snapshot and starts an empty
+  active database. Weekly archives stay available in Graphum. With auto-archiving
+  enabled, Sensorius also preserves the current day's recorded history in staging.
 
-- **Archive Database**: creates a consistent SQLite snapshot next to the active database (for example, `/home/<user>/Sensorius/database_archives/` when the database is in `/home/<user>/Sensorius/`) and downloads the `.sqlite3` file to the computer running the browser. The browser's download settings determine where the file is saved. This archive contains database data; it does not include TOML settings.
-- **Restore Database**: currently disabled; restoring an archive through the web UI is not yet available.
-- **Renew Database**: archives the current SQLite database, deletes the active database files, and creates a new empty database. This is an intentionally drastic recovery action.
-- **Maximum Days of Data (30-365)**: database retention window, shown in the rightmost column. Valid range is 30 to 365 days. This affects how much history graphs can show.
-- **Save**: saves the Database retention setting. Archive and Renew run separately from Save.
+On wide screens, the top row shows storage information, retention, and
+**Renew Database**. The second row groups Auto-archive and SFTP, with **Test SFTP**
+below the destination field. The latest weekly file and transfer status appear
+with their settings. For offsite recovery or full snapshot restore, see
+[Database backups and recovery](operations.md#backups).
 
 <a id="debug"></a>
 
@@ -1859,6 +1871,13 @@ investigate spikes, or see whether a switch action changed the environment.
 ![Fruit-themed Sensorius Graphum with the selector pane open and a selected Ambient VPD history](<../assets/screenshots/graph-fullscreen-selectors.png>)
 
 The full-screen graph displays up to four selected observations. The first selected metric uses the left axis, and additional metrics use the right axis. A switch channel counts as an observation and appears as ON/OFF transition markers. When average data is available, a purple dashed line labeled **Average** includes the arithmetic-average value for the selected visible window. The same value appears as a bold purple **Avg** tick at the line's height on its value axis. VPD graphs show VPD range coloring, and some metrics show gauge-zone background bands. These colored bands come from metric display zones, not automation thresholds.
+
+Graphum combines active data, local weekly archives, and any daily files still
+in staging. Existing archives remain readable after auto-archiving is disabled.
+With archives available, select **1 year** or use **Custom** to look back across
+multiple years. A custom window can span up to 3,660 days. Archived sensors and
+switches remain selectable after removal from the dashboard. If a requested
+portion of history is missing or unreadable, Graphum shows a warning.
 
 Hover near a solid data line to see its recorded reading closest in time, even
 between sample points. The tooltip follows the closest visible data line.

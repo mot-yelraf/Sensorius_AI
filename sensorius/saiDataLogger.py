@@ -23,7 +23,8 @@ import sqlite3
 import asyncio
 import json
 import math
-from datetime import datetime
+from contextlib import closing, nullcontext
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from .saiUtils import printDM, debug_enabled
@@ -34,6 +35,7 @@ import subprocess
 import time
 from typing import Optional, Tuple
 import weakref
+from uuid import uuid4
 try:
     from .sensor_modules.station_weewx import WEEWX_RAIN_24H_METRIC
 except Exception:
@@ -166,6 +168,8 @@ class saiDataLogger:
         self.__class__._recovery_instances.add(self)
         self._init_db()
         self._writer_conn = self._open_conn(check_same_thread=False)
+        self.archives = None
+        self.archive_sftp = None
         self._db_retention_days = self._env_int("SENSORIUS_DB_RETENTION_DAYS", 90, minimum=0)
         self._db_retention_prune_interval_sec = 300.0
         self._next_retention_prune_mono = 0.0
@@ -586,58 +590,56 @@ class saiDataLogger:
 
         archive_stamp = datetime.now(getattr(self, "local_tz", LOCAL_TIMEZONE)).strftime("%Y%m%d-%H%M%S")
         archive_base = f"{source_path.stem}-{archive_stamp}"
-        archive_path = target_dir / f"{archive_base}.sqlite3"
-        suffix = 2
-        while archive_path.exists():
-            archive_path = target_dir / f"{archive_base}-{suffix}.sqlite3"
-            suffix += 1
-
-        try:
-            with self._writer_lock:
-                self._ensure_writer()
-                self._writer_conn.commit()
-                with sqlite3.connect(str(archive_path)) as dest:
-                    self._writer_conn.backup(dest)
-            return archive_path.resolve()
-        except Exception:
-            try:
-                archive_path.unlink(missing_ok=True)
-            except Exception:
-                pass
-            raise
-
-    def archive_and_create_new_database(self, archive_dir: str | os.PathLike | None = None) -> Path:
-        """
-        Archive the active database, remove the live SQLite file family, and
-        initialize a fresh empty database. This is an intentional recovery action.
-        """
-        source_path = self.__class__._resolve_db_path(self.db_path)
-        archive_path = self.create_database_archive(archive_dir=archive_dir)
+        from .saiDatabaseArchive import check_integrity, publish_file, staged_file
 
         with self._writer_lock:
-            self.__class__._close_registered_writers_for_path(source_path)
-            for live_path in self.__class__._db_family_paths(source_path):
-                try:
-                    live_path.unlink(missing_ok=True)
-                except Exception as exc:
-                    printDM(
-                        f"[new-database] failed to remove {live_path}: {exc}",
-                        location=MODULE,
-                        level="warning",
-                    )
-                    raise
-            self.__class__._schema_ready = False
-            self._init_db()
-            self._writer_conn = self._open_conn(check_same_thread=False)
+            archive_path = self._unique_path(target_dir / f"{archive_base}.sqlite3")
+            self._ensure_writer()
+            self._writer_conn.commit()
+            with staged_file(target_dir) as temporary:
+                with closing(sqlite3.connect(temporary)) as dest:
+                    self._writer_conn.backup(dest)
+                    dest.execute("PRAGMA journal_mode=DELETE")
+                    check_integrity(dest)
+                publish_file(temporary, archive_path)
+        return archive_path.resolve()
 
-            self.sensor_values.clear()
-            self.sensor_timestamps.clear()
-            self.sensor_stats.clear()
-            self.sensor_metric_names.clear()
-            self._available_sensors_cache = None
-            self._available_metrics_cache.clear()
-            self._available_metrics_by_sensor_cache = None
-            self._switch_identities_cache = None
+    def archive_and_create_new_database(self, archive_dir: str | os.PathLike | None = None) -> Path:
+        """Snapshot the database and atomically replace its contents with an empty schema."""
+        from .saiDatabaseArchive import check_integrity, read_only, staged_file
+
+        source_path = self.__class__._resolve_db_path(self.db_path)
+        archives = self.archives
+        with staged_file(source_path.parent) as fresh:
+            try:
+                if not self._initialize_schema_after_recovery(fresh):
+                    raise RuntimeError("Could not initialize the replacement database")
+                with closing(sqlite3.connect(fresh)) as prepared:
+                    check_integrity(prepared)
+                    prepared.execute("PRAGMA journal_mode=DELETE")
+                with archives.lock if archives else nullcontext(), self._writer_lock:
+                    archive_path = self.create_database_archive(archive_dir=archive_dir)
+                    if archives and archives.enabled():
+                        archives.maintain(datetime.now(timezone.utc), include_today=True)
+
+                    # SQLite installs the empty schema in one transaction. Existing readers
+                    # finish on their old snapshot and SQLite owns the WAL and sidecars.
+                    with closing(read_only(fresh)) as prepared:
+                        prepared.backup(self._writer_conn)
+
+                    self.sensor_values.clear()
+                    self.sensor_timestamps.clear()
+                    self.sensor_stats.clear()
+                    self.sensor_metric_names.clear()
+                    self._available_sensors_cache = None
+                    self._available_metrics_cache.clear()
+                    self._available_metrics_by_sensor_cache = None
+                    self._switch_identities_cache = None
+            finally:
+                with self.__class__._init_lock:
+                    self.__class__._schema_ready_paths.discard(str(fresh))
+                for sidecar in self._db_family_paths(fresh)[1:]:
+                    sidecar.unlink(missing_ok=True)
 
         printDM(
             f"Archived database to {archive_path} and created a new empty database",
@@ -858,7 +860,7 @@ class saiDataLogger:
             attempted_recovery = False
             for attempt in range(1, attempts + 1):
                 try:
-                    with sqlite3.connect(self.db_path, timeout=30.0) as conn:
+                    with closing(sqlite3.connect(self.db_path, timeout=30.0)) as conn, conn:
                         cur = conn.cursor()
 
                         # ---- Pragmas (persist) ----
@@ -869,6 +871,12 @@ class saiDataLogger:
                         cur.execute("PRAGMA busy_timeout=30000;")
                         cur.execute(f"PRAGMA cache_size=-{self._env_int('SENSORIUS_DB_CACHE_KIB', 65536, minimum=512)};")
                         cur.execute("PRAGMA wal_autocheckpoint=1000;")
+
+                        cur.execute("CREATE TABLE IF NOT EXISTS archive_generation (generation TEXT PRIMARY KEY)")
+                        cur.execute(
+                            "INSERT INTO archive_generation SELECT ? WHERE NOT EXISTS (SELECT 1 FROM archive_generation)",
+                            (uuid4().hex,),
+                        )
 
                         # ---- Sensor readings table (unchanged) -----------------------
                         cur.execute("""
@@ -1332,11 +1340,19 @@ class saiDataLogger:
             with self._writer_lock:
                 self._ensure_writer()
                 with self._writer_conn:
-                    cur = self._writer_conn.execute(
-                        f"DELETE FROM {table} WHERE id IN "
-                        f"(SELECT id FROM {table} WHERE ts_epoch < ? LIMIT ?)",
-                        (cutoff_epoch, batch_size),
-                    )
+                    archives = self.archives
+                    if archives and archives.enabled():
+                        with archives.publication_lock:
+                            ids = archives.covered_ids(self._writer_conn, table, cutoff_epoch, batch_size)
+                        if not ids:
+                            continue
+                        cur = self._writer_conn.executemany(f"DELETE FROM {table} WHERE id = ?", ((i,) for i in ids))
+                    else:
+                        cur = self._writer_conn.execute(
+                            f"DELETE FROM {table} WHERE id IN "
+                            f"(SELECT id FROM {table} WHERE ts_epoch < ? LIMIT ?)",
+                            (cutoff_epoch, batch_size),
+                        )
                     deleted += max(0, cur.rowcount)
         return deleted
 

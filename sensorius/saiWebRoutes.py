@@ -5084,6 +5084,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         except Exception:
             body = {}
 
+        if not isinstance(body, dict):
+            return JSONResponse({"error": "invalid_json"}, status_code=400)
         updates: dict[str, str] = {}
         autostart_present = "autostart_enabled" in body or "autostart_scope" in body
         autostart_enabled = bool(body.get("autostart_enabled", False))
@@ -5134,11 +5136,36 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 return JSONResponse({"error": "invalid_db_retention_days_range"}, status_code=400)
             updates["SENSORIUS_DB_RETENTION_DAYS"] = str(retention_days)
 
-        if not updates:
+        archive_keys = ("auto_archive", "archive_sftp_enabled", "archive_sftp_url")
+        archive_present = any(key in body for key in archive_keys)
+        if archive_present:
+            _require_protected_access(request, require_csrf=True)
+            if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+                return JSONResponse({"error": "Send the archive settings as JSON."}, status_code=415)
+            if not all(key in body for key in archive_keys) or not (
+                isinstance(body["auto_archive"], bool) and isinstance(body["archive_sftp_enabled"], bool)
+                and isinstance(body["archive_sftp_url"], str)
+            ):
+                return JSONResponse({"error": "Invalid archive settings."}, status_code=400)
+            archives = getattr(services.data_logger, "archives", None)
+            if archives is None:
+                return JSONResponse({"error": "Archive service is unavailable."}, status_code=503)
+            try:
+                await asyncio.to_thread(archives.configure, *(body[key] for key in archive_keys))
+            except ValueError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=400)
+            except OSError as exc:
+                printDM(f"Archive settings save failed: {exc}", location=MODULE, level="warning")
+                return JSONResponse({"error": "Could not save archive settings."}, status_code=500)
+
+        if not updates and not archive_present:
             return JSONResponse({"error": "no_advanced_settings"}, status_code=400)
 
         try:
-            _write_env_updates(updates)
+            if updates:
+                await asyncio.to_thread(_write_env_updates, updates)
+                if "db_retention_days" in body and hasattr(services.data_logger, "_db_retention_days"):
+                    services.data_logger._db_retention_days = retention_days
         except Exception as ex:
             return JSONResponse({"error": f"env_write_failed: {ex}"}, status_code=500)
 
@@ -5150,6 +5177,27 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             "autostart_applied": bool(ok),
             "autostart_message": msg,
         })
+
+    @router.post("/advanced/database/test-sftp")
+    async def advanced_database_test_sftp(request: Request):
+        """Check the proposed SFTP destination from the Sensorius service account."""
+        from .saiArchiveSftp import test_destination
+
+        _require_protected_access(request, require_csrf=True)
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            return JSONResponse({"error": "Send the SFTP destination as JSON."}, status_code=415)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        value = body.get("destination") if isinstance(body, dict) else None
+        if not isinstance(value, str):
+            return JSONResponse({"error": "Enter an SFTP destination."}, status_code=400)
+        try:
+            await asyncio.to_thread(test_destination, value)
+        except (OSError, ValueError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse({"ok": True, "message": "SFTP upload, read-back, rename, and cleanup succeeded."})
 
     @router.post("/advanced/database/archive")
     async def advanced_database_archive(request: Request):
@@ -6087,7 +6135,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         _require_protected_access(request)
         return HTMLResponse(
             "<html><body><h3>Confirm New Database</h3>"
-            "<p>This will archive the current SQLite database, delete the active database files, and create a new empty database.</p>"
+            "<p>This will verify a full snapshot and replace the active SQLite contents with an empty database.</p>"
             "<p>This is an intentionally drastic recovery action.</p>"
             "<form method='post' action='/new-database'>"
             "<input type='hidden' name='confirm' value='true'>"
@@ -6111,13 +6159,13 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             printDM(f"[new-database] failed: {exc}", location=MODULE)
             return HTMLResponse(
                 "<html><body><h3>New database failed.</h3>"
-                f"<p>{str(exc)}</p>"
+                f"<p>{escape(str(exc))}</p>"
                 "<a href='/'>Return to Dashboard</a></body></html>",
                 status_code=500,
             )
         return HTMLResponse(
             "<html><body><h3>New database created.</h3>"
-            f"<p>Archived previous database at {archive_path}</p>"
+            f"<p>Archived previous database at {escape(str(archive_path))}</p>"
             "<a href='/'>Return to Dashboard</a></body></html>"
         )
 

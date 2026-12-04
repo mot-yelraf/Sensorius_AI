@@ -688,7 +688,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       return label;
     }
 
-    async function populateFullscreenSensorOptions(sensorLocations){
+    async function populateFullscreenSensorOptions(sensorLocations, archivedSensors){
       const host = document.getElementById('fullscreenSensorOptions');
       if(!host) return;
       host.innerHTML = '';
@@ -697,7 +697,20 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
         const payload = await fetchJSON('/sensor-metrics?sensor_id=' + encodeURIComponent(sensor));
         return { sensor: String(sensor), metrics: graphMetricPayloadNames(payload) };
       }));
-      results.forEach(function(entry){
+      const bySensor = new Map(results.map(entry => [entry.sensor.toLowerCase(), entry]));
+      Object.entries(archivedSensors || {}).forEach(function([sensor, metrics]){
+        const existing = bySensor.get(sensor.toLowerCase());
+        const entry = existing || { sensor, metrics: [] };
+        const seen = new Set(entry.metrics.map(metric => metric.toLowerCase()));
+        graphMetricPayloadNames(metrics).forEach(function(metric){
+          if (!seen.has(metric.toLowerCase())) {
+            entry.metrics.push(metric);
+            seen.add(metric.toLowerCase());
+          }
+        });
+        bySensor.set(sensor.toLowerCase(), entry);
+      });
+      bySensor.forEach(function(entry){
         if(!entry.metrics.length) return;
         const group = graphOptionGroup(entry.sensor, (sensorLocations || {})[entry.sensor]);
         entry.metrics.forEach(function(metric){
@@ -718,12 +731,26 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       }
     }
 
-    function populateFullscreenSwitchOptions(switchLocations){
+    function populateFullscreenSwitchOptions(switchLocations, archivedSwitches){
       const host = document.getElementById('fullscreenSwitchOptions');
       if(!host) return;
       host.innerHTML = '';
-      Object.keys(SWITCH_MAP || {}).forEach(function(switchId){
-        const channels = Array.isArray(SWITCH_MAP[switchId]) ? SWITCH_MAP[switchId] : [];
+      const channelMap = new Map(Object.entries(SWITCH_MAP || {}).map(([id, channels]) => [
+        id.toLowerCase(), { id, channels: Array.isArray(channels) ? [...channels] : [] }
+      ]));
+      Object.entries(archivedSwitches || {}).forEach(function([id, channels]){
+        const key = id.toLowerCase();
+        const entry = channelMap.get(key) || { id, channels: [] };
+        const seen = new Set(entry.channels.map(channel => channel.toLowerCase()));
+        channels.forEach(function(channel){
+          if (!seen.has(channel.toLowerCase())) {
+            entry.channels.push(channel);
+            seen.add(channel.toLowerCase());
+          }
+        });
+        channelMap.set(key, entry);
+      });
+      channelMap.forEach(function({ id: switchId, channels }){
         if(!channels.length) return;
         const group = graphOptionGroup(switchId, (switchLocations || {})[switchId]);
         channels.forEach(function(channel){
@@ -748,6 +775,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
       const range = String(value || '').toLowerCase();
       if (range === 'custom') return graphText('Custom time range');
       if (range === '1h') return graphText('Last hour');
+      if (range === '365d') return graphText('Last year');
       const match = /^(\d+)([hd])$/.exec(range);
       if (!match) return graphText('Selected time range');
       const message = match[2] === 'h' ? 'Last {count} hours' : 'Last {count} days';
@@ -793,6 +821,8 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
 
     async function loadFullscreenGraph(){
       const token = ++fullscreenGraphRequestToken;
+      const warning = document.getElementById('graphArchiveWarning');
+      if (warning) warning.hidden = true;
       const metrics = selectedFullscreenMetrics().slice(0, FULLSCREEN_GRAPH_SELECTION_LIMIT);
       const switches = selectedFullscreenSwitches();
       if(!metrics.length){
@@ -838,6 +868,10 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
         const data = await response.json();
         if(token !== fullscreenGraphRequestToken) return;
         if(!response.ok) throw new Error(String((data && (data.detail || data.error)) || ('HTTP ' + response.status)));
+        if (warning && data.archive_warning) {
+          warning.textContent = data.archive_warning;
+          warning.hidden = false;
+        }
         if(data && data.no_data){
           renderFullscreenGraphEmpty(data.detail || 'No data in this time range.');
           return;
@@ -847,7 +881,7 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
         if(error && error.name === 'AbortError') return;
         if(token !== fullscreenGraphRequestToken) return;
         console.error('Full-screen graph load failed', error);
-        renderFullscreenGraphEmpty('Graph data could not be loaded.');
+        renderFullscreenGraphEmpty(error.message || 'Graph data could not be loaded.');
       }finally{
         if(fullscreenGraphAbortController === requestController) fullscreenGraphAbortController = null;
         if(token === fullscreenGraphRequestToken && loading) loading.style.display = 'none';
@@ -856,9 +890,13 @@ function toggleCustomTime(enabled){ const el = document.getElementById('custom_t
 
     async function initFullscreenGraphWorkspace(){
       if(!fullscreenGraphOptionsReady){
-        const deviceLocations = await fullscreenGraphDeviceLocations();
-        populateFullscreenSwitchOptions(deviceLocations.switch);
-        await populateFullscreenSensorOptions(deviceLocations.sensor);
+        const [deviceLocations, archiveOptions] = await Promise.all([
+          fullscreenGraphDeviceLocations(), fetchJSON('/graph-archive-options').catch(() => null)
+        ]);
+        const year = document.getElementById('graphArchiveYear');
+        if (year && archiveOptions?.available) year.style.removeProperty('display');
+        populateFullscreenSwitchOptions(deviceLocations.switch, archiveOptions?.switches);
+        await populateFullscreenSensorOptions(deviceLocations.sensor, archiveOptions?.sensors);
         const start = document.getElementById('start_time');
         const end = document.getElementById('end_time');
         if(start) start.addEventListener('change', scheduleFullscreenGraphRefresh);

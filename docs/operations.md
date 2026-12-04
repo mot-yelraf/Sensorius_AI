@@ -388,9 +388,80 @@ directory, back up that `sensorius_data.db` file instead. SQLite WAL files may
 also exist during active runtime; stop the service before copying the database
 for the cleanest backup.
 
-The Advanced settings pane can also create an on-demand database archive. It
-uses SQLite backup semantics, saves the snapshot under `database_archives/`
-next to the active database, and downloads the same `.sqlite3` file.
+### Automatic history archives
+
+Enable **Auto-archive** in **General Settings → Advanced → Database**. With
+the active database at `/home/<user>/Sensorius/sensorius_data.db`, Sensorius
+stages daily files under `/home/<user>/Sensorius/database_archives/daily/`
+and stores weekly files under
+`/home/<user>/Sensorius/database_archives/weekly/`. The same folders are
+created beside the database on macOS and Windows.
+
+Daily files use `sensorius-YYYY-MM-DD.sqlite3`. Weekly files use
+`sensorius-YYYY-Www.sqlite3` with the ISO week-year. For example, the
+week spanning December 28, 2026 through January 3, 2027 is
+`sensorius-2026-W53.sqlite3`, published when January 4 starts in the
+pinned archive timezone. Startup catches up from available history.
+A late record can revise a completed week. Sensorius removes staging
+files only after verifying their weekly copy. If local archiving fails,
+affected rows stay active beyond the configured retention window.
+
+To copy weekly files to a server or NAS, install the OpenSSH `sftp` client,
+configure an SSH key or agent for the account running Sensorius, and verify
+the remote host key in that account's `known_hosts`. Enter a destination such
+as `sftp://backup@nas.example.com/sensorius` and select **Test SFTP**.
+Use an existing directory dedicated to that hub. The server must allow
+uploads, reads, renames, and test probe cleanup. **Save** applies the
+configuration. The background worker retries transfers and verifies the
+content before publishing each remote file.
+
+### Recover archived history
+
+On a replacement host, restore the hub's TOML settings first so the
+`[DatabaseArchive]` hub identity and timezone match the files. Retrieve the
+weekly files from SFTP into a staging directory. Stop Sensorius before importing
+so archive maintenance cannot publish a file for the same week during recovery:
+
+```bash
+python3 -m sensorius.saiDatabaseRecovery --database /home/<user>/Sensorius/sensorius_data.db import-week /home/<user>/staging/sensorius-2026-W53.sqlite3
+```
+
+The command checks the archive and makes it available to Graphum beside the
+active database. If the local copy for that week is damaged, move it out of the
+weekly directory before importing the verified copy. Import all available weekly
+files **before** restoring the active snapshot so future live records use IDs
+beyond the restored archives.
+The most recent offsite week may lag the hub if a transfer is pending. Weekly
+files contain historical readings and events. A full SQLite snapshot captures
+the rest of the database, including calendar records and database-backed
+checkpoints. Back up the TOML settings separately.
+
+### Create and restore a full snapshot
+
+Run these commands from the Sensorius installation using its Python environment
+and the same runtime settings directory as the service. Use the actual absolute
+path to the active database.
+
+```bash
+python3 -m sensorius.saiDatabaseRecovery --database /home/<user>/Sensorius/sensorius_data.db snapshot /home/<user>/backups/sensorius-full.sqlite3
+```
+
+The snapshot command can run while Sensorius is collecting data. **Renew Database**
+also creates a verified full snapshot before resetting the database. Its confirmation
+page reports the saved file. You can restore an earlier full SQLite snapshot
+created by the previous **Archive Database** action.
+
+Stop Sensorius before replacing the active database:
+
+```bash
+python3 -m sensorius.saiDatabaseRecovery --database /home/<user>/Sensorius/sensorius_data.db restore /home/<user>/backups/sensorius-full.sqlite3
+```
+
+The restore command validates and migrates a staging copy and preserves any
+previous database under `/home/<user>/Sensorius/database_recovery/`. Start
+Sensorius again and confirm Graphum can read old history and new observations
+appear. If recovery reports a damaged SQLite file family in the rollback folder,
+preserve the main file and its sidecars together for inspection.
 
 ## Restart Requirements
 
@@ -534,8 +605,9 @@ Operational rules:
 ## Database Operations
 
 **General Settings > Advanced > Database** shows human-readable database size
-and free disk space below **Archive Database** on all platforms, including
-Raspberry Pi. Database size includes the main database and any active SQLite
+and free disk space on all platforms, including Raspberry Pi. On wide screens,
+the storage figures come first, followed by the retention field and **Renew Database**.
+Database size includes the main database and any active SQLite
 WAL, shared-memory, and journal files; archives are excluded. Free space is
 measured on the filesystem containing the active database. Values refresh when
 opening Advanced or Database and every 30 seconds while Database is visible.

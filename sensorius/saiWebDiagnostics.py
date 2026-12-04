@@ -489,6 +489,18 @@ def register_statistics_diagnostics_routes(
         snapshot = await asyncio.to_thread(
             _database_storage_snapshot, str(getattr(services.data_logger, "db_path", "") or ""),
         )
+        archives = getattr(services.data_logger, "archives", None)
+        sftp = getattr(services.data_logger, "archive_sftp", None)
+        if archives:
+            snapshot.update({
+                "archive_path": str(archives.directory),
+                "archive_last_week": archives.last_week,
+                "archive_error": archives.error,
+                "archive_retention_blocked": archives.retention_blocked,
+                "archive_sftp_last_success": sftp.last_success if sftp else None,
+                "archive_sftp_error": sftp.error if sftp else None,
+                "archive_sftp_pending": sftp.pending if sftp else None,
+            })
         return JSONResponse(snapshot, headers={"Cache-Control": "no-store"})
 
     @router.get("/advanced/status")
@@ -529,7 +541,9 @@ def register_statistics_diagnostics_routes(
             except Exception:
                 mqtt_ingest_health = None
 
+        archives = getattr(services.data_logger, "archives", None)
         return JSONResponse({
+            **(archives.settings_values() if archives else {}),
             "platform": platform.system(),
             "autostart_scope": autostart_scope,
             "autostart_enabled": bool(autostart_enabled),
