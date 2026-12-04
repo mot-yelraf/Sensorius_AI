@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from .saiAcuRite import AcuRiteUsbIngest
     from .saiUsbWeather import UsbWeatherIngest
     from .saiEcowitt import EcowittGatewayIngest
+    from .saiAnnouncements import AnnouncementService
     from .saiEmailNotifications import EmailNotificationService
     from .saiFarmOSBridge import saiFarmOSBridge
     from .saiMQTTIngest import saiMQTTIngest
@@ -45,6 +46,7 @@ class RuntimeServices:
     acurite_service: AcuRiteUsbIngest | None = None
     davis_service: UsbWeatherIngest | None = None
     oregon_service: UsbWeatherIngest | None = None
+    announcements: AnnouncementService | None = None
 
     def __post_init__(self) -> None:
         if self.statter is None:

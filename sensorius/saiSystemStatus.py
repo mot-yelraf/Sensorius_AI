@@ -173,6 +173,27 @@ class SystemStatusService:
         result = True if elapsed > condition["duration_min"] * 60 else None
         return result, description + f"; observed {elapsed / 60:.1f} minutes"
 
+    def describe(self, item: dict) -> str:
+        """Describe current health without updating automation outage timers."""
+        status = item["status"]
+        if status == "disk_free":
+            if self.disk_free is None or self.disk_sampled_at is None or self.clock() - self.disk_sampled_at > 90:
+                return "Free disk space unavailable"
+            return f"Free disk space. {self.disk_free / 1024**3:.2f} gibibytes"
+        if status == "db_write_errors":
+            count = self.data_logger.database_write_health_snapshot()["consecutive_failures"]
+            return f"Consecutive database write failures. {count}"
+        subject = item["device_id"]
+        try:
+            fault = self._device_fault(item)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            fault = None
+        if fault is None:
+            return f"{subject} status unavailable"
+        if status == "sensor_offline":
+            return f"{subject} is {'offline' if fault else 'online'}"
+        return f"{subject} MQTT is {'disconnected' if fault else 'connected'}"
+
     async def run(self):
         """Refresh disk metadata every 30 seconds while feeding the supervisor."""
         while True:

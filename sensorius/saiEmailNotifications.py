@@ -717,8 +717,10 @@ class AutomationNotificationService:
         email_delivery_service: EmailNotificationService | None = None,
         supervisor=None,
         interval_sec: float = 5.0,
+        announcement_service=None,
     ):
         self.data_logger = data_logger
+        self.announcement_service = announcement_service
         self.email_delivery_service = email_delivery_service
         self.supervisor = supervisor
         self.interval_sec = max(1.0, float(interval_sec))
@@ -759,6 +761,7 @@ class AutomationNotificationService:
         controller._advanced_notify_states = {}
         controller._advanced_webui_states = {}
         controller.email_delivery_service = self.email_delivery_service
+        controller.announcement_service = self.announcement_service
         controller._astral_location_cache = {"value": None, "expires_at": 0.0}
         self._controller = controller
         return controller

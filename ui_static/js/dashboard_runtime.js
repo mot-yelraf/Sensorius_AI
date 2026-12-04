@@ -48,6 +48,41 @@ function fetchWithTimeout(url, options = {}, timeoutMs = dashboardFetchTimeoutMs
   const response = fetch(url, opts).then(res => consumeResponse ? consumeResponse(res) : res);
   return Promise.race([response, timeout]).finally(() => window.clearTimeout(timer));
 }
+const announcementsButton = document.getElementById('playAnnouncements');
+if (announcementsButton) {
+  let availabilityRequest = 0;
+  let requestingPlayback = false;
+
+  async function refreshAnnouncementAvailability() {
+    const request = ++availabilityRequest;
+    let available = false;
+    try {
+      available = await fetchWithTimeout('/announcements/availability', { cache: 'no-store' },
+        dashboardFetchTimeoutMs, async response => response.ok && (await response.json()).available === true);
+    } catch (_) {}
+    if (request === availabilityRequest) announcementsButton.disabled = requestingPlayback || !available;
+  }
+
+  announcementsButton.addEventListener('click', async () => {
+    requestingPlayback = true;
+    announcementsButton.disabled = true;
+    try {
+      await fetchWithTimeout('/announcements/play', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+    } catch (_) {
+    } finally {
+      requestingPlayback = false;
+      await refreshAnnouncementAvailability();
+    }
+  });
+  window.addEventListener('sensorius:announcements-changed', refreshAnnouncementAvailability);
+  window.addEventListener('focus', refreshAnnouncementAvailability);
+  setInterval(refreshAnnouncementAvailability, 60000);
+  refreshAnnouncementAvailability();
+}
 const metricTileStyleMap = config.metricTileStyleMap || {};
 function normalizeTileStyle(style) {
   return ['Chrome', 'Brass', 'Mahogany & Brass'].includes(style) ? style : 'Theme';

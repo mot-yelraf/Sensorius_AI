@@ -185,6 +185,7 @@ function fillActionSwitchOptions(selectEl, modal, preferredValue = "") {
   if (!hasBdTransitionCondition(modal)) {
     appendNoneOption();
   }
+  selectEl.append(new Option(t("Announce"), "announce"));
 
   if (!preferredValue) return;
 
@@ -1067,6 +1068,167 @@ function renderAsTime() {
 }
 
 // ----- Actions builder -----
+const announcementTypes = [
+  ["message", "Message"], ["trigger", "Trigger details"], ["sensor", "Sensor reading"],
+  ["switch", "Switch state"], ["date_time", "Local date and time"], ["location", "Location"],
+  ["sunrise", "Sunrise"], ["sunset", "Sunset"], ["daylight", "Daylight duration"], ["moon", "Moon phase"],
+  ["biodynamic", "Biodynamic calendar"], ["lunar_event", "Next lunar event"], ["season", "Next seasonal event"],
+  ["forecast_today", "Today's forecast"], ["forecast_hours", "Hourly forecast"],
+  ["forecast_days", "Daily forecast"], ["weather_alerts", "Severe weather alerts"],
+  ["system_status", "System status"],
+];
+
+function announcementEditor(modal, action) {
+  const editor = create("fieldset", "announcement-editor");
+  const legend = create("legend");
+  legend.textContent = t("What to announce");
+  const items = create("div");
+  const add = create("button", "button neutral");
+  add.type = "button";
+  add.textContent = t("Add item");
+  editor.append(legend, items, add);
+
+  function button(text, label, callback) {
+    const control = create("button");
+    control.type = "button";
+    control.textContent = text;
+    control.title = t(label);
+    control.setAttribute("aria-label", t(label));
+    control.onclick = callback;
+    return control;
+  }
+
+  function addItem(item = { type: "message" }) {
+    if (items.children.length >= 16) return;
+    const row = create("div", "announcement-item");
+    const type = create("select", "announcement-type");
+    type.setAttribute("aria-label", t("Announcement item type"));
+    setOptions(type, announcementTypes);
+    type.value = item.type;
+    const fields = create("div", "announcement-item-fields");
+    const controls = create("div", "announcement-item-controls");
+    controls.append(
+      button("↑", "Move announcement item up", () => {
+        if (row.previousElementSibling) items.insertBefore(row, row.previousElementSibling);
+      }),
+      button("↓", "Move announcement item down", () => {
+        if (row.nextElementSibling) items.insertBefore(row.nextElementSibling, row);
+      }),
+      button("×", "Remove announcement item", () => {
+        row.remove();
+        add.disabled = false;
+      }),
+    );
+    row.append(type, fields, controls);
+    items.append(row);
+    add.disabled = items.children.length >= 16;
+
+    function select(label, choices, saved) {
+      const input = create("select");
+      input.setAttribute("aria-label", t(label));
+      setOptions(input, choices);
+      if (saved) {
+        if (![...input.options].some(option => option.value === saved)) input.append(new Option(saved, saved));
+        input.value = saved;
+      }
+      fields.append(input);
+      return input;
+    }
+
+    function sync(saved = {}) {
+      fields.replaceChildren();
+      const kind = type.value;
+      row.readAnnouncement = () => ({ type: kind });
+      if (kind === "message") {
+        const input = create("textarea");
+        input.setAttribute("aria-label", t("Message to speak"));
+        input.placeholder = t("Message to speak");
+        input.maxLength = 600;
+        input.rows = 2;
+        input.value = saved.text || "";
+        fields.append(input);
+        row.readAnnouncement = () => {
+          if (!input.value.trim()) throw new Error(t("Enter a message to speak."));
+          return { type: kind, text: input.value.trim().replace(/\s+/g, " ") };
+        };
+      } else if (kind === "sensor") {
+        const sensor = select("Announcement sensor", [["", "Select a sensor"],
+          ...sensorDirectory.map(({ id, label }) => [id, label])], saved.sensor);
+        const metric = select("Announcement metric", [], "");
+        function syncMetrics(initial) {
+          const metrics = sensorDirectory.find(entry => entry.id === sensor.value)?.metrics || [];
+          setOptions(metric, [["", "Select a metric"], ...metrics.map(name => [name, name])]);
+          if (initial && !metrics.includes(initial)) metric.append(new Option(initial, initial));
+          metric.value = initial || "";
+        }
+        sensor.onchange = () => syncMetrics("");
+        syncMetrics(saved.metric);
+        row.readAnnouncement = () => {
+          if (!sensor.value || !metric.value) throw new Error(t("Select a sensor and metric to announce."));
+          return { type: kind, sensor: sensor.value, metric: metric.value };
+        };
+      } else if (kind === "switch") {
+        const input = select("Announcement switch", [["", "Select a switch"],
+          ...getActionOptionEntries(modal).map(actor => [actor.value, actor.lab])], saved.switch_key);
+        row.readAnnouncement = () => {
+          if (!input.value) throw new Error(t("Select a switch channel to announce."));
+          return { type: kind, switch_key: input.value };
+        };
+      } else if (kind === "forecast_hours" || kind === "forecast_days") {
+        const max = kind === "forecast_hours" ? 24 : 6;
+        const input = create("input");
+        input.type = "number";
+        input.min = "1";
+        input.max = String(max);
+        input.value = String(saved.count ?? (kind === "forecast_hours" ? 3 : 1));
+        input.setAttribute("aria-label", t(kind === "forecast_hours" ? "Forecast hours" : "Forecast days"));
+        fields.append(input);
+        row.readAnnouncement = () => {
+          if (!input.value || !input.checkValidity()) throw new Error(t("Choose a valid number of forecast periods."));
+          return { type: kind, count: Number(input.value) };
+        };
+      } else if (kind === "system_status") {
+        const status = select("Announcement system status", [
+          ["disk_free", "Free disk space"], ["db_write_errors", "Database write status"],
+          ["sensor_offline", "Sensor availability"], ["mqtt_disconnected", "MQTT liveness"],
+        ], saved.status);
+        const device = select("Announcement device", [], "");
+        function syncDevices(initial) {
+          const selectable = systemStatusDevices.filter(item => status.value !== "sensor_offline" || item.type === "sensor");
+          setOptions(device, [["", "Select a device"], ...selectable.map(item => [
+            item.type + ":" + item.id, item.label || item.id,
+          ])]);
+          if (initial && ![...device.options].some(option => option.value === initial)) device.append(new Option(initial, initial));
+          device.value = initial;
+          device.hidden = !["sensor_offline", "mqtt_disconnected"].includes(status.value);
+        }
+        status.onchange = () => syncDevices("");
+        syncDevices(saved.device_id ? saved.device_type + ":" + saved.device_id : "");
+        row.readAnnouncement = () => {
+          const result = { type: kind, status: status.value };
+          if (!device.hidden) {
+            if (!device.value) throw new Error(t("Select a device to announce."));
+            const separator = device.value.indexOf(":");
+            result.device_type = device.value.slice(0, separator);
+            result.device_id = device.value.slice(separator + 1);
+          }
+          return result;
+        };
+      }
+    }
+    type.onchange = () => sync();
+    sync(item);
+  }
+
+  add.onclick = () => addItem();
+  (action?.items?.length ? action.items : [{ type: "message" }]).forEach(addItem);
+  editor.readAnnouncement = () => {
+    if (!items.children.length) throw new Error(t("Add an item to announce."));
+    return [...items.children].map(row => row.readAnnouncement());
+  };
+  return editor;
+}
+
 function addAction(modal, action) {
   const container = q(modal, "#actionsContainer");
   if (!container) return;
@@ -1150,24 +1312,24 @@ function addAction(modal, action) {
 
   const row = create("div", "action-row");
   row.append(actorWrap, setWrap, revertWrap, delayWrap, toWrap, rem);
-  group.appendChild(row);
+  const announcement = announcementEditor(modal, action);
+  group.append(row, announcement);
   container.appendChild(group);
 
-  const preferredActor = String(
-    action?.type === "notify"
-      ? "notify"
-      : (action?.type === "none" ? "none" : (action?.switch_key || ""))
-  ).trim();
+  const preferredActor = ["notify", "none", "announce"].includes(action?.type)
+    ? action.type : String(action?.switch_key || "").trim();
   fillActionSwitchOptions(actorSel, modal, preferredActor);
   const syncActorFields = () => {
     const isNotify = actorSel.value === "notify";
     const isNone = actorSel.value === "none";
     row.classList.toggle("notify-action", isNotify);
-    row.classList.toggle("none-action", isNone);
-    setWrap.hidden = isNotify || isNone;
-    revertWrap.hidden = isNotify || isNone;
-    delayWrap.hidden = isNotify || isNone;
+    const isAnnounce = actorSel.value === "announce";
+    row.classList.toggle("none-action", isNone || isAnnounce);
+    setWrap.hidden = isNotify || isNone || isAnnounce;
+    revertWrap.hidden = isNotify || isNone || isAnnounce;
+    delayWrap.hidden = isNotify || isNone || isAnnounce;
     toWrap.hidden = !isNotify;
+    announcement.hidden = !isAnnounce;
   };
   actorSel.addEventListener("change", syncActorFields);
   syncActorFields();
@@ -1347,6 +1509,9 @@ function serializeForm(modal){
         executor_switch_id: currentSwitchId,
       };
     }
+    if (switchKey === "announce") {
+      return { type: "announce", items: group.querySelector(".announcement-editor").readAnnouncement() };
+    }
     if (switchKey === "none") {
       return {
         type: "none",
@@ -1362,7 +1527,7 @@ function serializeForm(modal){
     return { type: "switch", switch_key: switchKey, set, revert_action: revertAction, delay_s };
   }).filter(a => {
     if (a.type === "notify") return !!a.to;
-    if (a.type === "none") return true;
+    if (a.type === "none" || a.type === "announce") return true;
     return !!a.switch_key;
   });
 
@@ -1501,6 +1666,7 @@ async function loadAutomationsListInto(rootLike, opts = {}) {
     selectedId = null;
   }
 
+  window.dispatchEvent(new Event('sensorius:announcements-changed'));
   renderList(modal);
 
   if (!automations.length && !opts.keepChooser) {

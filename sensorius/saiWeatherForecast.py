@@ -908,7 +908,7 @@ async def get_weather_forecast_payload(
             "days": [],
         }
 
-    location = _resolve_forecast_location(settings, timeout_sec=2.5)
+    location = await asyncio.to_thread(_resolve_forecast_location, settings, timeout_sec=2.5)
     if not location.get("ok"):
         return {
             "ok": False,
@@ -922,7 +922,9 @@ async def get_weather_forecast_payload(
     lat = float(location["latitude"])
     lon = float(location["longitude"])
     tz_name = str(location["timezone"])
-    cached = load_weather_forecast_cache(db_path, latitude=lat, longitude=lon, provider=provider_key)
+    cached = await asyncio.to_thread(
+        load_weather_forecast_cache, db_path, latitude=lat, longitude=lon, provider=provider_key,
+    )
     if cached:
         age = _cache_age_sec(cached)
         if age is not None:
@@ -955,7 +957,7 @@ async def get_weather_forecast_payload(
                 retrieved_utc=_iso_utc(),
             )
             if payload.get("ok"):
-                save_weather_forecast_cache(db_path, payload)
+                await asyncio.to_thread(save_weather_forecast_cache, db_path, payload)
                 return payload
             provider_errors.append(f"{provider}:empty_forecast")
         except Exception as exc:

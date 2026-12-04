@@ -21,12 +21,12 @@ For illustrated setup and operating instructions, see the
 - Shows Astral-based sun position and moon phase cards in the dashboard when location/timezone are available
 - Supports manual and automated switch control
   - Automation Conditions include: sensor metric+operator+threshold+hysteresis, time of day, timer, astral, calendar, severe weather, system status and 'or' conditions
-  - Automation Actions include: relay/switch state set+restoration+delay, (email) notification, and (dashboard) alerts
+  - Automation Actions include: relay/switch state set+restoration+delay, (email) notification, (dashboard) alerts, and (voice) announcements
   - Automation Libraries provide a wide-range of templates that are easily extendable
 - Supports calibration for sensor offsets: temperature, relative humidity, aqi, co2, altitude (automatically set)
 - Can publish discovery/state for Home Assistant to automatically be added to HA dashboard
 - Can export sensor telemetry to farmOS log entries
-- Dashboard, dialogs, graphum presentations support several language and regions including: US English, Modern Standard Arabic, German, Latin American Spanish, Canadian French, Hindi, Italian, Japanese, Dutch, Polish, Brazilian Portuguese, Ukrainian, Simplified Chinese
+- Dashboard, dialogs, graphum presentations and voice support several language and regions including: US English, Modern Standard Arabic, German, Latin American Spanish, Canadian French, Hindi, Italian, Japanese, Dutch, Polish, Brazilian Portuguese, Ukrainian, Simplified Chinese
 - Integrated Caelus weather forecast from Open Meteo, MET Norway or US National Weather Service
 - Integrated Biodynamic Calendar with biodynaminc hints, planting tracking and notes
 

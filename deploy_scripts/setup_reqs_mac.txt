@@ -1,4 +1,5 @@
 # macOS requirements for saiSensorius (no directly connected sensor/I2C packages)
+# Voice announcements use macOS say with optional Homebrew espeak-ng fallback.
 
 # Web stack
 fastapi==0.115.12

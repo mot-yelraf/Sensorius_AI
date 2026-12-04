@@ -327,13 +327,13 @@ function Install-WingetPackage {
         $installArgs += @('--scope', 'machine')
     }
 
-    & winget @installArgs
+    & winget @installArgs | Out-Host
     if ($LASTEXITCODE -eq 0) {
         return $true
     }
 
     Write-Host "winget install for $PackageId returned code $LASTEXITCODE; trying upgrade..."
-    & winget upgrade --id $PackageId -e --accept-package-agreements --accept-source-agreements
+    & winget upgrade --id $PackageId -e --accept-package-agreements --accept-source-agreements | Out-Host
     if ($LASTEXITCODE -ne 0) {
         Write-Host "Continuing after winget non-zero code for $PackageId ($LASTEXITCODE)."
         return $false
@@ -455,6 +455,22 @@ function Install-Requirements {
 function Test-RuntimeImports {
     $venvPython = Join-Path $VenvPath 'Scripts\python.exe'
     & $venvPython -c "import fastapi; import requests; import paho.mqtt.client as mqtt; import sensorius; from zoneinfo import ZoneInfo; ZoneInfo('America/Denver'); print('Python dependency check passed')"
+}
+
+function Ensure-ESpeakNg {
+    if (Get-Command espeak-ng.exe -ErrorAction SilentlyContinue) {
+        return
+    }
+    foreach ($variable in @('ProgramW6432', 'ProgramFiles', 'ProgramFiles(x86)')) {
+        $directory = [Environment]::GetEnvironmentVariable($variable)
+        if ($directory -and (Test-Path -LiteralPath (Join-Path $directory 'eSpeak NG\espeak-ng.exe') -PathType Leaf)) {
+            return
+        }
+    }
+    Write-Host 'Installing eSpeak NG for voice announcements...'
+    if (-not (Install-WingetPackage -PackageId 'eSpeak-NG.eSpeak-NG' -ScopeMachine)) {
+        throw 'eSpeak NG installation failed. Check the WinGet output above.'
+    }
 }
 
 function Ensure-WebView2Runtime {
@@ -601,6 +617,7 @@ try {
     Install-Requirements
     Test-RuntimeImports
     Ensure-WebView2Runtime
+    Ensure-ESpeakNg
     Install-Mosquitto
     Configure-BootStartup
 

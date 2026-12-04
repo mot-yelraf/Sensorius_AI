@@ -251,6 +251,22 @@ async def test_library_http_import_and_date_range_editor_round_trip(tmp_path, mo
     monkeypatch.setattr(managers, 'AutomationManager', Manager)
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test', headers={'sec-fetch-site': 'same-origin'}) as client:
         assert (await client.get('/advanced/automation-library')).status_code == 200
+        announcement_payload = {
+            'batch_id': str(uuid.uuid4()), 'group': 'Other', 'entries': [{'template_id': 'daily-announcement'}],
+        }
+        response = await client.post('/advanced/automation-library/import', json=announcement_payload)
+        assert response.status_code == 200, response.text
+        [announcement_id] = response.json()['rule_ids']
+        voice_rule = Manager().load('hub')['Advanced'][announcement_id]
+        assert not voice_rule['enabled']
+        assert json.loads(voice_rule['script_json']) == {
+            'name': 'Daily 8 AM announcement', 'enabled': False,
+            'conditions': [{'type': 'time', 'start': '08:00', 'end': '08:01'}],
+            'actions': [{'type': 'announce', 'executor_switch_id': '__system__', 'items': [
+                {'type': 'date_time'}, {'type': 'message', 'text': 'This is a test announcement.'},
+            ]}],
+        }
+        assert (await client.post('/advanced/automation-library/import', json=announcement_payload)).json()['rule_ids'] == [announcement_id]
         payload = selection()
         response = await client.post('/advanced/automation-library/import', json=payload)
         assert response.status_code == 200, response.text

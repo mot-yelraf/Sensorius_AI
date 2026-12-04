@@ -122,6 +122,8 @@ install_system_packages() {
     mosquitto
     mosquitto-clients
     libusb-1.0-0
+    espeak-ng
+    alsa-utils
   )
 
   if [[ "${INSTALL_PYWEBVIEW}" == "1" ]]; then

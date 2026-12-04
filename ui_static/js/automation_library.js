@@ -95,7 +95,7 @@ export async function openAutomationLibrary(modal, onImported) {
     : Object.entries(data.stages);
   const heading = () => {
     panel.replaceChildren(element('h3', 'pane-title', 'Automation Library'));
-    panel.append(element('p', 'muted', 'Choose a starter or recipe. Review targets, sensor bindings, and schedules before enabling imported Alert rules.'));
+    panel.append(element('p', 'muted', 'Choose a starter or recipe. Review its conditions and actions before enabling the imported rule.'));
     if (warning) panel.append(element('p', 'sai-live-status', warning));
   };
   const footer = (...controls) => {
@@ -133,12 +133,26 @@ export async function openAutomationLibrary(modal, onImported) {
       review.disabled = selected.size === 0 || selected.size > 100;
     };
     updateCount();
+    for (const template of data.templates.filter(item => item.kind === 'announce')) {
+      const input = element('input');
+      input.type = 'checkbox';
+      input.checked = selected.has(template.id);
+      input.onchange = () => {
+        if (input.checked) selected.set(template.id, {template_id: template.id});
+        else selected.delete(template.id);
+        batch = null;
+        updateCount();
+      };
+      const starter = element('div', 'library-review-entry');
+      starter.append(field(template.title, input), element('p', 'muted', template.description));
+      listing.append(starter);
+    }
     for (const crop of visibleCrops) {
       for (const [stage, stageName] of stagesFor(crop).filter(([key]) => !filters.stage || key === filters.stage)) {
         const recipeStage = crop.recipe?.[stage];
         const templates = data.templates.filter(template => recipeStage
           ? recipeStage.templates.includes(template.id)
-          : !template.recipe_only);
+          : !template.recipe_only && template.kind !== 'announce');
         const bundle = element('details', 'integration-block library-bundle');
         bundle.setAttribute('data-mobile-inline', '');
         bundle.append(element('summary', '', `${crop.environment} / ${crop.name} / ${crop.part} / ${stageName}`));
@@ -207,7 +221,9 @@ export async function openAutomationLibrary(modal, onImported) {
     }
     if (!panel.isConnected) return;
     const form = element('form', 'library-review');
-    if (destinationGroup === null) destinationGroup = data.groups.includes(filters.environment) ? filters.environment : '';
+    const cropSelections = [...selected.values()].filter(entry => entry.crop_id);
+    const suggestedGroup = cropSelections.length ? filters.environment : 'Other';
+    if (destinationGroup === null) destinationGroup = data.groups.includes(suggestedGroup) ? suggestedGroup : '';
     else if (!data.groups.includes(destinationGroup)) { destinationGroup = ''; batch = null; }
     const group = select([['', 'Choose a saved group'], ...data.groups.map(name => [name, name])], destinationGroup);
     group.required = true;
@@ -225,7 +241,7 @@ export async function openAutomationLibrary(modal, onImported) {
       form.append(field('Drying start (hub timezone)', start),
         element('p', 'muted', 'All selected cannabis rules use this start time. Drying ends after 240 hours and curing continues until its rules are disabled.'));
     }
-    if (timedSelections.length < selected.size) {
+    if (timedSelections.length < cropSelections.length) {
       form.append(element('p', 'muted', 'Set a stage window or link a calendar planting to limit when alerts apply. Blank dates leave unlinked alerts active whenever enabled. End dates are exclusive, in the hub timezone. Daily times use the system clock.'));
     }
     const roles = [...new Set([...selected.values()].map(entry => data.templates.find(item => item.id === entry.template_id)).filter(template => template.kind === 'sensor').map(template => template.role))];
@@ -252,12 +268,18 @@ export async function openAutomationLibrary(modal, onImported) {
     for (const [key, entry] of selected) {
       const crop = data.crops.find(item => item.id === entry.crop_id);
       const template = data.templates.find(item => item.id === entry.template_id);
-      const recipeStage = crop.recipe?.[entry.stage];
-      const stageName = recipeStage?.name || data.stages[entry.stage];
       const card = element('fieldset', 'library-review-entry');
-      card.append(element('legend', '', `${crop.name} / ${stageName} / ${template.title}`), element('p', 'muted', `${crop.environment} / ${crop.part}`));
       const remove = button('Remove selection', 'red');
       remove.onclick = () => { selected.delete(key); batch = null; if (selected.size) renderReview(); else renderBrowse(); };
+      if (template.kind === 'announce') {
+        card.append(element('legend', '', template.title), element('p', '', template.description),
+          element('p', '', template.message), remove);
+        form.append(card);
+        continue;
+      }
+      const recipeStage = crop.recipe?.[entry.stage];
+      const stageName = recipeStage?.name || data.stages[entry.stage];
+      card.append(element('legend', '', `${crop.name} / ${stageName} / ${template.title}`), element('p', 'muted', `${crop.environment} / ${crop.part}`));
       const fields = element('div', 'library-filters');
       const name = element('input');
       name.value = entry.name;
