@@ -141,6 +141,7 @@ sudo apt install -y \
   libusb-1.0-0 sqlite3 libatlas-base-dev libopenblas0 \
   build-essential git chrony locate cmake swig liblgpio-dev \
   raspi-gpio logrotate mosquitto mosquitto-clients \
+  espeak-ng alsa-utils \
   libgirepository1.0-dev \
   libgtk-3-dev libwebkit2gtk-4.1-dev \
   python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 \

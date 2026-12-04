@@ -1445,6 +1445,14 @@ def register_switch_routes(
                         ),
                     })
                     continue
+                if action_type == "announce":
+                    from .saiAnnouncements import normalize_announce_action
+
+                    try:
+                        normalized_actions.append(normalize_announce_action(a))
+                    except ValueError as exc:
+                        return error_response(str(exc))
+                    continue
                 if action_type == "notify":
                     notify_to = str(a.get("to", "") or "").strip()
                     executor_switch_id = norm_switch_id(

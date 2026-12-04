@@ -10,7 +10,7 @@ test('all settings sections start collapsed and reset when the runtime changes',
   await page.getByRole('link', { name: 'Open General Settings' }).click();
   const modal = page.locator('#setupPiModal');
   const openSections = modal.locator('details[open]');
-  await expect(modal.locator('details')).toHaveCount(24);
+  await expect(modal.locator('details')).toHaveCount(25);
   await expect(openSections).toHaveCount(0);
   const advanced = modal.getByRole('button', { name: 'Advanced', exact: true });
   await advanced.click();
@@ -18,13 +18,25 @@ test('all settings sections start collapsed and reset when the runtime changes',
   await modal.getByRole('button', { name: 'General Settings', exact: true }).click();
   await modal.locator('[data-runtime-section="system-display"] > summary').click();
   await modal.locator('[data-runtime-section="display-dashboard-theme"] > summary').click();
+  const display = modal.locator('[data-runtime-section="system-display"]');
+  const voice = display.locator('[data-runtime-section="display-announcements"]');
+  await voice.getByText('Voice Announcements', { exact: true }).click();
+  await expect(voice.getByRole('button', { name: 'Test host audio' })).toBeVisible();
+  await expect(display.locator('details').last()).toHaveAttribute('data-runtime-section', 'display-announcements');
+  const [selector, preview, host] = await Promise.all([
+    voice.getByLabel('Announcement voice').boundingBox(),
+    voice.getByRole('button', { name: 'Preview voice' }).boundingBox(),
+    voice.getByRole('button', { name: 'Test host audio' }).boundingBox(),
+  ]);
+  expect(preview.y - (selector.y + selector.height)).toBeGreaterThanOrEqual(12);
+  expect(Math.abs((preview.x + host.x + host.width) / 2 - (selector.x + selector.width / 2))).toBeLessThan(2);
   await modal.getByRole('button', { name: 'Add Device', exact: true }).click();
   for (const id of ['add-nodus-section', 'add-weather-section', 'add-acurite-section']) {
     await modal.locator(`#${id} > summary`).click();
   }
-  await expect(openSections).toHaveCount(5);
+  await expect(openSections).toHaveCount(6);
   await advanced.click();
-  await expect(openSections).toHaveCount(5);
+  await expect(openSections).toHaveCount(6);
   runtime = 'after-restart';
   await advanced.click();
   await expect.poll(() => page.evaluate(() => window.__sensoriusExpandableSectionState.runtimeInstanceId)).toBe(runtime);

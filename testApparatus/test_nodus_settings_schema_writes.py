@@ -820,7 +820,7 @@ def test_system_settings_display_has_conditional_gauge_size_and_theme_thumbnails
     factory_text = factory_settings.read_text(encoding="utf-8")
     display_section = text[
         text.index('data-runtime-section="system-display"'):
-        text.index('<div class="status-text sai-live-status" id="system-status"')
+        text.index('data-runtime-section="system-general"')
     ]
 
     assert display_section.index('id="unit_system"') < display_section.index('id="metric_set"')
@@ -845,7 +845,7 @@ def test_system_settings_display_has_conditional_gauge_size_and_theme_thumbnails
     assert '<legend class="theme-selector-legend">{{ tr(\'Biodynamic Calendar Theme\') }}</legend>' in display_section
     for section in ('dashboard', 'caelus', 'calendar'):
         assert f'<details class="theme-section" data-runtime-section="display-{section}-theme">' in display_section
-    assert display_section.count('<div class="theme-section-content">') == 4
+    assert display_section.count('<div class="theme-section-content">') == 5
     assert '#setupPiModal .theme-section > summary {' in text
     assert '#setupPiModal .theme-section > summary::before {' in text
     assert '#setupPiModal .theme-section[open] > summary::before' in text
@@ -912,6 +912,8 @@ def test_system_settings_sections_match_integration_accordions():
     expected_order = (
         'data-runtime-section="system-astral"',
         'data-runtime-section="system-display"',
+        'data-runtime-section="display-calendar-theme"',
+        'data-runtime-section="display-announcements"',
         'data-runtime-section="system-general"',
         'data-runtime-section="system-wifi"',
         'data-runtime-section="system-notifications"',

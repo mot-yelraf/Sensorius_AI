@@ -1,3 +1,6 @@
+# Voice announcements require the OS packages espeak-ng and alsa-utils (aplay).
+# The Linux and Raspberry Pi setup scripts install these with APT.
+
 # Linux (Debian/Ubuntu) requirements for saiSensorius MQTT-only mode
 # USB weather consoles are supported; no direct GPIO/I2C packages are included.
 

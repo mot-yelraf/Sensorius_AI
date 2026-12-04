@@ -42,6 +42,7 @@ from .saiWeatherAlerts import WeatherAlertService
 from .saiSystemStatus import SystemStatusService
 from .saiNodusAutomationStatus import NodusAutomationStatusPublisher
 from .saiEmailNotifications import AutomationNotificationService, EmailNotificationService
+from .saiAnnouncements import AnnouncementService, TASK_NAME as ANNOUNCEMENT_TASK_NAME
 from .saiInstanceLock import SensoriusInstanceLock
 
 MODULE = "Sensorius"
@@ -710,9 +711,15 @@ async def main(shutdown_requested: Event | None = None):
         supervisor=supervisor,
         evaluate_readings=False,
     )
+    announcements = AnnouncementService(
+        settings=settings, data_logger=data_logger, switch_controllers=switch_controllers,
+        supervisor=supervisor,
+    )
+    supervisor.add(announcements.run, name=ANNOUNCEMENT_TASK_NAME, fatal_on_timeout=False, fatal_on_error=False)
     automation_notifications = AutomationNotificationService(
         data_logger=data_logger,
         email_delivery_service=email_notifications,
+        announcement_service=announcements,
         supervisor=supervisor,
     )
     time_sync_service = TimeSyncService(settings=settings, mqtt_ingest=mqtt_ingest_clients, supervisor=supervisor)
@@ -807,6 +814,7 @@ async def main(shutdown_requested: Event | None = None):
         oregon_service=oregon_ingest,
         email_notifications=email_notifications,
         automation_notifications=automation_notifications,
+        announcements=announcements,
     )
     web_server = WebServerController(
         settings, net_mgr, supervisor, gc_mgr, mqtt_ingest_clients,

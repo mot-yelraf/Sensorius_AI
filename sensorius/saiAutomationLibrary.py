@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from .saiInputUnits import normalize_condition_inputs
 
-REVISION = 3
+REVISION = 4
 ENVIRONMENTS = ("Indoor", "Outdoor", "Greenhouse")
 PARTS = {"Root": "earth", "Leaf": "water", "Flower": "air", "Fruit": "fire"}
 STAGES = {"seedling": "Seedling", "immature": "Immature", "mature": "Mature", "harvest": "Ready to Harvest"}
@@ -92,6 +92,9 @@ TEMPLATES = [
      "description": "Alert when a matching Root, Leaf, Flower, or Fruit calendar period begins."},
     {"id": "stage-start", "title": "Stage start reminder", "kind": "start",
      "description": "A one-time reminder at the start of your chosen stage window."},
+    {"id": "daily-announcement", "title": "Daily 8 AM announcement", "kind": "announce",
+     "description": "Every day at 8:00 AM, speak the local date and time, followed by a test message.",
+     "time_start": "08:00", "time_end": "08:01", "message": "This is a test announcement."},
 ]
 _MUSHROOM_METRICS = {
     "temperature": _METRICS["temperature"][1],
@@ -161,6 +164,12 @@ def normalize_stage_window(start: object, end: object) -> tuple[str, str]:
     return first.isoformat(), last.isoformat()
 
 
+def _disabled_rule(batch, key, script, source):
+    return {"rule_id": "auto-library-" + uuid.uuid5(uuid.UUID(batch), key).hex,
+            "enabled": False, "script_json": json.dumps(script, separators=(",", ":")),
+            "library_json": json.dumps(source, separators=(",", ":"))}
+
+
 def prepare_import(payload: dict, *, timezone: str, plantings: list[dict]) -> list[dict]:
     """Validate a selection and resolve it into independent disabled rules."""
     from .saiCalendarAutomation import normalize_calendar_datetime
@@ -186,7 +195,25 @@ def prepare_import(payload: dict, *, timezone: str, plantings: list[dict]) -> li
         crop = crops.get(entry.get("crop_id"))
         template = templates.get(entry.get("template_id"))
         stage = entry.get("stage")
-        if crop is None or template is None:
+        if template is None:
+            raise ValueError("Unknown library template.")
+        if template["kind"] == "announce":
+            from .saiAnnouncements import normalize_announce_action
+
+            key = template["id"]
+            if key in seen:
+                raise ValueError("A template was selected more than once.")
+            seen.add(key)
+            action = normalize_announce_action({"items": [
+                {"type": "date_time"}, {"type": "message", "text": template["message"]},
+            ]})
+            script = {"name": template["title"], "enabled": False, "conditions": [
+                {"type": "time", "start": template["time_start"], "end": template["time_end"]},
+            ], "actions": [action]}
+            source = {"template_id": key, "revision": REVISION, "batch_id": batch, "digest": digest}
+            prepared.append(_disabled_rule(batch, key, script, source))
+            continue
+        if crop is None:
             raise ValueError("Unknown crop, stage, or library template.")
         recipe = crop.get("recipe")
         if recipe:
@@ -292,7 +319,5 @@ def prepare_import(payload: dict, *, timezone: str, plantings: list[dict]) -> li
         source = {"template_id": template["id"], "revision": REVISION, "crop_id": crop["id"],
                   "environment": crop["environment"], "part": crop["part"], "stage": stage, "variety": variety,
                   "planting_id": planting_id, "batch_id": batch, "digest": digest}
-        prepared.append({"rule_id": "auto-library-" + uuid.uuid5(uuid.UUID(batch), key).hex,
-                         "enabled": False, "script_json": json.dumps(script, separators=(",", ":")),
-                         "library_json": json.dumps(source, separators=(",", ":"))})
+        prepared.append(_disabled_rule(batch, key, script, source))
     return prepared

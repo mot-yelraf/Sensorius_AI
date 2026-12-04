@@ -397,8 +397,17 @@ body.dashboard-page #sensor_header{
   text-decoration:none;
   font-size:1.2rem;
 }
+.dashboard-settings{
+  width:56px;
+  margin:0 auto 5px;
+}
+.dashboard-announcements{
+  padding:0;
+  cursor:pointer;
+}
 .dashboard-header-action:hover{filter:brightness(.95)}
 .dashboard-header-action:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.dashboard-announcements:disabled{cursor:default;filter:grayscale(1);opacity:.55}
 
 @media (max-width:760px){
   /* Match the moon card's 206px content, padding, and border. */
@@ -1734,3 +1743,13 @@ html.native-pi-window :is(.metric-container,.switch-metric-container) *::after{
 @media (max-width:700px){ .calendar-datetime-range{ grid-template-columns:minmax(0, 1fr); } }
 .library-field input, .library-field select{ padding:.4rem .5rem; border:1px solid var(--line); border-radius:6px; background:var(--panel, #fff); color:inherit; font:inherit; }
 .library-checkbox input{ padding:0; }
+
+.announcement-editor{min-width:0;margin:.75rem 0 0;padding:.6rem}
+.announcement-item{display:flex;flex-wrap:wrap;align-items:start;gap:.5rem;margin-bottom:.6rem}
+.announcement-item > select{flex:1 1 10rem;min-width:0}
+.announcement-item-fields{display:flex;flex:2 1 15rem;flex-wrap:wrap;gap:.5rem;min-width:0}
+.announcement-item-fields:empty{display:none}
+.announcement-item-fields > select,.announcement-item-fields > textarea{flex:1 1 9rem;min-width:0}
+.announcement-item-fields > input{width:6rem}
+.announcement-item-controls{display:flex;gap:.25rem;margin-inline-start:auto}
+.announcement-item-controls > button{min-width:32px;min-height:32px;cursor:pointer}

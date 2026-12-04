@@ -1782,6 +1782,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
 
     yield "<div class='dashboard-content' style='text-align:center; width:100%;'>"
 
+    yield "<p id='update_time'>--</p>"
     yield "<h2 id='sensor_header'>"
     yield f"<a href='javascript:void(0)' onclick='openGraphModal()' title='{tr('View Graph')}' aria-label='{tr('Full Screen Graphs')}' class='dashboard-header-action'>"
     yield "  <svg xmlns='http://www.w3.org/2000/svg' class='dashboard-graph-icon' width='22' height='22' viewBox='0 0 24 24' role='img'>"
@@ -1799,12 +1800,13 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield f"<img class='dashboard-brand-image' src='/ui_static/01-sensorius-overview-v5.png?v={APP_VERSION}' alt='Sensorius AI'>"
     yield "<span id='refresh_link' class='dashboard-brand-refresh-icon' aria-hidden='true'>⟳</span>"
     yield "</button>"
-    yield f"<a href='#' onclick='window.editSystemSettings && window.editSystemSettings(); return false;' title='{tr('Open General Settings')}' aria-label='{tr('Open General Settings')}' class='dashboard-header-action'>"
+    yield f"<button type='button' id='playAnnouncements' class='dashboard-header-action dashboard-announcements' aria-label='{tr('Play announcements')}' title='{tr('Play announcements')}' disabled>"
+    yield "<svg aria-hidden='true' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'>"
+    yield "<path d='M3 10v4h5l11 5V5L8 10H3zM7 14l2 6h3l-2-5M22 9v6'/></svg></button>"
+    yield "</h2>"
+    yield f"<a href='#' onclick='window.editSystemSettings && window.editSystemSettings(); return false;' title='{tr('Open General Settings')}' aria-label='{tr('Open General Settings')}' class='dashboard-header-action dashboard-settings'>"
     yield from _settings_gear_svg_lines(indent="    ")
     yield "</a>"
-    yield "</h2>"
-  
-    yield "<p id='update_time'>--</p>"
     yield f"<p id='dashboard_refresh_status' role='status' hidden>{tr('Live updates delayed. Displayed readings may be out of date. Retrying automatically.')}</p>"
 
     yield f"<link rel='stylesheet' href='/ui_static/css/dashboard_cards.css?v={APP_VERSION}'>"

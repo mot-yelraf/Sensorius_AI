@@ -1748,6 +1748,8 @@ class SwitchController:
         action_type = str(action.get("type", "switch") or "switch").strip().lower()
         if action_type == "none":
             return "Alert: Web UI only"
+        if action_type == "announce":
+            return "Announce: hub audio"
         if action_type == "notify":
             return f"Notify: email {str(action.get('to', '') or '').strip()}"
 
@@ -2062,6 +2064,8 @@ class SwitchController:
             webui_states = {}
             self._advanced_webui_states = webui_states
 
+        announcements = getattr(self, "announcement_service", None)
+        active_announcement_rules = set()
         action_evals: dict[tuple[str, str, str, bool], dict] = {}
 
         # ----- main rule loop -------------------------------------------------
@@ -2104,6 +2108,17 @@ class SwitchController:
                 if not groups:
                     continue
 
+                if announcements is not None and any(action.get("type") == "announce" for action in actions):
+                    from .saiAnnouncements import evaluate_announcement_actions
+
+                    active_announcement_rules.add(str(_rule_id))
+                    evaluate_announcement_actions(
+                        announcements, str(_rule_id), script, groups, _eval_single_condition,
+                        evaluator.sensor_observations,
+                        lambda cond: self._automation_condition_report(cond, True, current_values_map),
+                        weather_service,
+                    )
+
                 # ---- per-action evaluation (so hysteresis uses that channel) ----
                 for act in actions:
                     action_type = str(act.get("type", "switch") or "switch").strip().lower()
@@ -2122,6 +2137,8 @@ class SwitchController:
                         # Compatibility for BD None actors saved by v0.26.209.4,
                         # whose route normalizer rewrote them as empty switches.
                         action_type = "none"
+                    if action_type == "announce":
+                        continue
                     if action_type == "none":
                         executor_sid = str(act.get("executor_switch_id", "") or "").strip()
                         own_sid = str(getattr(self, "switch_id", "") or "").strip()
@@ -2389,6 +2406,8 @@ class SwitchController:
             except Exception as e:
                 printDM(f"[advanced] rule error: {e}", location=MODULE)
 
+        if announcements is not None:
+            announcements.forget_inactive_rules(active_announcement_rules)
         self._apply_advanced_action_evaluations(
             action_evals, now_mono=now_mono, pending_actions=pending_actions,
             active_actions=active_actions, weather_service=weather_service,

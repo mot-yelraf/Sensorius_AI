@@ -385,6 +385,25 @@ Notes:
   so Dock, app-switcher, and Force Quit surfaces identify the process as Sensorius.
 - If `pywebview` is unavailable, Sensorius continues headless.
 
+## Voice announcement dependencies
+
+The Debian/Ubuntu and Raspberry Pi OS installers install `espeak-ng` for speech
+synthesis and `alsa-utils` for WAV playback through `aplay`. If `paplay` is
+available, Sensorius tries it before `aplay`. The hub process needs access to an
+audio output. [Debian eSpeak NG package](https://packages.debian.org/trixie/espeak-ng) ·
+[Debian ALSA utilities](https://packages.debian.org/trixie/alsa-utils)
+
+Both Windows installers install the per-machine WinGet package
+`eSpeak-NG.eSpeak-NG` if the executable is missing. Windows plays the
+synthesized WAV through its built-in audio support. [WinGet package manifest](https://github.com/microsoft/winget-pkgs/blob/master/manifests/e/eSpeak-NG/eSpeak-NG/1.52.0/eSpeak-NG.eSpeak-NG.installer.yaml)
+
+On macOS, voice announcements use the built-in `say` command first. Install
+the optional eSpeak NG fallback with `brew install espeak-ng`.
+[Homebrew eSpeak NG formula](https://formulae.brew.sh/formula/espeak-ng)
+
+These tools are system dependencies. The platform `setup_reqs*.txt` files
+document them in comments alongside the Python dependency lists.
+
 ## Windows
 
 Windows runs Sensorius as an MQTT hub and web UI. Direct sensors and GPIO relay

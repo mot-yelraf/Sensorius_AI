@@ -1,3 +1,6 @@
+# Voice announcements require the OS packages espeak-ng and alsa-utils (aplay).
+# The Linux and Raspberry Pi setup scripts install these with APT.
+
 # Core sensor and I2C packages
 Adafruit-Blinka==8.58.1
 adafruit-circuitpython-ahtx0>=1.0.0

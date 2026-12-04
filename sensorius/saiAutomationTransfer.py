@@ -62,6 +62,7 @@ def _portable(value, depth=0):
 
 
 def _validate_script(script: dict) -> None:
+    from .saiAnnouncements import normalize_announce_action
     from .saiAutomationLibrary import normalize_stage_window
     from .saiCalendarAutomation import LUNAR_PHASES, parse_calendar_datetime_range
     from .saiSeasonCalendar import SEASON_EVENTS
@@ -118,7 +119,7 @@ def _validate_script(script: dict) -> None:
     for action in actions:
         _require(isinstance(action, dict))
         kind = action.get("type", "switch")
-        _require(kind in {"none", "switch", "notify"})
+        _require(kind in {"none", "switch", "notify", "announce"})
         _require(action.get("executor_switch_id") is None or _text(action["executor_switch_id"]))
         if kind == "switch":
             _require(_text(action.get("switch_key")) and "::" in action["switch_key"] and type(action.get("set")) is bool)
@@ -127,6 +128,11 @@ def _validate_script(script: dict) -> None:
             _require(action.get("revert_action", "previous_state") in {"previous_state", "do_nothing"})
         elif kind == "notify":
             _require(_text(action.get("to"), 1024) and "@" in action["to"])
+        elif kind == "announce":
+            try:
+                normalize_announce_action(action)
+            except ValueError as exc:
+                raise TransferFormatError() from exc
 
 
 def validate_document(document: object) -> dict:
@@ -206,6 +212,14 @@ def export_document(data: dict, *, now: datetime | None = None) -> tuple[str, st
             item["library"] = _portable(json.loads(rule["library_json"]))
         rules.append(item)
     rules.sort(key=lambda item: (groups.index(item["group"]), item["position"], item["id"]))
+    # Newly saved and legacy rules can have the display sentinel for an
+    # unassigned position. Export explicit positions in the same display order.
+    if any(not _number(item["position"]) for item in rules):
+        positions = dict.fromkeys(groups, 0)
+        for item in rules:
+            group = item["group"]
+            item["position"] = positions[group]
+            positions[group] += 1
     document = validate_document({"format": FORMAT, "format_version": FORMAT_VERSION, "application_version": __version__,
                                   "exported_at": now.isoformat(timespec="seconds"), "value_units": "native", "groups": groups, "automations": rules})
     content = json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False) + "\n"

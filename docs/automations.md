@@ -48,8 +48,11 @@ classification/environment combination. Generic starters provide low/high temper
 relative-humidity, VPD and soil-moisture alerts, a matching BD tending-period
 alert, and a stage-start reminder. These are starting points with no prescribed
 growing thresholds or stage durations. Enter your own targets during review.
-All imported actions are Web UI **Alert** actions; use the existing editor to
-review or change actions after import.
+Crop starters and recipes import with Web UI **Alert** actions. The **Daily 8 AM
+announcement** starter imports with an **Announce** action and needs no crop
+or sensor bindings. It speaks the local date and time followed by “This is a
+test announcement.” Enable the saved rule to use its daily 8:00–8:01 AM window.
+Use the automation editor to change the time or message after import.
 
 **Review Selected** lets you choose an existing Saved Automations group, name
 each planting/variety, bind compatible sensor metrics, enter thresholds and
@@ -75,8 +78,8 @@ previous-stage rules.
 **Import Selected** validates and saves the entire selection together as disabled,
 independent Advanced rules. Existing rules are preserved. Retrying an unchanged
 import does not create duplicate copies. Each imported copy retains its template
-ID/revision, crop, stage, environment, import batch, and optional planting ID in
-`library_json`. Editing the saved rule preserves that provenance. Later catalog
+ID, revision, and import batch, plus crop, stage, environment, and planting ID
+when applicable, in `library_json`. Editing the saved rule preserves that provenance. Later catalog
 updates and planting-date changes do not rewrite saved copies; review those
 copies in the automation editor when dates change. Plantings show their linked
 saved automations and enabled state.
@@ -201,6 +204,7 @@ Advanced rules can express:
 - **System Status**: low disk space, failed database writes, sensor offline, or lost MQTT liveness.
 - Multi-action rules.
 - Email Notify actors with a per-action recipient when email is enabled.
+- **Announce** actors for spoken updates through the hub’s audio output.
 - `Alert` actors for Web UI-only notifications without relay or email actions.
   These retain the internal `none` action type for compatibility with existing
   rules. The dashboard toast uses three lines: `<automation name> @ <date time>`,
@@ -347,6 +351,47 @@ Notify behavior:
   Queued messages from superseded conditions are discarded when the evaluator
   observes the edit. An SMTP send already in progress may still complete, but
   cannot mark the edited conditions as delivered.
+
+### Voice announcements
+
+Choose **Announce** under **Actors**, then add **What to announce** items in
+speaking order. One action can combine a custom message, trigger details, current
+sensor readings, the last reported switch state, time and location, Sun and Moon
+information, biodynamic and seasonal events, forecasts, severe-weather alerts,
+and system status. Add one Sensor reading item per metric. Use the arrows to
+reorder items. Playback pauses briefly between items. Announce can run alongside
+switch, Alert, and Notify actions.
+
+A rule speaks when its conditions become true. A condition that is already true
+at startup establishes a baseline and can speak after it clears and becomes true
+again. For a daily noon announcement, set **Time of Day** from **12:00 PM**
+to **12:01 PM** and select the days it should run. The announcement fires on
+entry to that window. Equal start and stop times at noon create an empty window.
+A matching calendar event or active severe-weather event can speak once
+per occurrence. Trigger details preserve the value or event seen by the rule.
+Other items use current data when the announcement plays. Playback adds a short
+pause between items. Selected sensor readings
+are marked unavailable after five minutes, or three configured WeeWX update
+periods if that is longer. Reported switch state may still reflect the previous
+state while a command is awaiting device confirmation.
+
+Select **Play announcements** (the megaphone to the right of the Sensorius graphic) on
+the dashboard to play all enabled Announce actions in automation group, rule,
+and action order. The megaphone is greyed out when there are no enabled
+announcements or the voice is set to **Off**. Manual playback leaves condition
+state and schedules alone.
+The date and time appear above the graphic.
+
+Open **General Settings → Display → Voice Announcements** to select a voice or
+turn all voice announcements off. **Preview voice** uses the browser's audio
+output. **Test host audio** uses the hub's audio output. Automatic and dashboard
+megaphone playback use the hub's default output and run with the dashboard
+closed. The generated speech phrases are in English. macOS uses its installed
+voices with eSpeak NG as a fallback. Windows, Linux, and Raspberry Pi require
+eSpeak NG. Linux and Pi also need a working `paplay` or `aplay` output that
+the Sensorius process can access. See [voice announcement dependencies](setup.md#voice-announcement-dependencies).
+
+### Switch restore and timing
 
 Revert behavior:
 

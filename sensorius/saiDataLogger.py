@@ -27,6 +27,7 @@ from contextlib import closing, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from .saiMetricNames import convert_metric_value, metric_query_names, native_metric_name
 from .saiUtils import printDM, debug_enabled
 import threading
 import os
@@ -2188,6 +2189,43 @@ class saiDataLogger:
         except Exception as e:
             printDM(f"Error fetching metrics by sensor: {e}", location=MODULE)
             return {}
+
+    def get_latest_metric_reading(self, sensor_id: str, metric: str) -> tuple[float | None, float | None]:
+        """Return a metric value with its own observation epoch, including native aliases."""
+        target = native_metric_name(metric)
+        names = metric_query_names(target)
+        rain_summary = target.casefold() == WEEWX_RAIN_24H_METRIC.casefold()
+        if rain_summary:
+            names += (RAIN_INTERVAL_METRIC.casefold(),)
+        query = (
+            "SELECT metric, value, ts_epoch, timestamp FROM readings "
+            "WHERE sensor_id = ? COLLATE NOCASE AND metric = ? COLLATE NOCASE "
+        )
+        readings = {}
+        try:
+            with self._open_conn() as conn:
+                for name in names:
+                    row = conn.execute(query + "ORDER BY ts_epoch DESC LIMIT 1", (sensor_id, name)).fetchone()
+                    if row and row[2] is None:
+                        row = conn.execute(query + "ORDER BY timestamp DESC LIMIT 1", (sensor_id, name)).fetchone()
+                    if row:
+                        epoch = _timestamp_to_epoch(row[2] if row[2] is not None else row[3], self.local_tz)
+                        if epoch is not None:
+                            readings[name] = (row[0], row[1], epoch)
+        except sqlite3.Error as exc:
+            printDM(f"Latest metric query failed: {exc}", location=MODULE, level="warning")
+            return None, None
+
+        rain = readings.pop(RAIN_INTERVAL_METRIC.casefold(), None) if rain_summary else None
+        if readings:
+            stored_name, value, epoch = max(
+                readings.values(), key=lambda row: (row[2], row[1] is not None, native_metric_name(row[0]) == target),
+            )
+            return convert_metric_value(value, stored_name, target), epoch
+        if rain and not sensor_id.casefold().startswith("ecowitt-"):
+            summary = self._with_fallback_derived_metrics(sensor_id, {rain[0]: rain[1]})
+            return summary.get(WEEWX_RAIN_24H_METRIC), rain[2]
+        return None, None
 
     def get_latest_timestamp(self, sensor_id):
         cached = self.sensor_timestamps.get(sensor_id)

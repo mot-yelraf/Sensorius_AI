@@ -93,6 +93,22 @@ test('nested theme views retain the Display Save button and edited values', asyn
   await page.screenshot({ path: testInfo.outputPath('mobile-settings-menu.png') });
 });
 
+test('Voice Announcements uses the Display save on mobile', async ({ page }) => {
+  let saved;
+  await page.route('**/submit-pi-setup', async route => {
+    saved = new URLSearchParams(route.request().postData());
+    await route.fulfill({ json: { ok: true, message: 'Saved.' } });
+  });
+  const root = await openGeneral(page);
+  await root.getByRole('button', { name: 'General Settings', exact: true }).tap();
+  await root.locator('summary').filter({ hasText: /^Display$/ }).tap();
+  await root.getByText('Voice Announcements', { exact: true }).tap();
+  await root.getByLabel('Announcement voice').selectOption('female');
+  await assertFits(root);
+  await root.locator('[data-runtime-section="system-display"]').getByRole('button', { name: 'Save', exact: true }).tap();
+  await expect.poll(() => saved?.get('announcement_voice')).toBe('female');
+});
+
 test('desktop settings retain their side menu and expansion state across resize', async ({ browser, baseURL }) => {
   const page = await browser.newPage({ baseURL, viewport: { width: 1280, height: 900 } });
   try {

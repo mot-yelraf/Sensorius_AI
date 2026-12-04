@@ -114,6 +114,8 @@ from .saiWebDiagnostics import (
     _format_stats_timestamp, _format_switch_state_label, _is_true_text,
     _switch_channel_display_name, _switch_channels_from_settings,
 )
+from .saiAnnouncements import announcement_voice
+from .saiSpeech import VOICE_CHOICES
 from .saiLocalization import LANGUAGE_MODES, normalize_language_mode, resolve_display_locale
 from .saiHtml import (
     DASHBOARD_BACKGROUND_THEMES,
@@ -585,6 +587,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             oregon_service=getattr(app.state, "oregon_service", None),
             email_notifications=getattr(app.state, "email_notifications", None),
             automation_notifications=getattr(app.state, "automation_notifications", None),
+            announcements=getattr(app.state, "announcements", None),
         )
     services.attach(app)
     data_logger = services.data_logger
@@ -3939,6 +3942,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             weewx_port=mqttport,
             ecowitt_gateway_url=ecowitt_gateway_url,
             ecowitt_poll_interval_sec=ecowitt_poll_interval_sec,
+            announcement_voice=announcement_voice(settings),
             email_enabled=email_enabled,
             email_smtp_host=email_smtp_host,
             email_smtp_port=email_smtp_port,
@@ -4657,6 +4661,9 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         raw_altitude = str(form.get("astral_altitude", "") or "").strip()
         raw_astral_location_name = str(form.get("astral_location_name", "") or "").strip()
         display_locale = _display_locale(request, settings)
+        submitted_voice = form.get("announcement_voice")
+        if submitted_voice is not None and submitted_voice not in VOICE_CHOICES:
+            return _modal_error_response(request, "Choose a valid announcement voice.", status_code=400)
         language_mode = form.get("language_mode")
         if "language_mode" in form and language_mode not in LANGUAGE_MODES:
             return _modal_error_response(
@@ -4917,6 +4924,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             settings.replace_setting("Astral", "LOCATION_NAME", raw_astral_location_name)
         if "language_mode" in form:
             settings.replace_setting("Display", "language_mode", language_mode)
+        if submitted_voice is not None:
+            await asyncio.to_thread(settings.replace_setting, "Announcements", "VOICE", submitted_voice)
         if "gauge_size" in form:
             settings.replace_setting("Display", "gauge_size", gauge_size)
         if "display_style" in form:
@@ -5021,6 +5030,58 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         if _wants_modal_json(request):
             return JSONResponse({"ok": True, "message": message, "astral": astral_response})
         return RedirectResponse(url="/?refresh=true", status_code=303)
+
+    def _announcement_service(request: Request):
+        _require_protected_access(request, require_csrf=True)
+        content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            raise HTTPException(status_code=415, detail="Announcement requests require JSON.")
+        if services.announcements is None:
+            raise HTTPException(status_code=503, detail="Announcement playback is unavailable.")
+        return services.announcements
+
+    @router.get("/announcements/availability")
+    async def announcement_availability():
+        """Return the current enabled state for the dashboard playback control."""
+        service = services.announcements
+        available = service is not None and await service.playback_available()
+        return JSONResponse({"available": available}, headers={"Cache-Control": "no-store"})
+
+    @router.post("/announcements/play", status_code=202)
+    async def play_announcements(request: Request):
+        """Queue all enabled Announce actions for playback on the hub."""
+        service = _announcement_service(request)
+        try:
+            queued = await service.play_enabled()
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"queued": queued}
+
+    @router.post("/announcements/test-host")
+    async def test_announcement_host(request: Request, voice: str):
+        """Exercise the same output used by automation announcements."""
+        service = _announcement_service(request)
+        try:
+            await service.test_host(voice)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except (RuntimeError, TimeoutError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc) or "Hub audio test timed out.") from exc
+        return {"ok": True}
+
+    @router.post("/announcements/preview")
+    async def preview_announcement_voice(request: Request, voice: str):
+        """Render a fixed voice preview to play through this browser."""
+        service = _announcement_service(request)
+        try:
+            clip = await service.preview(voice)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return Response(clip, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
     @router.post("/notifications/test-email")
     async def test_email_notification(request: Request):

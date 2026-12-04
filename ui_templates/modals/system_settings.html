@@ -716,6 +716,10 @@
   align-items: center;
   flex-wrap: wrap;
 }
+#setupPiModal .announcement-audio-actions {
+  justify-content: center;
+  margin-top: 1rem;
+}
 #setupPiModal .weather-console-actions {
   justify-content: flex-end;
   align-self: end;
@@ -1293,6 +1297,24 @@
                     {% endfor %}
                   </fieldset>
                   <div class="theme-section-toolbar"><button type="button" class="button green open-custom-theme" data-theme-section="biodynamic">{{ tr('Custom Theme') }}</button></div>
+                </div>
+              </details>
+              <details class="theme-section" data-runtime-section="display-announcements">
+                <summary>{{ tr('Voice Announcements') }}</summary>
+                <div class="theme-section-content">
+                  <div class="field-stack">
+                    <label for="announcement_voice">{{ tr('Announcement voice') }}</label>
+                    <select id="announcement_voice" name="announcement_voice">
+                      {% for value, label in [('default', 'Default'), ('female', 'Female'), ('male', 'Male'), ('off', 'Off')] %}
+                        <option value="{{ value }}"{% if announcement_voice | default('default') == value %} selected{% endif %}>{{ tr(label) }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="inline-actions announcement-audio-actions">
+                    <button type="button" class="button neutral" id="btn-announcement-preview">{{ tr('Preview voice') }}</button>
+                    <button type="button" class="button neutral" id="btn-announcement-host">{{ tr('Test host audio') }}</button>
+                  </div>
+                  <div class="status-text sai-live-status" id="announcement-test-status" role="status"></div>
                 </div>
               </details>
                     <div class="pane-footer section-action-footer">
@@ -3130,6 +3152,42 @@
     syncNotificationRulesInput();
   }
 
+  async function testAnnouncement(btn) {
+    const preview = btn.id === "btn-announcement-preview";
+    const voice = document.getElementById("announcement_voice").value;
+    try {
+      setButtonBusy(btn, true, "Testing…");
+      setStatus("announcement-test-status", "Testing…");
+      const path = preview ? "preview" : "test-host";
+      const response = await fetch("/announcements/" + path + "?voice=" + encodeURIComponent(voice), {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: "{}",
+      });
+      if (!response.ok) {
+        const payload = await response.json();
+        throw new Error(payload.detail || "Voice test failed.");
+      }
+      if (preview) {
+        const url = URL.createObjectURL(await response.blob());
+        const audio = new Audio(url);
+        audio.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true });
+        audio.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
+        try {
+          await audio.play();
+        } catch (error) {
+          URL.revokeObjectURL(url);
+          throw error;
+        }
+      }
+      setStatus("announcement-test-status", preview ? "Voice preview playing in this browser." : "Test announcement played on the hub.");
+    } catch (error) {
+      setStatus("announcement-test-status", error.message || "Voice test failed.");
+    } finally {
+      setButtonBusy(btn, false);
+    }
+  }
+
   async function sendTestEmail() {
     const btn = document.getElementById("btn-email-test");
     try {
@@ -3243,6 +3301,9 @@
       const js = await resp.json().catch(() => ({}));
       if (!resp.ok || js.ok === false) {
         throw new Error(String(js.error || js.message || ("HTTP " + resp.status)));
+      }
+      if (changedDisplayFields.has("announcement_voice")) {
+        window.dispatchEvent(new Event("sensorius:announcements-changed"));
       }
       const astral = js && typeof js.astral === "object" ? js.astral : null;
       if (astral && astral.ok && Number.isFinite(Number(astral.lat)) && Number.isFinite(Number(astral.lon))) {
@@ -5468,6 +5529,9 @@
     }
     if (ev.target && ev.target.id === "btn-farm-test") {
       testFarmConnection();
+    }
+    if (["btn-announcement-preview", "btn-announcement-host"].includes(ev.target?.id)) {
+      testAnnouncement(ev.target);
     }
     if (ev.target && ev.target.id === "btn-email-test") {
       sendTestEmail();

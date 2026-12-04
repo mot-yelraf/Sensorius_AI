@@ -1,5 +1,27 @@
 import {expect, test} from '@playwright/test';
 
+test('Library offers the daily announcement without crop or sensor bindings', async ({page}) => {
+  await page.route('**/advanced/automations?*', route => route.fulfill({json: {items: [], groups: ['Other']}}));
+  await page.route('**/sensor-directory', route => route.fulfill({json: []}));
+  await page.route('**/advanced/automation-library/import', route => route.fulfill({json: {ok: true, rule_ids: ['daily']}}));
+  await page.goto('/');
+  await page.getByRole('link', {name: 'Open General Settings'}).click();
+  const modal = page.locator('#setupPiModal');
+  await modal.getByRole('button', {name: 'Automations', exact: true}).click();
+  await modal.getByRole('button', {name: 'Saved Automations', exact: true}).click();
+  await modal.getByRole('button', {name: 'Library', exact: true}).click();
+  const library = modal.locator('#automationLibrary');
+  await library.getByLabel('Daily 8 AM announcement', {exact: true}).check();
+  await library.getByRole('button', {name: 'Review Selected (1)'}).click();
+  const review = library.getByRole('group', {name: 'Daily 8 AM announcement'});
+  await expect(review.getByText('This is a test announcement.')).toBeVisible();
+  await expect(library.getByLabel('Destination group')).toHaveValue('Other');
+  const request = page.waitForRequest(request => request.url().endsWith('/advanced/automation-library/import'));
+  await library.getByRole('button', {name: 'Import Selected (1)'}).click();
+  expect((await request).postDataJSON().entries).toEqual([{template_id: 'daily-announcement'}]);
+  await expect(modal.locator('#automationArrangeStatus')).toHaveText('Imported 1 disabled automations.');
+});
+
 for (const width of [1280, 390]) {
   test(`library selects across stages, reviews bindings, retries and imports disabled copies at ${width}px`, async ({page}) => {
     await page.setViewportSize({width, height: 900});

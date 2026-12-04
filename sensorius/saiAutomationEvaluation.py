@@ -159,6 +159,7 @@ class AutomationConditionEvaluator:
         self.log = log
         self.calendar_results: dict[tuple, tuple[bool, dict]] = {}
         self.biodynamic_notifications: list[dict] = []
+        self.sensor_observations: dict[int, float] = {}
 
     def evaluate(
         self,
@@ -407,6 +408,7 @@ class AutomationConditionEvaluator:
             except Exception:
                 hyst = 0.0
 
+            self.sensor_observations[id(cond)] = actual_f
             op = str(cond.get("op", ">") or ">").strip()
             curr_state = (
                 bool(current_action_state)

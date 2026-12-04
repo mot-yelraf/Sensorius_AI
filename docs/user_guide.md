@@ -14,6 +14,7 @@
     - [Sensorius Dashboard Theme](#sensorius-dashboard-theme)
     - [Caelus Theme](#caelus-theme)
     - [Biodynamic Calendar Theme](#biodynamic-calendar-theme)
+    - [Voice Announcements](#voice-announcements)
   - [Network Settings](#network-settings)
   - [Nodus Wifi Update](#nodus-wifi-update)
   - [Notifications](#notifications)
@@ -22,6 +23,7 @@
   - [Automation Library](#automation-library)
   - [Your First Useful Setup](#your-first-useful-setup)
   - [Edit Conditions And Actions](#automation-definition)
+    - [Announce Actions](#announce-actions)
 - [Edit Locations](#edit-locations-pane)
 - [Add Device](#add-device-pane)
   - [Nodus Device](#nodus-device)
@@ -73,14 +75,15 @@ Sensorius can also run on macOS, Windows, or Linux as a hub for Wi-Fi Nodus sens
 
 The dashboard is the main operating view. It is where you check current conditions, see switch state, open settings, and review quick trends.
 
-![Sensorius dashboard with At a Glance arrangement arrows and live sensor graphs and gauges](<../assets/screenshots/dashboard-overview.png>)
+![Sensorius dashboard with the clock, graph and announcement controls, settings gear, At a Glance tiles, and sensor readings](<../assets/screenshots/dashboard-overview.png>)
 <!-- pdf-keep-together:end -->
 
 Sensor names, locations, metrics, switch channels, forecast source, selected
 theme, and displayed values vary by installation.
 
-The dashboard header centers the Sensorius image between individual pill buttons for
-the full-screen graph (left) and General Settings (right).
+The clock appears above the Sensorius image. The full-screen graph is to the
+left, the announcement megaphone is to the right, and the General Settings gear
+is below the image.
 
 The dashboard presents:
 ### Interface Icons
@@ -88,8 +91,10 @@ The dashboard presents:
 - <img src="../assets/icons/dashboard-graph.svg" alt="Graph icon" width="16"> The
   **Graph icon**—a blue line graph on horizontal and vertical axes—opens
   the full-screen **Sensorius Graphum** workspace.
+- The **megaphone** plays enabled announcements through the hub. It is greyed
+  out when there are no enabled Announce actions or the voice is **Off**.
 - <img src="../assets/icons/settings-gear.svg" alt="Settings icon" width="16"> The
-  **Settings icon (gear)** to the right of the **Sensorius image** opens General Settings.
+  **Settings icon (gear)** below the **Sensorius image** opens General Settings.
   Other gear icons open settings for the associated sensor or switch, or open
   the timer control for a Switch Tile.
 
@@ -458,7 +463,7 @@ switch ordering independently. Both default to **Location, then device name
 (A–Z)**. Select **Keep existing order** to use saved positions instead, then
 select **Save** to apply the sorting choice.
 
-![Sensorius Dashboard Order with sensor rows and switch cards ready to arrange](<../assets/screenshots/system-settings-display-order.png>)
+![Display settings with Dashboard Order expanded and Voice Announcements listed below the themes](<../assets/screenshots/system-settings-display-order.png>)
 
 Use **Move up** and **Move down** in this dialog to arrange dashboard rows,
 including the combined Switches row, or the location-grouped switch cards.
@@ -556,6 +561,14 @@ cards. Available arrows are blue; unavailable directions are dimmed and disabled
   ![Custom Theme creator with two named images and different pale palettes](<../assets/screenshots/system-settings-custom-theme-images.png>)
 - **Save**: writes the display defaults. Reload the dashboard to see changes
   that are not applied immediately.
+
+##### Voice Announcements
+
+Choose a voice in **General Settings → Display → Voice Announcements** and use
+the **Save** button for Display. **Preview voice** plays through your browser.
+**Test host audio** plays through the Sensorius hub's default audio output.
+See [Announce Actions](#announce-actions) for voice engines, playback behavior,
+and how to build an announcement.
 
 <a id="network-settings"></a>
 
@@ -1089,8 +1102,9 @@ phases. For calculated BD, lunar, and seasonal events, resolve the Astral locati
 and enable local calendar ephemeris data first. Date/Time and Stage Date Range
 do not require those astronomical data. Startup establishes a baseline without replaying old events.
 
-Choose **Alert** for the existing persistent dashboard notification style, or
-**Notify** for an event email. BD messages show the transition time and From/To
+Choose **Alert** for a persistent dashboard notification, **Notify** for an
+event email, or **Announce** for speech on the hub. BD alerts and emails show
+the transition time and From/To
 descriptions; BD alerts retain their established colors. Lunar event messages
 also include phase details, illumination, local location and time,
 moonrise/moonset, and sunrise/sunset. Event-based Calendar Notify sends one event email with no
@@ -1117,12 +1131,15 @@ For **System Status**, choose:
 - **MQTT disconnected** and **Offline longer than (minutes)**, with a specific
   available MQTT device or **All**.
 
-Use Alert or Notify to surface these conditions. They can be combined with the
-same AND/OR logic as other conditions.
+Use **Alert**, **Notify**, or **Announce** to surface these conditions. They
+can be combined with the same AND/OR logic as other conditions.
 
 ##### Actions
 
-- **Actors**: **Alert** displays a dashboard notification without operating a switch. Other choices select the action target. Switch entries are shown as `<switch_id>:<switch_label>` and use the stable channel ID behind the scenes. When email notifications are enabled, **Notify** is also available.
+- **Actors**: Choose **Alert** for a dashboard notification, **Announce** for
+  speech, or a switch channel to operate it. **Notify** is available when email
+  notifications are enabled. Switch entries are shown as
+  `<switch_id>:<switch_label>` and use the stable channel ID behind the scenes.
 - **Set State**: shown for a switch actor; selects **On** or **Off**.
 - **Restore Action**: shown for a switch actor. **To previous state** returns the switch to its previous state when the rule is no longer true. **Leave at set state** leaves the switch where the action put it.
 - **Delay Action (secs)**: shown for a switch actor; waits 0 to 60 seconds after the rule becomes true before applying the action.
@@ -1149,6 +1166,62 @@ delay and hysteresis can prevent relay chatter when readings hover near a
 threshold.
 
 If the Astral fields are wrong, biodynamic timing, sunrise/sunset automations, and weather forecast placement may also be wrong.
+
+##### Announce Actions
+
+An **Announce** action speaks through the Sensorius hub's default audio output,
+even when the dashboard is closed. A rule can announce on its own or alongside
+switch, Alert, and Notify actions.
+
+1. Open **General Settings → Display → Voice Announcements**, select
+   **Default**, **Female**, or **Male**, and save Display. **Off** pauses all
+   announcements. Use **Preview voice** to hear the selected voice in your
+   browser and **Test host audio** to check the hub's speaker.
+2. Open **Automations**, add an action, and select **Announce** under **Actors**.
+   Use **Add item** under **What to announce** to build the message. Use the
+   up and down arrows to set the speaking order and **×** to remove an item.
+   Each action can contain up to 16 items.
+3. Set the conditions, save, and enable the rule. For a daily example, import
+   **Daily 8 AM announcement** from the **Automation Library**. It starts
+   disabled and already contains the local date and time followed by
+   “This is a test announcement.” Edit the time or message in the saved copy.
+
+| Item | What it speaks |
+| --- | --- |
+| **Message** | The text you enter. |
+| **Trigger details** | The condition, reading, or event that made the rule true, captured when it fired. For manual playback, it identifies the announcement as manually played. |
+| **Sensor reading** | A selected metric from a selected sensor, in the hub's display units. Add one item per metric. A missing or stale reading is identified aloud. |
+| **Switch state** | The current local state or last reported remote state of a selected channel. A command awaiting confirmation can still show the previous reported state. |
+| **Local date and time**, **Location** | The current date and time in the configured Astral timezone, or the hub timezone if no Astral timezone is set, and the configured location name. |
+| **Sunrise**, **Sunset**, **Daylight duration**, **Moon phase** | The selected Sun or Moon information. Sunrise, sunset, and daylight duration use the configured Astral location. |
+| **Biodynamic calendar**, **Next lunar event**, **Next seasonal event** | The current biodynamic segment or the next available lunar or seasonal event. |
+| **Today's forecast**, **Hourly forecast**, **Daily forecast**, **Severe weather alerts** | The selected forecast periods or active severe-weather headlines. Choose up to 24 hours or six future days. |
+| **System status** | Free disk space, consecutive database write failures, sensor availability, or MQTT liveness. |
+
+Sensor readings are considered stale after five minutes, or three configured
+WeeWX update periods if that is longer.
+
+**When it speaks.** A condition-based announcement plays once when its full rule
+becomes true. It can speak again after the rule becomes false and then true
+again. A condition that is already true at startup establishes a quiet baseline.
+Matching calendar and severe-weather events can announce once per occurrence.
+For a daily schedule, set **Time of Day** to **8:00 AM–8:01 AM** and select the
+days you want. The hub checks its system clock, and playback is queued when it
+enters the window. Equal start and stop times at 8:00 AM create an empty window.
+Use **Calendar → Date/Time** for a single scheduled announcement.
+
+**Manual playback.** Select the dashboard megaphone to play all enabled Announce
+actions in saved group, rule, and action order. Manual playback uses current
+data and leaves the automation's trigger state and schedule in place. The hub
+plays one announcement at a time and inserts a 50 ms pause between items.
+Playback errors are recorded in the hub log.
+
+**Speech engines.** macOS tries its built-in `say` command and can fall back to
+eSpeak NG. Windows, Linux, and Raspberry Pi use eSpeak NG. The Linux and Pi
+installers also supply `aplay` for audio output, and Sensorius tries `paplay`
+first where it is available. Generated announcement phrases currently use
+English. See [voice announcement dependencies](setup.md#voice-announcement-dependencies)
+for platform setup.
 
 ##### Before You Leave A Control Rule Enabled
 

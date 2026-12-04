@@ -113,3 +113,6 @@ unit_system = "Imperial"
 metric_set = "Pick 6"
 background_theme = "leaf"
 biodynamic_calendar_theme = "garden_tools"
+
+[Announcements]
+VOICE = "default"

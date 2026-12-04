@@ -1,4 +1,6 @@
 # Windows 11 requirements for saiSensorius (no directly connected sensor/I2C packages)
+# Voice announcements require the eSpeak NG executable (WinGet ID eSpeak-NG.eSpeak-NG).
+# Both Windows setup scripts install it with WinGet.
 
 # Web stack
 fastapi==0.115.12
