@@ -529,7 +529,51 @@
   align-items: center;
 }
 #setupPiModal #adv-section-database .advanced-section-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+}
+#setupPiModal .adv-database-row {
+  display: grid;
+  gap: .85rem;
+}
+#setupPiModal .adv-database-controls {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+}
+#setupPiModal .adv-database-setup {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  border-top: 1px solid var(--dashboard-card-border, #d6dfd8);
+  padding-top: .85rem;
+}
+#setupPiModal .adv-database-setup .field-stack {
+  min-width: 0;
+  align-items: stretch;
+  gap: .45rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#setupPiModal .adv-database-setup .field-stack label {
+  text-align: left;
+}
+#setupPiModal .adv-database-setup .adv-database-toggle {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
+#setupPiModal .adv-database-toggle input {
+  width: auto;
+  margin: 0;
+  flex: 0 0 auto;
+}
+#setupPiModal .adv-database-setup #adv-db-sftp-url {
+  max-width: none;
+  text-align: left;
+}
+#setupPiModal .adv-database-setup #btn-test-sftp {
+  align-self: flex-start;
+}
+#setupPiModal .adv-database-setup [role="status"]:empty {
+  position: absolute;
 }
 #setupPiModal .adv-center input[type="checkbox"] {
   width: auto;
@@ -1005,8 +1049,8 @@
     grid-template-columns: 1fr;
     max-width: 100%;
   }
-  #setupPiModal #adv-section-database .advanced-section-grid {
-    grid-template-columns: 1fr;
+  #setupPiModal .adv-database-row {
+    grid-template-columns: minmax(0, 1fr);
   }
   #setupPiModal .email-grid-two,
   #setupPiModal .email-port-security-grid,
@@ -1978,24 +2022,32 @@
               <details class="advanced-section" id="adv-section-database" data-runtime-section="advanced-database">
                 <summary>Database</summary>
                 <div class="advanced-section-content advanced-section-grid">
-                  <div class="field-stack adv-action-cell">
-                    <button type="button" class="button neutral" id="btn-archive-db">Archive Database</button>
+                  <div class="adv-database-row adv-database-controls">
                     <div class="detail adv-database-storage" aria-live="polite">
                       <div>Database size: <span id="adv-db-size">Loading...</span></div>
                       <div>Free disk space: <span id="adv-disk-free">Loading...</span></div>
                     </div>
+                    <div class="field-stack">
+                      <label for="adv-db-retention">Maximum Days of Data (30-365)</label>
+                      <input type="number" id="adv-db-retention" min="30" max="365" step="1" value="90">
+                    </div>
+                    <div class="field-stack adv-action-cell">
+                      <button type="button" class="button red" id="btn-renew-db">Renew Database</button>
+                    </div>
                   </div>
-
-                  <div class="field-stack adv-action-cell">
-                    <button type="button" class="button neutral" id="btn-restore-db" disabled title="Database restore is not available yet.">Restore Database</button>
-                  </div>
-
-                  <div class="field-stack adv-action-cell">
-                    <button type="button" class="button red" id="btn-renew-db">Renew Database</button>
-                  </div>
-                  <div class="field-stack">
-                    <input type="number" id="adv-db-retention" min="30" max="365" step="1" value="90">
-                    <label for="adv-db-retention">Maximum Days of Data (30-365)</label>
+                  <div class="adv-database-row adv-database-setup">
+                    <div class="field-stack">
+                      <label class="adv-database-toggle"><input type="checkbox" id="adv-db-auto-archive"> Auto-archive</label>
+                      <div class="detail" id="adv-db-archive-status" role="status"></div>
+                    </div>
+                    <div class="field-stack">
+                      <label class="adv-database-toggle"><input type="checkbox" id="adv-db-sftp-enabled"> Copy weekly archives over SFTP</label>
+                      <label for="adv-db-sftp-url">SFTP destination</label>
+                      <input type="url" id="adv-db-sftp-url" maxlength="2048" placeholder="sftp://backup@server/sensorius">
+                      <button type="button" class="button neutral" id="btn-test-sftp">Test SFTP</button>
+                      <div class="detail" id="adv-db-sftp-test-status" role="status"></div>
+                      <div class="detail" id="adv-db-sftp-status" role="status"></div>
+                    </div>
                   </div>
                   <div class="pane-footer section-action-footer">
                     <button type="button" class="button blue btn-advanced-save">Save</button>
@@ -3989,6 +4041,9 @@
       document.getElementById("adv-log-path-value").textContent = js.log_file_path || "";
       updateAdvancedLogPathVisibility();
       document.getElementById("adv-db-retention").value = String(js.db_retention_days || 90);
+      document.getElementById("adv-db-auto-archive").checked = !!js.auto_archive;
+      document.getElementById("adv-db-sftp-enabled").checked = !!js.archive_sftp_enabled;
+      document.getElementById("adv-db-sftp-url").value = js.archive_sftp_url || "";
       setStatus("adv-autostart-note", js.autostart_scope_note || "");
 
       const box = document.getElementById("adv-debug-modules");
@@ -4028,6 +4083,15 @@
       const js = await resp.json();
       document.getElementById("adv-db-size").textContent = js.database_size || "Unavailable";
       document.getElementById("adv-disk-free").textContent = js.disk_free || "Unavailable";
+      const archiveStatus = [
+        js.archive_last_week ? "Latest weekly archive: " + js.archive_last_week : "",
+        js.archive_retention_blocked ? "Retention is waiting for an archive." : "",
+        js.archive_error || ""
+      ].filter(Boolean).join(" ");
+      setStatus("adv-db-archive-status", archiveStatus);
+      const lastCopy = js.archive_sftp_last_success ? "Last SFTP copy: " + new Date(js.archive_sftp_last_success).toLocaleString() : "";
+      const transferStatus = js.archive_sftp_error || (js.archive_sftp_pending ? "SFTP copies pending." : "");
+      setStatus("adv-db-sftp-status", [lastCopy, transferStatus].filter(Boolean).join(" "));
     } catch (e) {
       document.getElementById("adv-db-size").textContent = "Unavailable";
       document.getElementById("adv-disk-free").textContent = "Unavailable";
@@ -4095,6 +4159,9 @@
         payload.autostart_scope = (document.getElementById("adv-autostart-scope")?.value || "user").trim();
       } else if (section.id === "adv-section-database") {
         payload.db_retention_days = parseInt(document.getElementById("adv-db-retention")?.value || "90", 10);
+        payload.auto_archive = document.getElementById("adv-db-auto-archive").checked;
+        payload.archive_sftp_enabled = document.getElementById("adv-db-sftp-enabled").checked;
+        payload.archive_sftp_url = document.getElementById("adv-db-sftp-url").value.trim();
       } else if (section.id === "adv-section-debug") {
         const dbgChecks = [...document.querySelectorAll("#adv-debug-modules input[type='checkbox']")];
         payload.log_level = (document.getElementById("adv-log-level")?.value || "DEBUG").trim();
@@ -5313,53 +5380,23 @@
     window.location.href = "/new-database";
   }
 
-  async function archiveDatabase() {
-    if (!window.confirm("Create and download a database archive?")) return;
-
-    setStatus("adv-status", "Creating database archive...");
-    setButtonBusy("btn-archive-db", true, "Archiving...");
+  async function testArchiveSftp() {
+    const destination = document.getElementById("adv-db-sftp-url").value.trim();
+    setStatus("adv-db-sftp-test-status", "Testing SFTP...");
+    setButtonBusy("btn-test-sftp", true, "Testing...");
     try {
-      const resp = await fetch("/advanced/database/archive", { method: "POST" });
-      if (!resp.ok) {
-        throw new Error(await readErrorMessage(resp, "Failed to create database archive."));
-      }
-
-      const blob = await resp.blob();
-      const disposition = String(resp.headers.get("content-disposition") || "");
-      let filename = "sensorius_data_archive.sqlite3";
-      const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
-      const quotedMatch = disposition.match(/filename="([^"]+)"/i);
-      const plainMatch = disposition.match(/filename=([^;]+)/i);
-      if (utf8Match) {
-        try {
-          filename = decodeURIComponent(utf8Match[1]);
-        } catch (_e) {
-          filename = utf8Match[1];
-        }
-      } else if (quotedMatch) {
-        filename = quotedMatch[1];
-      } else if (plainMatch) {
-        filename = plainMatch[1].trim();
-      }
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-      setStatus("adv-status", "Database archive downloaded.");
-      showSettingsToast("Database archive downloaded", "ok");
-    } catch (e) {
-      console.error(e);
-      const msg = e && e.message ? e.message : "Failed to create database archive.";
-      setStatus("adv-status", msg);
-      showSettingsToast(msg, "error");
+      const response = await fetch("/advanced/database/test-sftp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ destination })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "SFTP test failed.");
+      setStatus("adv-db-sftp-test-status", result.message);
+    } catch (error) {
+      setStatus("adv-db-sftp-test-status", error.message || "SFTP test failed.");
     } finally {
-      setButtonBusy("btn-archive-db", false);
+      setButtonBusy("btn-test-sftp", false);
     }
   }
 
@@ -5469,8 +5506,8 @@
     if (ev.target && ev.target.id === "remove-device-run") {
       submitRemoveDevices();
     }
-    if (ev.target && ev.target.id === "btn-archive-db") {
-      archiveDatabase();
+    if (ev.target && ev.target.id === "btn-test-sftp") {
+      testArchiveSftp();
     }
     if (ev.target && ev.target.id === "btn-restart-system") {
       restartSystem();

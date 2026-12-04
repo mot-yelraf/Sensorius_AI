@@ -29,7 +29,7 @@ async function assertMobileGraph(page) {
   expect(geometry.chart.height).toBeGreaterThanOrEqual(240);
   expect(geometry.clipped).toBe(false);
   expect(geometry.overflow).toBe(false);
-  const labels = page.locator('.fullscreen-time-grid label');
+  const labels = page.locator('.fullscreen-time-grid label:visible');
   await expect(labels).toHaveCount(12);
   for (const label of await labels.all()) {
     await label.tap();
@@ -145,4 +145,32 @@ test('Graphum shows the closest reading when hovering near a data line between s
   await expect.poll(tooltip).toEqual([[0, 0, 12]]);
   await page.getByRole('button', { name: 'Return to dashboard' }).hover();
   await expect.poll(tooltip).toEqual([]);
+});
+
+test('Graphum exposes archived equipment, a year preset, and missing history warnings', async ({ page }) => {
+  await page.route('**/device-locations', route => route.fulfill({ json: [] }));
+  await page.route('**/sensor-ids', route => route.fulfill({ json: [] }));
+  await page.route('**/graph-archive-options', route => route.fulfill({ json: {
+    available: true,
+    sensors: { 'retired-station': ['Temperature'] },
+    switches: { 'retired-switch': ['Fan'] },
+  } }));
+  await page.route('**/graph-data?*', route => route.fulfill({ json: {
+    no_data: true,
+    archive_warning: 'Some dates in the selected range have no local archive.',
+  } }));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('link', { name: 'Full Screen Graphs' }).click();
+  await page.locator('#graphArchiveYear').click();
+  await expect(page.getByRole('radio', { name: '1 year', exact: true })).toBeChecked();
+  await page.locator('#fullscreenSensorOptions').getByText('retired-station', { exact: true }).click();
+  await page.locator('#fullscreenSwitchOptions').getByText('retired-switch', { exact: true }).click();
+  const updated = page.waitForRequest(request => {
+    const query = new URL(request.url()).searchParams;
+    return query.get('range') === '365d' && query.get('switch_channels') === 'retired-switch::Fan';
+  });
+  await page.getByRole('checkbox', { name: 'Temperature', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Fan', exact: true }).check();
+  expect(new URL((await updated).url()).searchParams.get('sensor_id1')).toBe('retired-station');
+  await expect(page.locator('#graphArchiveWarning')).toContainText('no local archive');
 });

@@ -1466,6 +1466,61 @@ async def test_advanced_database_save_writes_only_retention_setting(tmp_path, mo
     assert "SENSORIUS_AUTOSTART_ENABLED=false" in saved_env
 
 
+@pytest.mark.asyncio
+async def test_archive_routes_keep_internal_failure_details_out_of_responses(tmp_path, monkeypatch):
+    from sensorius import saiArchiveSftp
+
+    def reject_settings(*_args):
+        raise ValueError("Internal archive settings detail")
+
+    def reject_transfer(_destination):
+        raise OSError("Internal SFTP transport detail")
+
+    def reject_snapshot():
+        raise OSError("Internal snapshot detail")
+
+    def reject_env_write(self, *args, **kwargs):
+        if self.name == ".env":
+            raise OSError("Internal environment write detail")
+        return write_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(saiWebRoutes, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(_RouteFakeSaiSettings, "DEFAULT_BASE_DIR", str(tmp_path / "system_settings"))
+    app = await _build_route_app_with_settings(tmp_path, monkeypatch, {})
+    logger = app.state.runtime_services.data_logger
+    monkeypatch.setattr(logger, "archives", SimpleNamespace(configure=reject_settings), raising=False)
+    monkeypatch.setattr(logger, "create_database_archive", reject_snapshot, raising=False)
+    monkeypatch.setattr(logger, "archive_and_create_new_database", reject_snapshot, raising=False)
+    monkeypatch.setattr(saiArchiveSftp, "test_destination", reject_transfer)
+    write_text = Path.write_text
+    monkeypatch.setattr(Path, "write_text", reject_env_write)
+    destination = "sftp://backup@server.example/history"
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", headers={"Sec-Fetch-Site": "same-origin"},
+    ) as client:
+        save = await client.post("/advanced/save", json={
+            "auto_archive": True, "archive_sftp_enabled": True, "archive_sftp_url": destination,
+        })
+        transfer = await client.post("/advanced/database/test-sftp", json={"destination": destination})
+        env_write = await client.post("/advanced/save", json={"db_retention_days": 120})
+        snapshot = await client.post("/advanced/database/archive")
+        renew = await client.post("/new-database", data={"confirm": "true"})
+
+    assert save.status_code == 400
+    assert save.json() == {"error": saiArchiveSftp.DESTINATION_ERROR}
+    assert transfer.status_code == 400
+    assert "Internal SFTP transport detail" not in transfer.text
+    assert "See the Sensorius log for details." in transfer.json()["error"]
+    assert env_write.status_code == 500
+    assert env_write.json() == {"error": "env_write_failed"}
+    assert snapshot.status_code == 500
+    assert snapshot.json() == {"ok": False, "error": "archive_failed"}
+    assert renew.status_code == 500
+    assert "Internal snapshot detail" not in renew.text
+    assert "See the Sensorius log for details." in renew.text
+
+
 def test_advanced_save_builds_payload_from_clicked_section_only():
     source = Path(__file__).resolve().parents[1] / "ui_templates" / "modals" / "system_settings.html"
     text = source.read_text(encoding="utf-8")

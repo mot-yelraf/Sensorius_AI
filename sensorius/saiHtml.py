@@ -2418,6 +2418,11 @@ def render_graph_modal(switch_installed=None, gauge_config=None, display_locale=
                 f"onchange='toggleCustomTime({custom_flag}); scheduleFullscreenGraphRefresh()'>"
                 f"<span>{escape(display_locale.short_label(label))}</span></label>"
             )
+    yield (
+        "<label id='graphArchiveYear' style='display:none'><input type='radio' name='range' value='365d' "
+        "onchange='toggleCustomTime(false); scheduleFullscreenGraphRefresh()'>"
+        f"<span>{tr('1 year')}</span></label>"
+    )
     yield "        </div>"
     yield "        <div id='custom_time_inputs' class='custom-time-inputs' style='display:none;'>"
     yield "        <label for='start_time'>Start:</label><input type='datetime-local' id='start_time'>"
@@ -2448,6 +2453,7 @@ def render_graph_modal(switch_installed=None, gauge_config=None, display_locale=
     yield f"        <div><h2 id='fullscreenGraphRangeTitle'>{tr('Last {count} hours', count=24)}</h2><span id='graphLoadingState'>{tr('Updating graph…')}</span></div>"
     yield "        <div id='fullscreenSelectedChips' aria-live='polite'></div>"
     yield "      </div>"
+    yield "      <div id='graphArchiveWarning' class='graph-control-note' role='status' hidden></div>"
     yield "      <div id='fullscreen_graph_stack'>"
     yield "        <div id='fullscreen_data_panel' class='fullscreen-chart-panel'><canvas id='fullscreen_graph'></canvas></div>"
     yield "        <div id='fullscreen_astral_panel' class='fullscreen-chart-panel'><canvas id='fullscreen_astral_graph' aria-label='Astral sun and moon position graph'></canvas></div>"

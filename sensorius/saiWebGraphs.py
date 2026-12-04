@@ -16,6 +16,7 @@ import re
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from .saiRuntimeServices import RuntimeServices
+from .saiArchiveGraph import MAX_ARCHIVE_GRAPH_DAYS
 from .saiUtils import printDM
 
 MODULE = "saiWebRoutes"
@@ -187,6 +188,12 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
         return {"items": items, "last_used": (last_used or "")}
 
 
+    @router.get("/graph-archive-options", response_class=JSONResponse)
+    def graph_archive_options():
+        """Return local archive availability and historical equipment selectors."""
+        archives = getattr(services.data_logger, "archives", None)
+        return archives.graph.options() if archives else {"available": False, "sensors": {}, "switches": {}}
+
     @router.get("/graph-data", response_class=JSONResponse)
     def graph_data_api(
         request: Request,
@@ -226,13 +233,17 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
 
         MODULE = "graph-data"
         db_path = getattr(services.data_logger, "db_path", "sensorius_data.db")
+        archives = getattr(services.data_logger, "archives", None)
+        entries = archives.graph.catalog() if archives else ()
+        use_archives = archives is not None and (bool(entries) or archives.enabled())
 
         # --- Local zone from settings (seconds offset) ---
         def _local_tz():
             try:
-                from .saiSettings import saiSettings
-                s = saiSettings()
-                off_s = int(s.get_setting("Time", "TZ_OFFSET", 0) or 0)
+                name = str(settings.get_setting("Time", "TZ", "") or "")
+                if use_archives and name:
+                    return ZoneInfo(name)
+                off_s = int(settings.get_setting("Time", "TZ_OFFSET", 0) or 0)
             except Exception:
                 off_s = 0
             return timezone(timedelta(seconds=off_s))
@@ -244,6 +255,9 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
                 max_days = max(1, int(os.getenv("SENSORIUS_DB_RETENTION_DAYS", "90")))
             except Exception:
                 max_days = 90
+
+            if use_archives:
+                max_days = MAX_ARCHIVE_GRAPH_DAYS
 
             # helper for browser datetime-local or any ISO:
             def _coerce_iso_with_offset(iso_in: str) -> datetime:
@@ -261,7 +275,9 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
             if (range_str or "").lower() == "custom" and start_iso and end_iso:
                 start_dt = _coerce_iso_with_offset(start_iso)
                 end_dt   = _coerce_iso_with_offset(end_iso)
-                span_seconds = int((end_dt - start_dt).total_seconds())
+                span_seconds = int(end_dt.timestamp() - start_dt.timestamp())
+                if span_seconds <= 0:
+                    raise ValueError("End time must follow start time")
                 max_span_seconds = max_days * 86400
                 if span_seconds > max_span_seconds:
                     raise ValueError(f"Selected range exceeds max of {max_days} days")
@@ -290,7 +306,7 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
             # Return offset ISO (e.g., '...-06:00'), seconds span
             since_iso = start_dt.replace(microsecond=0).isoformat()
             until_iso = end_dt.replace(microsecond=0).isoformat()
-            span_seconds = int((end_dt - start_dt).total_seconds())
+            span_seconds = int(end_dt.timestamp() - start_dt.timestamp())
             return since_iso, until_iso, span_seconds, start_dt, end_dt
 
         def _safe_float(value):
@@ -497,10 +513,16 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
         series: dict[str, dict] = {}
         simple_avg: dict[str, dict] = {}
         display_names: dict[str, str] = {}
+        archive_reader = None
         with closing(_sqlite_connect_with_recovery(db_path, source="graph_series")) as conn:
             cur = conn.cursor()
+            if use_archives:
+                archive_reader = archives.graph.request(conn, since_dt.timestamp(), until_dt.timestamp())
             for sid, metric_name in pairs:
-                ts, vs = fetch_xy(cur, sid, metric_name, since_iso, until_iso)
+                if archive_reader and archive_reader.has_overlap():
+                    ts, vs = archive_reader.series(sid, metric_name, GRAPH_MAX_POINTS_PER_SERIES)
+                else:
+                    ts, vs = fetch_xy(cur, sid, metric_name, since_iso, until_iso)
                 key = f"{sid}::{metric_name}"
                 if not ts or not vs:
                     continue
@@ -526,6 +548,7 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
                         series[key] = {"ts": ts, "vals": vs}
                         display_names[key] = key
 
+        archive_warnings = archive_reader.warnings if archive_reader else set()
         if not series:
             first = pairs[0]
             return JSONResponse(
@@ -540,6 +563,7 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
                         "until_iso": until_iso,
                         "span_seconds": span_seconds,
                     },
+                    "archive_warning": " ".join(sorted(archive_warnings)),
                     "no_data": True,
                     "detail": f"No data found for {first[0]}.{first[1]} in selected range",
                 },
@@ -590,6 +614,11 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
 
                 try:
                     with closing(_sqlite_connect_with_recovery(db_path, source="graph_switch_transitions")) as conn2:
+                        if use_archives:
+                            reader = archives.graph.request(conn2, since_dt.timestamp(), until_dt.timestamp())
+                            transitions = reader.switches(sid, lab, GRAPH_MAX_POINTS_PER_SERIES)
+                            archive_warnings.update(reader.warnings)
+                            return transitions
                         cur2 = conn2.cursor()
                         cur2.execute(
                             """
@@ -691,6 +720,8 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
             if switch_lines:
                 response["switch_lines"] = switch_lines
 
+        if archive_warnings:
+            response["archive_warning"] = " ".join(sorted(archive_warnings))
         return JSONResponse(content=response)
 
 

@@ -592,6 +592,24 @@ per table, yields between batches, and checks again after five minutes when
 caught up. Normal ingestion does not run retention deletes or truncating WAL
 checkpoints.
 
+### Automatic database archives
+
+Use **Advanced → Database** to configure the optional `[DatabaseArchive]`
+section in the hub's system settings TOML.
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `ENABLED` | `false` | Stage completed days and publish verified weeks. |
+| `TIMEZONE` | Hub timezone on first enablement | Pins calendar boundaries across DST and later timezone changes. |
+| `HUB_ID` | Device ID | Identifies the archive owner across host replacements. |
+| `SFTP_ENABLED` | `false` | Copy weekly archives over SFTP. |
+| `SFTP_URL` | Empty | Remote username, host, optional port, and absolute directory. |
+
+With auto-archiving enabled, the same retention cutoff applies after each
+record's weekly copy has been verified. Failure to write an archive delays
+pruning of its records. SFTP runs separately. See the setup and recovery
+commands in [Operations](operations.md#backups).
+
 `SENSORIUS_DB_CACHE_KIB` sets the page-cache budget for each data-logger SQLite
 connection. The default remains `65536` (64 MiB); allocation grows with use.
 Values below 512 are clamped to 512 KiB. Benchmark the target hub before

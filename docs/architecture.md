@@ -30,6 +30,21 @@ macOS, Windows, and non-Pi Linux hub:
 - Uses native Wi-Fi tooling during Nodus onboarding where supported by the
   setup scripts.
 
+## Database archive and recovery
+
+The supervised archive task in `sensorius/saiDatabaseArchive.py` stages completed
+calendar days as SQLite files and rolls up Monday–Sunday ISO weeks. Each week
+preserves readings, switch transitions with channel identity, and sensor events.
+Publication verifies the rollup and flushes the weekly file before permitting
+staging cleanup or pruning. Active retention verifies the stored row using its
+database generation and row ID. A durable progress record tracks successful
+maintenance so a normal restart can catch up incrementally.
+
+`sensorius/saiArchiveSftp.py` verifies and copies completed weekly files from a
+separate worker. `sensorius/saiArchiveGraph.py` merges live and archived rows in
+time windows and bounds the Graphum response size. `sensorius/saiDatabaseRecovery.py`
+provides weekly import and staged full-snapshot recovery.
+
 ## Primary Runtime Modules
 
 - `Sensorius.py`: stable repository-root launcher and compatibility import
