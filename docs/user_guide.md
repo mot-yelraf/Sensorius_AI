@@ -1688,19 +1688,20 @@ Advanced settings affect startup, logging, and stored data. Change them only whe
 - **Maximum Days of Data (30-365)** sets how much history stays in the active
   database. With auto-archiving enabled, expired records stay active if their
   weekly archive cannot be verified.
-- **Copy weekly archives over SFTP** sends the weekly files to a server or NAS.
-  Enter an **SFTP destination** such as `sftp://backup@server/sensorius`.
-  **Test SFTP** checks the destination with the SSH credentials configured for
-  the Sensorius service account. Select **Save** to apply the archive and
-  retention settings.
+- **Weekly Archive Destination** offers three choices. **Local only** keeps
+  weekly files on the hub. **Synced folder** copies them to a folder managed by
+  your cloud storage app. Use **Choose Folder** on the Sensorius host when the
+  picker is available, or enter the folder's absolute path on that host.
+  **SFTP** copies weekly files to a server or NAS. Enter a URL such as
+  `sftp://backup@server/sensorius` and use **Test SFTP** beside the path to check
+  the service account's connection. Select **Save** to apply your settings.
 - **Renew Database** creates a full SQLite rollback snapshot and starts an empty
   active database. Weekly archives stay available in Graphum. With auto-archiving
   enabled, Sensorius also preserves the current day's recorded history in staging.
 
 On wide screens, the top row shows storage information, retention, and
-**Renew Database**. The second row groups Auto-archive and SFTP, with **Test SFTP**
-below the destination field. The latest weekly file and transfer status appear
-with their settings. For offsite recovery or full snapshot restore, see
+**Renew Database**. Auto-archive and the weekly destination appear in the
+second row, along with the latest weekly file and copy status. For offsite recovery or full snapshot restore, see
 [Database backups and recovery](operations.md#backups).
 
 <a id="debug"></a>

@@ -1,6 +1,6 @@
-"""Verify and copy completed Sensorius archive files using OpenSSH SFTP.
+"""Verify and copy completed Sensorius archives to SFTP or a synced folder.
 
-Local archive publication and retention run independently of network transfers.
+Local archive publication and retention run independently of destination copies.
 Credentials and trusted host keys come from the service account's SSH setup.
 """
 
@@ -10,7 +10,6 @@ import asyncio
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import hashlib
 import ipaddress
 from pathlib import Path
 import re
@@ -23,6 +22,7 @@ import time
 from urllib.parse import quote, unquote, urlsplit
 from uuid import uuid4
 
+from .saiArchiveFolder import FolderCopyConflict, copy_to_folder, file_digest, resolve_folder
 from .saiDatabaseArchive import ARCHIVE_ERRORS, WEEKLY_NAME, archive_period, check_integrity, read_only
 from .saiUtils import printDM
 
@@ -112,16 +112,11 @@ def _signature(path: Path) -> str:
     return f"{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}"
 
 
-def _digest(path: Path) -> str:
-    with path.open("rb") as handle:
-        return hashlib.file_digest(handle, "sha256").hexdigest()
-
-
 def _verify_transfer(target, source, returned, pending, stopping, *, timeout=300):
     _run_batch(target, [
         f"put {_batch_path(source)} {pending}", f"get {pending} {_batch_path(returned)}",
     ], stopping, timeout=timeout)
-    if _digest(returned) != _digest(source):
+    if file_digest(returned) != file_digest(source):
         raise OSError("SFTP checksum verification failed.")
 
 
@@ -146,44 +141,56 @@ def test_destination(value: str) -> None:
             raise
 
 
-class ArchiveSftp:
-    """Retry and track weekly uploads independently of local archive maintenance."""
+class ArchiveCopy:
+    """Retry and track weekly copies independently of local archive maintenance."""
 
     def __init__(self, archives):
         self.archives = archives
         self.last_success = None
         self.error = None
         self.pending = None
+        self.destination = None
 
     def _configured(self, target, stopping):
         settings = self.archives.settings_values()
-        return not stopping.is_set() and settings["archive_sftp_enabled"] and parse_destination(settings["archive_sftp_url"]) == target
+        if stopping.is_set():
+            return False
+        if isinstance(target, Path):
+            return settings["archive_destination"] == "folder" and settings["archive_folder_path"] == str(target)
+        return settings["archive_sftp_enabled"] and parse_destination(settings["archive_sftp_url"]) == target
 
-    def _sync(self, target: SftpDestination, stopping: threading.Event) -> None:
+    def _sync(self, target: SftpDestination | Path, stopping: threading.Event) -> None:
         directory = self.archives.directory
         files = sorted(path for path in directory.glob("sensorius-????-W??.sqlite3") if WEEKLY_NAME.fullmatch(path.name))
         self.pending = bool(files)
         if not files:
             return
-        with closing(sqlite3.connect(directory.parent / "sftp_transfers.sqlite3")) as ledger:
+        folder = isinstance(target, Path)
+        destination = str(target) if folder else target.url
+        ledger_name = "folder_transfers.sqlite3" if folder else "sftp_transfers.sqlite3"
+        with closing(sqlite3.connect(directory.parent / ledger_name)) as ledger:
             ledger.execute("""CREATE TABLE IF NOT EXISTS uploaded (
                 destination TEXT, filename TEXT, signature TEXT, digest TEXT, verified TEXT,
                 PRIMARY KEY(destination, filename)
             )""")
-            previous = ledger.execute("SELECT MAX(verified) FROM uploaded WHERE destination=?", (target.url,)).fetchone()[0]
+            previous = ledger.execute("SELECT MAX(verified) FROM uploaded WHERE destination=?", (destination,)).fetchone()[0]
             self.last_success = previous
             bad_archive = None
+            conflict = None
             for path in files:
                 if not self._configured(target, stopping):
                     return
                 signature = _signature(path)
                 prior = ledger.execute(
                     "SELECT signature, digest, verified FROM uploaded WHERE destination=? AND filename=?",
-                    (target.url, path.name),
+                    (destination, path.name),
                 ).fetchone()
-                if prior and prior[0] == signature:
+                copy_path = target / path.name if folder else None
+                if prior and prior[0] == signature and (
+                    copy_path is None or (not copy_path.is_symlink() and copy_path.is_file())
+                ):
                     continue
-                with tempfile.TemporaryDirectory(prefix="sensorius-sftp-") as staging:
+                with tempfile.TemporaryDirectory(prefix="sensorius-archive-copy-") as staging:
                     snapshot = Path(staging) / path.name
                     shutil.copyfile(path, snapshot)
                     if _signature(path) != signature:
@@ -195,9 +202,23 @@ class ArchiveSftp:
                     except ARCHIVE_ERRORS:
                         bad_archive = path.name
                         continue
-                    digest = _digest(snapshot)
+                    digest = file_digest(snapshot)
                     verified = prior[2] if prior else None
-                    if not prior or digest != prior[1]:
+                    if copy_path is not None:
+                        try:
+                            copied = copy_to_folder(
+                                snapshot, copy_path, digest, prior[1] if prior else None,
+                                lambda: self._configured(target, stopping),
+                            )
+                        except FolderCopyConflict as exc:
+                            conflict = exc
+                            continue
+                        if not self._configured(target, stopping):
+                            return
+                        if copied or not verified:
+                            verified = datetime.now(timezone.utc).isoformat()
+                            self.last_success = verified
+                    elif not prior or digest != prior[1]:
                         pending = f".{path.name}.part"
                         _verify_transfer(target, snapshot, Path(staging) / "readback", pending, stopping)
                         if not self._configured(target, stopping):
@@ -207,30 +228,43 @@ class ArchiveSftp:
                         self.last_success = verified
                     with ledger:
                         ledger.execute("INSERT OR REPLACE INTO uploaded VALUES (?, ?, ?, ?, ?)",
-                                       (target.url, path.name, signature, digest, verified))
+                                       (destination, path.name, signature, digest, verified))
             if bad_archive:
                 raise ValueError(f"Could not verify local archive {bad_archive}.")
+            if conflict:
+                raise conflict
             self.pending = False
 
+    def _copy(self, mode: str, value: str, stopping: threading.Event) -> None:
+        if mode == "folder":
+            target = resolve_folder(value, self.archives.directory.parent)
+            if target != Path(value):
+                raise ValueError("The synced folder moved. Save its new path in Database settings.")
+        else:
+            target = parse_destination(value)
+        self._sync(target, stopping)
+
     async def run(self, supervisor) -> None:
-        """Run the SFTP worker with periodic retry and supervised shutdown."""
+        """Run weekly copies with periodic retry and supervised shutdown."""
         previous = None
         due = 0.0
         while True:
-            supervisor.feedthedogs("Archive SFTP")
+            supervisor.feedthedogs("Archive Copy")
             settings = self.archives.settings_values()
-            key = (settings["archive_sftp_url"], self.archives.revision) if settings["archive_sftp_enabled"] else None
-            if (key and key[0]) != (previous and previous[0]):
+            mode = settings["archive_destination"]
+            value = settings["archive_folder_path"] if mode == "folder" else settings["archive_sftp_url"]
+            key = (mode, value, self.archives.revision) if mode != "local" else None
+            if (key and key[:2]) != (previous and previous[:2]):
                 self.last_success = self.error = self.pending = None
+            self.destination = mode
             if key and (key != previous or time.monotonic() >= due):
                 stopping = threading.Event()
                 job = None
                 try:
-                    target = parse_destination(key[0])
-                    job = asyncio.create_task(asyncio.to_thread(self._sync, target, stopping))
+                    job = asyncio.create_task(asyncio.to_thread(self._copy, mode, value, stopping))
                     while not job.done():
                         await asyncio.wait({job}, timeout=10)
-                        supervisor.feedthedogs("Archive SFTP")
+                        supervisor.feedthedogs("Archive Copy")
                     job.result()
                     self.error = None
                 except asyncio.CancelledError:
@@ -239,8 +273,16 @@ class ArchiveSftp:
                         await asyncio.gather(job, return_exceptions=True)
                     raise
                 except ARCHIVE_ERRORS as exc:
-                    self.error = "SFTP archive copy failed. See the Sensorius log for details."
-                    printDM(f"SFTP archive copy failed: {exc}", location="Archive SFTP", level="warning")
+                    if mode == "sftp":
+                        self.error = "SFTP archive copy failed. See the Sensorius log for details."
+                    elif isinstance(exc, FolderCopyConflict):
+                        self.error = "A different file in the synced folder has the same name as a weekly archive."
+                    else:
+                        self.error = "Could not copy weekly archives. Check that the synced folder exists and is writable."
+                    printDM(f"Weekly archive copy failed ({mode}): {exc}", location="Archive Copy", level="warning")
                 due = time.monotonic() + 300
             previous = key
             await asyncio.sleep(10)
+
+
+ArchiveSftp = ArchiveCopy

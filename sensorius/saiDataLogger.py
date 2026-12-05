@@ -170,7 +170,7 @@ class saiDataLogger:
         self._init_db()
         self._writer_conn = self._open_conn(check_same_thread=False)
         self.archives = None
-        self.archive_sftp = None
+        self.archive_copy = None
         self._db_retention_days = self._env_int("SENSORIUS_DB_RETENTION_DAYS", 90, minimum=0)
         self._db_retention_prune_interval_sec = 300.0
         self._next_retention_prune_mono = 0.0

@@ -4,11 +4,13 @@ from contextlib import closing
 from datetime import date, datetime, timezone
 from pathlib import Path
 import sqlite3
+from threading import Event
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from sensorius.saiArchiveSftp import ArchiveSftp, parse_destination
+from sensorius.saiArchiveFolder import FOLDER_ERROR, FolderCopyConflict
+from sensorius.saiArchiveSftp import ArchiveCopy, parse_destination
 from sensorius.saiDataLogger import saiDataLogger
 from sensorius.saiDatabaseArchive import DatabaseArchives, Period, read_only
 from sensorius.saiDatabaseRecovery import import_week, restore_database, snapshot_database
@@ -142,8 +144,7 @@ def test_sftp_weekly_delivery_verifies_revisions_and_survives_retry(archive_hub,
     url = "sftp://backup@host.example/weekly%20archives"
     archives.configure(True, True, url)
     target = parse_destination(url)
-    worker = ArchiveSftp(archives)
-    from threading import Event
+    worker = ArchiveCopy(archives)
     stop = Event()
     remote = {}
     recorded = []
@@ -183,6 +184,61 @@ def test_sftp_weekly_delivery_verifies_revisions_and_survives_retry(archive_hub,
     worker._sync(target, stop)
     assert remote[final] != first
     assert recorded == ["put", "get", "rename"] * 2
+
+
+def test_synced_folder_delivers_weekly_revisions_and_preserves_conflicts(archive_hub, tmp_path):
+    logger, archives = archive_hub
+    folder = tmp_path / "Cloud Storage"
+    folder.mkdir()
+    archives.configure(True, True, "sftp://backup@host.example/weekly")
+    archives.settings.values.pop("DESTINATION")
+    assert archives.settings_values()["archive_destination"] == "sftp"
+    archives.configure(True, False, "unfinished SFTP edit", mode="folder", folder=str(folder))
+    worker = ArchiveCopy(archives)
+    stop = Event()
+
+    logger.log_readings("2027-01-01T00:00:00+00:00", "station", {"Temperature": 25.0})
+    archives.maintain(instant("2027-01-03"))
+    worker._copy("folder", str(folder), stop)
+    assert list(folder.iterdir()) == []
+
+    archives.maintain(instant("2027-01-04"))
+    source = archives.directory / "sensorius-2026-W53.sqlite3"
+    destination = folder / source.name
+    destination.write_bytes(b"existing file from another hub")
+    with pytest.raises(FolderCopyConflict):
+        worker._copy("folder", str(folder), stop)
+    assert destination.read_bytes() == b"existing file from another hub"
+
+    destination.unlink()
+    worker._copy("folder", str(folder), stop)
+    first = destination.read_bytes()
+    assert first == source.read_bytes()
+    assert worker.last_success
+    logger.log_readings("2027-01-01T00:01:00+00:00", "station", {"Temperature": 27.0})
+    archives.maintain(instant("2027-01-05"))
+    worker._copy("folder", str(folder), stop)
+    assert destination.read_bytes() == source.read_bytes() != first
+    assert list(folder.iterdir()) == [destination]
+
+    destination.unlink()
+    worker._copy("folder", str(folder), stop)
+    assert destination.read_bytes() == source.read_bytes()
+    settings = archives.settings_values()
+    assert settings["archive_destination"] == "folder"
+    assert not settings["archive_sftp_enabled"]
+    assert settings["archive_sftp_url"] == "sftp://backup@host.example:22/weekly"
+    archives.configure(True, False, "", mode="local", folder="")
+    assert archives.settings_values()["archive_folder_path"] == str(folder.resolve())
+
+
+def test_synced_folder_rejects_relative_missing_and_managed_archive_paths(archive_hub, tmp_path):
+    _, archives = archive_hub
+    archives.directory.mkdir(parents=True)
+    for path in ("Cloud Storage", str(tmp_path / "missing"), str(archives.directory)):
+        with pytest.raises(ValueError, match=FOLDER_ERROR):
+            archives.configure(True, False, "", mode="folder", folder=path)
+    assert archives.settings_values()["archive_destination"] == "local"
 
 
 @pytest.mark.parametrize("target", [

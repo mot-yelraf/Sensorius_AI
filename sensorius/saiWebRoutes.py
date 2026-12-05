@@ -91,6 +91,8 @@ from .saiWeatherStation import station_health
 from .saiEcowitt import EcowittError, EcowittGatewayIngest, ecowitt_sensor_health
 from .sensor_modules.station_ecowitt import DEFAULT_POLL_INTERVAL_SEC as ECOWITT_DEFAULT_POLL_INTERVAL_SEC
 from .saiRuntimePaths import resolve_runtime_base_dir
+from .saiArchiveFolder import FOLDER_ERROR
+from .saiArchiveFolderPicker import choose_host_folder, folder_picker_available, local_dashboard
 from .saiArchiveSftp import DESTINATION_ERROR
 from .saiDataLogger import BiodynamicStorageError, saiDataLogger
 try:
@@ -5198,25 +5200,36 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 return JSONResponse({"error": "invalid_db_retention_days_range"}, status_code=400)
             updates["SENSORIUS_DB_RETENTION_DAYS"] = str(retention_days)
 
-        archive_keys = ("auto_archive", "archive_sftp_enabled", "archive_sftp_url")
+        archive_keys = ("auto_archive", "archive_sftp_enabled", "archive_sftp_url",
+                        "archive_destination", "archive_folder_path")
         archive_present = any(key in body for key in archive_keys)
         if archive_present:
             _require_protected_access(request, require_csrf=True)
             if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
                 return JSONResponse({"error": "Send the archive settings as JSON."}, status_code=415)
-            if not all(key in body for key in archive_keys) or not (
-                isinstance(body["auto_archive"], bool) and isinstance(body["archive_sftp_enabled"], bool)
-                and isinstance(body["archive_sftp_url"], str)
-            ):
+            enabled = body.get("auto_archive")
+            url = body.get("archive_sftp_url")
+            legacy_enabled = body.get("archive_sftp_enabled")
+            mode = body.get("archive_destination")
+            folder = body.get("archive_folder_path")
+            if "archive_destination" in body or "archive_folder_path" in body:
+                valid_destination = mode in ("local", "folder", "sftp") and isinstance(folder, str)
+            else:
+                valid_destination = isinstance(legacy_enabled, bool)
+            if not (valid_destination and isinstance(enabled, bool) and isinstance(url, str)):
                 return JSONResponse({"error": "Invalid archive settings."}, status_code=400)
             archives = getattr(services.data_logger, "archives", None)
             if archives is None:
                 return JSONResponse({"error": "Archive service is unavailable."}, status_code=503)
             try:
-                await asyncio.to_thread(archives.configure, *(body[key] for key in archive_keys))
+                if mode is None:
+                    await asyncio.to_thread(archives.configure, enabled, legacy_enabled, url)
+                else:
+                    await asyncio.to_thread(archives.configure, enabled, mode == "sftp", url, mode=mode, folder=folder)
             except ValueError as exc:
                 printDM(f"Invalid archive settings: {exc}", location=MODULE, level="warning")
-                return JSONResponse({"error": DESTINATION_ERROR}, status_code=400)
+                error = FOLDER_ERROR if str(exc) == FOLDER_ERROR else DESTINATION_ERROR
+                return JSONResponse({"error": error}, status_code=400)
             except OSError as exc:
                 printDM(f"Archive settings save failed: {exc}", location=MODULE, level="warning")
                 return JSONResponse({"error": "Could not save archive settings."}, status_code=500)
@@ -5241,6 +5254,28 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             "autostart_applied": bool(ok),
             "autostart_message": msg,
         })
+
+    @router.post("/advanced/database/choose-folder")
+    async def advanced_database_choose_folder(request: Request):
+        """Open the native archive picker for a browser on the Sensorius host."""
+        _require_protected_access(request, require_csrf=True)
+        if not local_dashboard(request) or not _is_same_origin(request):
+            return JSONResponse({"error": "Open the dashboard on the Sensorius host to choose a folder."}, status_code=403)
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            return JSONResponse({"error": "Open the folder picker from Database settings."}, status_code=415)
+        if not folder_picker_available():
+            return JSONResponse({"error": "Folder picker is unavailable. Enter the absolute path on the Sensorius host."}, status_code=503)
+        state = request.app.state
+        if getattr(state, "archive_picker_open", False):
+            return JSONResponse({"error": "The folder picker is already open."}, status_code=409)
+        state.archive_picker_open = True
+        try:
+            return JSONResponse({"folder": await asyncio.to_thread(choose_host_folder)})
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            printDM(f"Archive folder picker failed: {exc}", location=MODULE, level="warning")
+            return JSONResponse({"error": "Could not open the folder picker. Enter the absolute path on the Sensorius host."}, status_code=503)
+        finally:
+            state.archive_picker_open = False
 
     @router.post("/advanced/database/test-sftp")
     async def advanced_database_test_sftp(request: Request):
