@@ -22,6 +22,7 @@ from fastapi import HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.background import BackgroundTask
 
+from .saiArchiveFolderPicker import folder_picker_available, local_dashboard
 from .saiEcowitt import ecowitt_sensor_health
 from .saiWeatherStation import station_health
 from .saiServiceRestart import find_restart_service, restart_service
@@ -490,8 +491,10 @@ def register_statistics_diagnostics_routes(
             _database_storage_snapshot, str(getattr(services.data_logger, "db_path", "") or ""),
         )
         archives = getattr(services.data_logger, "archives", None)
-        sftp = getattr(services.data_logger, "archive_sftp", None)
+        copy = getattr(services.data_logger, "archive_copy", None)
         if archives:
+            sftp = copy if copy and copy.destination == "sftp" else None
+            folder = copy if copy and copy.destination == "folder" else None
             snapshot.update({
                 "archive_path": str(archives.directory),
                 "archive_last_week": archives.last_week,
@@ -500,6 +503,9 @@ def register_statistics_diagnostics_routes(
                 "archive_sftp_last_success": sftp.last_success if sftp else None,
                 "archive_sftp_error": sftp.error if sftp else None,
                 "archive_sftp_pending": sftp.pending if sftp else None,
+                "archive_folder_last_success": folder.last_success if folder else None,
+                "archive_folder_error": folder.error if folder else None,
+                "archive_folder_pending": folder.pending if folder else None,
             })
         return JSONResponse(snapshot, headers={"Cache-Control": "no-store"})
 
@@ -544,6 +550,7 @@ def register_statistics_diagnostics_routes(
         archives = getattr(services.data_logger, "archives", None)
         return JSONResponse({
             **(archives.settings_values() if archives else {}),
+            "archive_folder_picker": local_dashboard(request) and folder_picker_available(),
             "platform": platform.system(),
             "autostart_scope": autostart_scope,
             "autostart_enabled": bool(autostart_enabled),

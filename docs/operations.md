@@ -406,7 +406,17 @@ A late record can revise a completed week. Sensorius removes staging
 files only after verifying their weekly copy. If local archiving fails,
 affected rows stay active beyond the configured retention window.
 
-To copy weekly files to a server or NAS, install the OpenSSH `sftp` client,
+**Weekly Archive Destination** defaults to **Local only**. To copy completed
+weekly files to cloud storage, select **Synced folder**. Open the dashboard at
+`http://127.0.0.1:8000` on the Sensorius host, adjusting the port if needed,
+and use **Choose Folder** when the host's native dialog is available. On a
+remote dashboard or headless host, enter the folder's absolute path as seen by
+the Sensorius host. Use an existing folder writable by
+the Sensorius service account and managed by its cloud storage app. Select
+**Save** to start copying completed weekly archives. Sensorius verifies each
+copy and retries failures. The cloud storage app handles uploading the files.
+
+To copy weekly files to a server or NAS, select **SFTP**, install the OpenSSH `sftp` client,
 configure an SSH key or agent for the account running Sensorius, and verify
 the remote host key in that account's `known_hosts`. Enter a destination such
 as `sftp://backup@nas.example.com/sensorius` and select **Test SFTP**.
@@ -419,7 +429,7 @@ content before publishing each remote file.
 
 On a replacement host, restore the hub's TOML settings first so the
 `[DatabaseArchive]` hub identity and timezone match the files. Retrieve the
-weekly files from SFTP into a staging directory. Stop Sensorius before importing
+weekly files from the original host, the synced folder, or SFTP into a staging directory. Stop Sensorius before importing
 so archive maintenance cannot publish a file for the same week during recovery:
 
 ```bash

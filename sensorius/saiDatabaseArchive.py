@@ -192,9 +192,15 @@ class DatabaseArchives:
     def settings_values(self) -> dict:
         """Read the enabled flags and destination from the device settings."""
         data = self.settings.get_setting
+        sftp = str(data("DatabaseArchive", "SFTP_ENABLED", False)).lower() == "true"
+        mode = str(data("DatabaseArchive", "DESTINATION", "") or "")
+        if mode not in {"local", "folder", "sftp"}:
+            mode = "sftp" if sftp else "local"
         return {
+            "archive_destination": mode,
+            "archive_folder_path": str(data("DatabaseArchive", "FOLDER_PATH", "") or ""),
             "auto_archive": str(data("DatabaseArchive", "ENABLED", False)).lower() == "true",
-            "archive_sftp_enabled": str(data("DatabaseArchive", "SFTP_ENABLED", False)).lower() == "true",
+            "archive_sftp_enabled": mode == "sftp",
             "archive_sftp_url": str(data("DatabaseArchive", "SFTP_URL", "") or ""),
             "archive_timezone": str(data("DatabaseArchive", "TIMEZONE", "") or ""),
         }
@@ -216,30 +222,42 @@ class DatabaseArchives:
         """Return whether active-history retention must verify archived rows."""
         return self.settings_values()["auto_archive"]
 
-    def configure(self, enabled: bool, sftp_enabled: bool, url: str) -> None:
-        """Persist an archive settings update and pin the first archive timezone."""
+    def configure(
+        self, enabled: bool, sftp_enabled: bool, url: str, *, mode: str | None = None, folder: str | None = None,
+    ) -> None:
+        """Persist the weekly copy destination and pin the first archive timezone."""
+        from .saiArchiveFolder import resolve_folder
         from .saiArchiveSftp import parse_destination
 
-        destination = parse_destination(url).url if url or sftp_enabled else ""
+        legacy = mode is None
+        if legacy:
+            mode = "sftp" if sftp_enabled else "local"
+        if mode == "folder":
+            folder = str(resolve_folder(folder or "", self.directory.parent))
+        elif mode not in {"local", "sftp"}:
+            raise ValueError("Invalid weekly archive destination.")
+        if mode == "sftp" or (legacy and url):
+            url = parse_destination(url).url
+
         with self.lock:
             before = self.settings_values()
             zone = before["archive_timezone"]
             if enabled and not zone:
                 zone = self.zone().key
             updates = {
-                "ENABLED": enabled, "TIMEZONE": zone, "SFTP_ENABLED": sftp_enabled, "SFTP_URL": destination,
+                "ENABLED": enabled, "TIMEZONE": zone, "SFTP_ENABLED": mode == "sftp", "DESTINATION": mode,
+                "SFTP_URL": url if legacy or mode == "sftp" else before["archive_sftp_url"],
+                "FOLDER_PATH": folder if mode == "folder" else before["archive_folder_path"],
                 "HUB_ID": self.hub_id,
             }
-            previous_hub_id = self.settings.get_setting("DatabaseArchive", "HUB_ID", "")
+            previous = {key: self.settings.get_setting("DatabaseArchive", key, "") for key in updates}
             self.settings.set_many_in_memory([("DatabaseArchive", key, value) for key, value in updates.items()])
             try:
                 self.settings.save_settings()
             except Exception:
-                keys = {"ENABLED": "auto_archive", "TIMEZONE": "archive_timezone",
-                        "SFTP_ENABLED": "archive_sftp_enabled", "SFTP_URL": "archive_sftp_url"}
-                restore = [("DatabaseArchive", key, before[name]) for key, name in keys.items()]
-                restore.append(("DatabaseArchive", "HUB_ID", previous_hub_id))
-                self.settings.set_many_in_memory(restore)
+                self.settings.set_many_in_memory(
+                    [("DatabaseArchive", key, value) for key, value in previous.items()]
+                )
                 raise
             if not enabled or not before["auto_archive"]:
                 self._checked = None

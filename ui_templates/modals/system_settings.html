@@ -565,12 +565,30 @@
   margin: 0;
   flex: 0 0 auto;
 }
-#setupPiModal .adv-database-setup #adv-db-sftp-url {
+#setupPiModal .adv-database-setup #adv-db-destination {
+  appearance: auto;
+  text-align: left;
+  text-align-last: auto;
+}
+#setupPiModal .adv-database-setup .archive-destination-fields[hidden],
+#setupPiModal .adv-database-setup #btn-choose-archive-folder[hidden] {
+  display: none;
+}
+#setupPiModal .adv-database-setup .archive-path-row {
+  display: flex;
+  gap: .45rem;
+  align-items: center;
+}
+#setupPiModal .adv-database-setup .archive-path-row input {
+  flex: 1 1 0;
+  min-width: 0;
   max-width: none;
   text-align: left;
 }
-#setupPiModal .adv-database-setup #btn-test-sftp {
-  align-self: flex-start;
+#setupPiModal .adv-database-setup .archive-path-row .button {
+  flex: 0 0 auto;
+  margin: 0;
+  white-space: nowrap;
 }
 #setupPiModal .adv-database-setup [role="status"]:empty {
   position: absolute;
@@ -2063,12 +2081,31 @@
                       <div class="detail" id="adv-db-archive-status" role="status"></div>
                     </div>
                     <div class="field-stack">
-                      <label class="adv-database-toggle"><input type="checkbox" id="adv-db-sftp-enabled"> Copy weekly archives over SFTP</label>
-                      <label for="adv-db-sftp-url">SFTP destination</label>
-                      <input type="url" id="adv-db-sftp-url" maxlength="2048" placeholder="sftp://backup@server/sensorius">
-                      <button type="button" class="button neutral" id="btn-test-sftp">Test SFTP</button>
-                      <div class="detail" id="adv-db-sftp-test-status" role="status"></div>
-                      <div class="detail" id="adv-db-sftp-status" role="status"></div>
+                      <label for="adv-db-destination">Weekly Archive Destination</label>
+                      <select id="adv-db-destination">
+                        <option value="local">Local only</option>
+                        <option value="folder">Synced folder</option>
+                        <option value="sftp">SFTP</option>
+                      </select>
+                      <div class="field-stack archive-destination-fields" id="adv-db-folder-fields" hidden>
+                        <label for="adv-db-folder-path">Synced folder path</label>
+                        <div class="archive-path-row">
+                          <input type="text" id="adv-db-folder-path" aria-describedby="adv-db-folder-help">
+                          <button type="button" class="button neutral" id="btn-choose-archive-folder" hidden>Choose Folder</button>
+                        </div>
+                        <div class="detail" id="adv-db-folder-help">Enter the absolute path to a folder managed by your cloud storage app on the Sensorius host.</div>
+                        <div class="detail" id="adv-db-folder-picker-status" role="status"></div>
+                        <div class="detail" id="adv-db-folder-status" role="status"></div>
+                      </div>
+                      <div class="field-stack archive-destination-fields" id="adv-db-sftp-fields" hidden>
+                        <label for="adv-db-sftp-url">SFTP destination</label>
+                        <div class="archive-path-row">
+                          <input type="url" id="adv-db-sftp-url" maxlength="2048" placeholder="sftp://backup@server/sensorius">
+                          <button type="button" class="button neutral" id="btn-test-sftp">Test SFTP</button>
+                        </div>
+                        <div class="detail" id="adv-db-sftp-test-status" role="status"></div>
+                        <div class="detail" id="adv-db-sftp-status" role="status"></div>
+                      </div>
                     </div>
                   </div>
                   <div class="pane-footer section-action-footer">
@@ -4103,8 +4140,11 @@
       updateAdvancedLogPathVisibility();
       document.getElementById("adv-db-retention").value = String(js.db_retention_days || 90);
       document.getElementById("adv-db-auto-archive").checked = !!js.auto_archive;
-      document.getElementById("adv-db-sftp-enabled").checked = !!js.archive_sftp_enabled;
+      document.getElementById("adv-db-destination").value = js.archive_destination || (js.archive_sftp_enabled ? "sftp" : "local");
+      document.getElementById("adv-db-folder-path").value = js.archive_folder_path || "";
       document.getElementById("adv-db-sftp-url").value = js.archive_sftp_url || "";
+      document.getElementById("btn-choose-archive-folder").hidden = !js.archive_folder_picker;
+      updateArchiveDestination();
       setStatus("adv-autostart-note", js.autostart_scope_note || "");
 
       const box = document.getElementById("adv-debug-modules");
@@ -4153,6 +4193,9 @@
       const lastCopy = js.archive_sftp_last_success ? "Last SFTP copy: " + new Date(js.archive_sftp_last_success).toLocaleString() : "";
       const transferStatus = js.archive_sftp_error || (js.archive_sftp_pending ? "SFTP copies pending." : "");
       setStatus("adv-db-sftp-status", [lastCopy, transferStatus].filter(Boolean).join(" "));
+      const lastFolderCopy = js.archive_folder_last_success ? "Last synced folder copy: " + new Date(js.archive_folder_last_success).toLocaleString() : "";
+      const folderStatus = js.archive_folder_error || (js.archive_folder_pending ? "Synced folder copies pending." : "");
+      setStatus("adv-db-folder-status", [lastFolderCopy, folderStatus].filter(Boolean).join(" "));
     } catch (e) {
       document.getElementById("adv-db-size").textContent = "Unavailable";
       document.getElementById("adv-disk-free").textContent = "Unavailable";
@@ -4221,7 +4264,8 @@
       } else if (section.id === "adv-section-database") {
         payload.db_retention_days = parseInt(document.getElementById("adv-db-retention")?.value || "90", 10);
         payload.auto_archive = document.getElementById("adv-db-auto-archive").checked;
-        payload.archive_sftp_enabled = document.getElementById("adv-db-sftp-enabled").checked;
+        payload.archive_destination = document.getElementById("adv-db-destination").value;
+        payload.archive_folder_path = document.getElementById("adv-db-folder-path").value.trim();
         payload.archive_sftp_url = document.getElementById("adv-db-sftp-url").value.trim();
       } else if (section.id === "adv-section-debug") {
         const dbgChecks = [...document.querySelectorAll("#adv-debug-modules input[type='checkbox']")];
@@ -5441,6 +5485,30 @@
     window.location.href = "/new-database";
   }
 
+  function updateArchiveDestination() {
+    const mode = document.getElementById("adv-db-destination").value;
+    document.getElementById("adv-db-folder-fields").hidden = mode !== "folder";
+    document.getElementById("adv-db-sftp-fields").hidden = mode !== "sftp";
+  }
+
+  async function chooseArchiveFolder() {
+    setStatus("adv-db-folder-picker-status", "");
+    setButtonBusy("btn-choose-archive-folder", true, "Choosing...");
+    try {
+      const response = await fetch("/advanced/database/choose-folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" }
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not open the folder picker.");
+      if (result.folder) document.getElementById("adv-db-folder-path").value = result.folder;
+    } catch (error) {
+      setStatus("adv-db-folder-picker-status", error.message || "Could not open the folder picker.");
+    } finally {
+      setButtonBusy("btn-choose-archive-folder", false);
+    }
+  }
+
   async function testArchiveSftp() {
     const destination = document.getElementById("adv-db-sftp-url").value.trim();
     setStatus("adv-db-sftp-test-status", "Testing SFTP...");
@@ -5570,6 +5638,9 @@
     if (ev.target && ev.target.id === "remove-device-run") {
       submitRemoveDevices();
     }
+    if (ev.target && ev.target.id === "btn-choose-archive-folder") {
+      chooseArchiveFolder();
+    }
     if (ev.target && ev.target.id === "btn-test-sftp") {
       testArchiveSftp();
     }
@@ -5597,6 +5668,7 @@
   });
 
   document.addEventListener("change", (ev) => {
+    if (ev?.target?.id === "adv-db-destination") updateArchiveDestination();
     if (ev?.target?.id === "adv-file-log") {
       updateAdvancedLogPathVisibility();
     }

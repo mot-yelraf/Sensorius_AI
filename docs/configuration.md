@@ -606,13 +606,16 @@ section in the hub's system settings TOML.
 | `ENABLED` | `false` | Stage completed days and publish verified weeks. |
 | `TIMEZONE` | Hub timezone on first enablement | Pins calendar boundaries across DST and later timezone changes. |
 | `HUB_ID` | Device ID | Identifies the archive owner across host replacements. |
-| `SFTP_ENABLED` | `false` | Copy weekly archives over SFTP. |
+| `DESTINATION` | `local` | Use `local`, `folder`, or `sftp` for completed weekly archives. Older settings with `SFTP_ENABLED = true` default to `sftp`. |
+| `FOLDER_PATH` | Empty | Existing absolute path to a synced folder outside the managed archive directory. |
 | `SFTP_URL` | Empty | Remote username, host, optional port, and absolute directory. |
+| `SFTP_ENABLED` | `false` | Legacy SFTP flag, kept in sync when saving the destination. |
 
 With auto-archiving enabled, the same retention cutoff applies after each
 record's weekly copy has been verified. Failure to write an archive delays
-pruning of its records. SFTP runs separately. See the setup and recovery
-commands in [Operations](operations.md#backups).
+pruning of its records. Synced folder and SFTP copies run separately from
+local publication and retention. See the setup and recovery commands in
+[Operations](operations.md#backups).
 
 `SENSORIUS_DB_CACHE_KIB` sets the page-cache budget for each data-logger SQLite
 connection. The default remains `65536` (64 MiB); allocation grows with use.

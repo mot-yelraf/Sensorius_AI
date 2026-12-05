@@ -40,8 +40,8 @@ staging cleanup or pruning. Active retention verifies the stored row using its
 database generation and row ID. A durable progress record tracks successful
 maintenance so a normal restart can catch up incrementally.
 
-`sensorius/saiArchiveSftp.py` verifies and copies completed weekly files from a
-separate worker. `sensorius/saiArchiveGraph.py` merges live and archived rows in
+`sensorius/saiArchiveSftp.py` runs a separate worker that verifies and copies
+completed weekly files over SFTP or to a host-managed synced folder. `sensorius/saiArchiveGraph.py` merges live and archived rows in
 time windows and bounds the Graphum response size. `sensorius/saiDatabaseRecovery.py`
 provides weekly import and staged full-snapshot recovery.
 

@@ -1523,6 +1523,42 @@ async def test_archive_routes_keep_internal_failure_details_out_of_responses(tmp
     assert "See the Sensorius log for details." in renew.text
 
 
+@pytest.mark.asyncio
+async def test_archive_synced_folder_save_and_local_picker(tmp_path, monkeypatch):
+    monkeypatch.setenv("SAI_WEB_API_KEY", "archive-picker-test")
+    app = await _build_route_app_with_settings(tmp_path, monkeypatch, {})
+    folder = str(tmp_path / "synced archives")
+    configured = []
+
+    def configure(enabled, sftp, url, *, mode, folder):
+        configured.append((enabled, sftp, url, mode, folder))
+
+    monkeypatch.setattr(saiWebRoutes, "folder_picker_available", lambda: True)
+    monkeypatch.setattr(saiWebRoutes, "choose_host_folder", lambda: folder)
+    monkeypatch.setattr(app.state.runtime_services.data_logger, "archives",
+                        SimpleNamespace(configure=configure), raising=False)
+    path = "/advanced/database/choose-folder"
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as client:
+        picked = await client.post(path, json={}, headers={"Sec-Fetch-Site": "same-origin"})
+        assert picked.status_code == 200
+        assert picked.json() == {"folder": folder}
+        cross_origin = await client.post(path, json={}, headers={
+            "Origin": "https://different.example", "X-API-Key": "archive-picker-test",
+        })
+        assert cross_origin.status_code == 403
+        saved = await client.post("/advanced/save", headers={"Sec-Fetch-Site": "same-origin"}, json={
+            "auto_archive": True, "archive_destination": "folder", "archive_folder_path": folder,
+            "archive_sftp_url": "",
+        })
+        assert saved.status_code == 200
+        assert configured == [(True, False, "", "folder", folder)]
+
+    transport = ASGITransport(app=app, client=("192.0.2.1", 12345))
+    async with AsyncClient(transport=transport, base_url="http://localhost") as client:
+        remote = await client.post(path, json={}, headers={"Sec-Fetch-Site": "same-origin"})
+        assert remote.status_code == 403
+
+
 def test_advanced_save_builds_payload_from_clicked_section_only():
     source = Path(__file__).resolve().parents[1] / "ui_templates" / "modals" / "system_settings.html"
     text = source.read_text(encoding="utf-8")

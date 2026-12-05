@@ -34,6 +34,9 @@ const ecowitt = {
   smart_plug_interval_sec: 30, live_metric_count: 9, last_accepted_reading: '2026-10-14T11:59:55+00:00',
 };
 const payloads = {
+  '/advanced/status': {auto_archive: true, archive_destination: 'folder', archive_folder_picker: true,
+    archive_folder_path: '/mnt/cloud/Sensorius', db_retention_days: 90},
+  '/advanced/database/status': {database_size: '2.4 GiB', disk_free: '182.1 GiB'},
   '/ecowitt/status': ecowitt,
   '/api/nodus-ota/devices': {ok: true, devices},
   '/api/nodus-ota/jobs': {ok: true, jobs: []},
@@ -266,7 +269,9 @@ try {
   await systemCapture('system-settings-edit-locations.png', 'Edit Locations', null, async page => {
     await page.waitForFunction(() => document.querySelectorAll('#locations-list .location-input').length === 3);
   });
-  await systemCapture('system-settings-advanced.png', 'Advanced', 'Database');
+  await systemCapture('system-settings-advanced.png', 'Advanced', 'Database', async (_page, modal) => {
+    await modal.getByRole('button', {name: 'Choose Folder'}).waitFor({state: 'visible'});
+  });
   await systemCapture('system-automations-list.png', 'Automations', null, async (page, modal) => {
     await modal.locator('.automation-group[data-group="Greenhouse"] > summary').click();
     await modal.getByText('Lettuce / Seedling / Temperature low alert', {exact: true}).waitFor();
