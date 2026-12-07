@@ -15,6 +15,7 @@ import math
 import os
 import sqlite3
 import sys
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -1027,14 +1028,12 @@ def test_remove_device_success_reloads_dashboard():
     system_settings = (root / "system_settings.html").read_text(encoding="utf-8")
     standalone_remove = (root / "system_remove_device.html").read_text(encoding="utf-8")
 
+    shared_remove = (root / "_remove_device_script.html").read_text(encoding="utf-8")
     for text in (system_settings, standalone_remove):
-        assert "Reloading dashboard" in text
-        assert "window.location.reload()" in text
-        assert "await loadRemovableDevices();" not in text
-        assert "showRemoveDeviceNotice" in text
-        assert "Removing ${targetLabel}..." in text
-        assert "Removed ${targetLabel}. Reloading dashboard..." in text
-        assert "Failed to remove ${targetLabel}:" in text
+        assert '{% include "modals/_remove_device_script.html" %}' in text
+    assert "window.location.reload()" in shared_remove
+    assert "Removed ${targetLabel}. Reloading dashboard..." in shared_remove
+    assert "Failed to remove ${targetLabel}:" in shared_remove
 
     assert 'class="status-text sai-live-status" id="remove-device-status" aria-live="polite"' in system_settings
     assert 'class="sai-live-status"\n         aria-live="polite"' in standalone_remove
@@ -5860,7 +5859,13 @@ async def test_remove_device_list_merges_settings_db_and_ingest_ids(tmp_path, mo
     ingest.last_mqtt_seen = {"aqi-live": 100.0}
     ingest._host_ipv4addr = {"aqi-live": "10.0.0.55"}
     monkeypatch.setattr(saiWebRoutes.time, "time", lambda: 125.0)
-    monkeypatch.setattr(saiWebRoutes.data_logger, "get_available_sensors", lambda: ["aqi-db", "aqi-settings"])
+    history_lookups = []
+
+    def get_available_sensors():
+        history_lookups.append("sensors")
+        return ["aqi-db", "aqi-settings"]
+
+    monkeypatch.setattr(saiWebRoutes.data_logger, "get_available_sensors", get_available_sensors)
     monkeypatch.setattr(
         saiWebRoutes.data_logger,
         "get_switch_identities",
@@ -5872,9 +5877,15 @@ async def test_remove_device_list_merges_settings_db_and_ingest_ids(tmp_path, mo
         base_url="http://test",
         headers={"x-api-key": "test-key"},
     ) as client:
+        initial = await client.get("/remove-device-list?include_history=false")
+        assert initial.status_code == 200
+        assert initial.json()["devices"] == ["aqi-live", "aqi-settings", "switch-settings"]
+        assert initial.json()["device_details"]["aqi-live"]["last_seen_s"] == 25.0
+        assert not history_lookups
         res = await client.get("/remove-device-list")
 
     assert res.status_code == 200
+    assert history_lookups == ["sensors"]
     body = res.json()
     assert body["devices"] == [
         "aqi-db",
@@ -5942,6 +5953,20 @@ async def test_remove_device_list_groups_dual_sensor_children_under_physical_nod
         "aht-test123",
         "lux-test123",
     ]
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        headers={"x-api-key": "test-key"},
+    ) as client:
+        res = await client.post("/remove-device", json={"device_ids": ["aht-lux-test123"]})
+
+    assert res.status_code == 200
+    related_ids = res.json()["results"]["aht-lux-test123"]["related_ids"]
+    assert set(related_ids) == {"aht-lux-test123", "aht-test123", "lux-test123"}
+    assert not (sensor_root / "aht-test123").exists()
+    assert not (sensor_root / "lux-test123").exists()
+
 
 
 @pytest.mark.asyncio
@@ -6088,8 +6113,9 @@ async def test_remove_device_expands_nodus_switch_suffix_cleanup(tmp_path, monke
 
 
 @pytest.mark.asyncio
-async def test_remove_device_expands_nodus_sensor_suffix_cleanup(tmp_path, monkeypatch):
-    app, ingest, system_root, sensor_root, switch_root = await _build_app(tmp_path, monkeypatch)
+async def test_remove_device_only_cleans_linked_aqi_sensor_and_two_channels(tmp_path, monkeypatch):
+    logger = saiDataLoggerModule.saiDataLogger(str(tmp_path / "removal.db"))
+    app, ingest, system_root, sensor_root, switch_root = await _build_app(tmp_path, monkeypatch, data_logger=logger)
     sensor_mgr = _REAL_SENSOR_SETTINGS_MANAGER(str(sensor_root))
     switch_mgr = _REAL_SWITCH_SETTINGS_MANAGER(str(switch_root))
     monkeypatch.setenv("SAI_WEB_API_KEY", "test-key")
@@ -6097,8 +6123,6 @@ async def test_remove_device_expands_nodus_sensor_suffix_cleanup(tmp_path, monke
     monkeypatch.setattr(saiWebRoutes, "_SENSOR_BASE_DIR", str(sensor_root))
     monkeypatch.setattr(saiWebRoutes, "_SWITCH_BASE_DIR", str(switch_root))
     monkeypatch.setattr(saiMQTTIngest, "get_current_ingest", lambda: ingest)
-    monkeypatch.setattr(saiWebRoutes.data_logger, "get_available_sensors", lambda: [])
-    monkeypatch.setattr(saiWebRoutes.data_logger, "get_switch_identities", lambda: [])
 
     sensor_mgr.save(
         "aqi-x943fm",
@@ -6119,8 +6143,25 @@ async def test_remove_device_expands_nodus_sensor_suffix_cleanup(tmp_path, monke
                 "SWITCH_1_CHANNEL_ID": "S1-x943fm",
                 "SWITCH_2_LABEL": "Pump",
                 "SWITCH_2_CHANNEL_ID": "S2-x943fm",
+                "SWITCH_3_CHANNEL_ID": "S3-",
             },
         },
+    )
+
+    _write_system_settings(system_root, "switch-x943fm", "aqi-x943fm.local")
+    timestamp = "2026-06-27T16:00:00-06:00"
+    other_sensors = ("co2-x943fm", "aht-x943fm")
+    for sensor_id in other_sensors:
+        sensor_mgr.save(sensor_id, {"Sensor": {"TYPE": "nodus", "SENSOR_ID": sensor_id}})
+    for sensor_id in ("aqi-x943fm", *other_sensors):
+        logger.log_readings(timestamp, sensor_id, {"Temperature": 24.0})
+
+    # These keys have the same serial or start with a real channel ID.
+    keep_key = "S1-x943fm-other::Valve"
+    for key in ("switch-x943fm::S1-x943fm", "S2-x943fm::Pump", keep_key):
+        logger.log_switch_event(key, True, timestamp=timestamp)
+    logger.upsert_switch_identity(
+        switch_key="switch-x943fm::S2-x943fm", switch_id="switch-x943fm", label="Pump", location="TestLab",
     )
 
     async with AsyncClient(
@@ -6128,9 +6169,19 @@ async def test_remove_device_expands_nodus_sensor_suffix_cleanup(tmp_path, monke
         base_url="http://test",
         headers={"x-api-key": "test-key"},
     ) as client:
-        res = await client.post("/remove-device", json={"device_ids": ["aqi-x943fm"]})
+        res = await client.post("/remove-device", json={"device_ids": ["aqi-x943fm", "switch-x943fm"]})
 
-    assert res.status_code == 200
+    assert res.status_code == 200, res.text
+    result = res.json()["results"]["aqi-x943fm"]
+    related_ids = {"aqi-x943fm", "switch-x943fm", "S1-x943fm", "S2-x943fm"}
+    assert set(result["related_ids"]) == set(result["db"]["ids_purged"]) == related_ids
+    assert set(result["suppression"]["added"]) == {value.lower() for value in related_ids}
+    assert result["cleanup_targets"] == ["aqi-x943fm"]
+    assert set(logger.get_available_sensors()) == set(other_sensors)
+    assert logger.get_switch_identities() == []
+    with sqlite3.connect(logger.db_path) as conn:
+        assert conn.execute("SELECT switch_key FROM sw_events").fetchall() == [(keep_key,)]
+    assert all((sensor_root / sensor_id).exists() for sensor_id in other_sensors)
     assert not (sensor_root / "aqi-x943fm").exists()
     assert not (switch_root / "switch-x943fm").exists()
     cleared_topics = {row["topic"] for row in ingest.client.published if row["payload"] == "" and row["retain"] is True}
@@ -6140,6 +6191,9 @@ async def test_remove_device_expands_nodus_sensor_suffix_cleanup(tmp_path, monke
     assert "nodus/aqi-x943fm/event/calibration_status" in cleared_topics
     assert "nodus/switch-x943fm/meta" in cleared_topics
     assert "nodus/S1-x943fm/state" in cleared_topics
+    assert "nodus/S2-x943fm/state" in cleared_topics
+    nodus_topic_ids = {topic.split("/")[1] for topic in cleared_topics if topic.startswith("nodus/")}
+    assert nodus_topic_ids == related_ids
     assert "nodus/S1-x943fm/availability" in cleared_topics
     assert "nodus/S1-x943fm/config/ack" in cleared_topics
     assert "aqi-x943fm" not in ingest._removed_nodus_ids
@@ -6217,8 +6271,9 @@ async def test_remove_device_groups_selected_sensor_and_switch_and_releases_supp
     assert body["results"]["aht-1jm5s1"]["suppression"]["active"] is False
 
 
+@pytest.mark.parametrize("background", [False, True])
 @pytest.mark.asyncio
-async def test_remove_direct_i2c_sensor_purges_active_database_rows(tmp_path, monkeypatch):
+async def test_remove_direct_i2c_sensor_purges_active_database_rows(tmp_path, monkeypatch, background):
     app, ingest, system_root, sensor_root, _switch_root = await _build_app(tmp_path, monkeypatch)
     sensor_mgr = _REAL_SENSOR_SETTINGS_MANAGER(str(sensor_root))
     sensor_id = "avpd-i2c-0-sensorius-0"
@@ -6252,16 +6307,46 @@ async def test_remove_direct_i2c_sensor_purges_active_database_rows(tmp_path, mo
         source="test",
     )
 
+    if background:
+        purging = asyncio.Event()
+        allow_purge = threading.Event()
+        loop = asyncio.get_running_loop()
+        purge = logger.purge_sensor_data
+
+        def pause_purge(device_id):
+            loop.call_soon_threadsafe(purging.set)
+            assert allow_purge.wait(5)
+            return purge(device_id)
+
+        monkeypatch.setattr(logger, "purge_sensor_data", pause_purge)
+
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test",
         headers={"x-api-key": "test-key"},
     ) as client:
-        res = await client.post("/remove-device", json={"device_ids": [sensor_id]})
-
-    assert res.status_code == 200
-    body = res.json()
-    assert body["results"][sensor_id]["db"]["rows_deleted"] == 2
+        res = await client.post(
+            "/remove-device", params={"background": str(background).lower()}, json={"device_ids": [sensor_id]},
+        )
+        if background:
+            assert res.status_code == 202
+            status_url = f"/remove-device/jobs/{res.json()['job_id']}"
+            try:
+                await asyncio.wait_for(purging.wait(), timeout=5)
+                pending = (await client.get(status_url)).json()
+                assert pending["state"] == "running"
+                assert pending["message"] == f"Deleting saved history for {sensor_id} (1 of 1)"
+                duplicate = await client.post("/remove-device", json={"device_ids": [sensor_id]})
+                assert duplicate.status_code == 409
+            finally:
+                allow_purge.set()
+            async with asyncio.timeout(5):
+                while (await client.get(status_url)).json()["state"] == "running":
+                    await asyncio.sleep(0.01)
+            assert (await client.get(status_url)).json()["state"] == "complete"
+        else:
+            assert res.status_code == 200
+            assert res.json()["results"][sensor_id]["db"]["rows_deleted"] == 2
     assert not (sensor_root / sensor_id).exists()
     assert logger.get_available_sensors() == []
     with sqlite3.connect(logger.db_path) as conn:

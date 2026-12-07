@@ -100,7 +100,8 @@ def test_expandable_sections_use_requested_display_order():
         system_pane.index(section) for section in expected_sections
     )
     for pane_start, pane_end, expected_order in (
-        ('id="pane-add"', 'id="pane-update"', ('id="add-nodus-section"', 'id="add-ecowitt-section"', 'id="add-acurite-section"')),
+        ('id="pane-add"', 'id="pane-device-management"', ('id="add-nodus-section"', 'id="add-ecowitt-section"', 'id="add-acurite-section"')),
+        ('id="pane-device-management"', 'id="pane-advanced"', ('device-update', 'device-halt', 'device-remove')),
         ('id="pane-integrations"', 'id="pane-locations"', ('integrations-farmos', 'integrations-home-assistant', 'integrations-weewx')),
         ('id="pane-advanced"', '<script>', ('id="adv-section-database"', 'id="adv-section-debug"', 'id="adv-section-startup"')),
     ):
@@ -142,7 +143,7 @@ def test_all_system_accordions_default_closed_and_use_process_scoped_state():
         line for line in template.splitlines()
         if "<details" in line and "data-runtime-section" in line
     ]
-    assert len(runtime_sections) == 25
+    assert len(runtime_sections) == 26
     assert len(runtime_sections) == template.count("<details")
     assert not any(
         " open>" in line

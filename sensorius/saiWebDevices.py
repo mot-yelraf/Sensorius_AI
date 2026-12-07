@@ -7,9 +7,11 @@ are explicit; no import of the main route module is required.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import socket
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any, Callable, Dict, Set
 from uuid import uuid4
@@ -1761,7 +1763,9 @@ def register_device_routes(
         return child_hosts, host_children
 
 
-    def _collect_removable_ids() -> list[str]:
+    def _collect_removable_ids(
+        *, include_history: bool = True, persisted_hosts: dict[str, str] | None = None,
+    ) -> list[str]:
         """
         Aggregate IDs that are candidates for removal from:
           - MQTT discovery (in-memory)
@@ -1775,7 +1779,8 @@ def register_device_routes(
         """
         ids: set[str] = set(_collect_ingest_ids())
         ids.update(_collect_settings_ids())
-        ids.update(_collect_db_ids())
+        if include_history:
+            ids.update(_collect_db_ids())
 
         # do not list hub host folder (our own hostname)
         try:
@@ -1798,7 +1803,8 @@ def register_device_routes(
         ]
 
         ingest = services.mqtt_ingest
-        persisted_hosts, _ = _persisted_nodus_sensor_groups()
+        if persisted_hosts is None:
+            persisted_hosts, _ = _persisted_nodus_sensor_groups()
         sensor_hosts = dict(persisted_hosts)
         if ingest:
             sensor_hosts.update(getattr(ingest, "nodus_sensor_hosts", {}) or {})
@@ -1811,10 +1817,11 @@ def register_device_routes(
         return sorted(filtered_ids)
 
 
-    def _collect_removable_details(device_ids: list[str]) -> dict[str, dict[str, Any]]:
+    def _collect_removable_details(
+        device_ids: list[str], persisted_groups: dict[str, list[str]], *, include_history: bool,
+    ) -> dict[str, dict[str, Any]]:
         ingest = services.mqtt_ingest
 
-        _, persisted_groups = _persisted_nodus_sensor_groups()
         now_ts = time.time()
         details: dict[str, dict[str, Any]] = {}
 
@@ -1858,7 +1865,7 @@ def register_device_routes(
                 if latest:
                     return round(max(now_ts - latest, 0.0), 1)
 
-            if _is_switch_id(dev_id):
+            if not include_history or _is_switch_id(dev_id):
                 return None
 
             try:
@@ -1915,6 +1922,17 @@ def register_device_routes(
         return details
 
 
+    def _removable_inventory(include_history: bool) -> dict:
+        persisted_hosts, persisted_groups = _persisted_nodus_sensor_groups()
+        devices = _collect_removable_ids(include_history=include_history, persisted_hosts=persisted_hosts)
+        return {
+            "devices": devices,
+            "device_details": _collect_removable_details(
+                devices, persisted_groups, include_history=include_history,
+            ),
+        }
+
+
     def _toml_escape(s:str)->str:
         return s.replace("\\","\\\\").replace('"','\\"')
 
@@ -1929,107 +1947,106 @@ def register_device_routes(
         return True
 
 
-    def _collect_related_device_ids(device_id: str, *, mqtt_ingest=None) -> list[str]:
-        """
-        Expand a remove target into related Nodus IDs (host + peer switch IDs).
-        This ensures remove-device purges retained topics for the full Nodus identity set.
-        """
-        out: list[str] = []
-        seen: set[str] = set()
+    def _is_removable_channel_id(channel_id: str) -> bool:
+        # Factory defaults leave the serial blank for unconfigured channels.
+        return _is_valid_device_id(channel_id) and not re.fullmatch(r"[Ss]\d+-", channel_id)
 
-        def _add(raw: str | None) -> None:
-            val = str(raw or "").strip()
-            if not val:
-                return
-            key = val.lower()
-            if key in seen:
-                return
-            seen.add(key)
-            out.append(val)
 
-        def _alias_set(raw: str | None) -> set[str]:
-            val = str(raw or "").strip()
-            aliases: set[str] = set()
-            if not val:
-                return aliases
-            aliases.add(val.lower())
-            base = normalize_hostname_base(val)
-            if base:
-                aliases.add(base.lower())
-                aliases.add(mdns_hostname(base).lower())
-            return aliases
+    def _plan_device_removal(requested_ids: list[str], mqtt_ingest) -> tuple[list[str], list[str], bool]:
+        """Resolve selected physical devices, their peers, and recorded switch channels."""
+        peers: dict[str, dict[str, str]] = {}
+        hub_id = (_normalize_dev_id(Path(get_hub_settings_path()).parent.name) or "").lower()
 
-        def _add_nodus_suffix_peers(raw: str | None) -> None:
-            """
-            Nodus switch and channel IDs are derived from the same short suffix
-            as the host sensor ID. If in-memory host_to_peer_ids is already gone,
-            use that suffix to clear retained host, switch, and channel topics
-            that could reseed the removed device.
-            """
-            val = str(raw or "").strip()
-            if not val or "-" not in val:
+        def link(first: str, second: str) -> None:
+            first = _normalize_dev_id(first)
+            second = _normalize_dev_id(second)
+            if not first or not second or not _is_valid_device_id(first) or not _is_valid_device_id(second):
                 return
-            prefix_l = val.split("-", 1)[0].lower()
-            suffix = val.rsplit("-", 1)[-1]
-            if not re.fullmatch(r"[A-Za-z0-9]{5,32}", suffix):
+            first_key, second_key = first.lower(), second.lower()
+            if hub_id in (first_key, second_key) or first_key == second_key:
                 return
-            sensor_prefixes = ("apvpd", "avpd", "aqi", "aht", "aht10", "ahtx0", "co2", "lux", "veml", "soil")
-            is_switch_peer = prefix_l == "switch" or re.fullmatch(r"s\d+", prefix_l, flags=re.IGNORECASE)
-            is_sensor_peer = prefix_l in sensor_prefixes
-            if is_sensor_peer:
-                _add(f"switch-{suffix}")
-                for idx in range(1, 9):
-                    _add(f"S{idx}-{suffix}")
-                return
-            if not is_switch_peer:
-                return
-            for sensor_prefix in sensor_prefixes:
-                _add(f"{sensor_prefix}-{suffix}")
-            _add(f"switch-{suffix}")
-            for idx in range(1, 9):
-                _add(f"S{idx}-{suffix}")
+            peers.setdefault(first_key, {})[second_key] = second
+            peers.setdefault(second_key, {})[first_key] = first
 
-        _add(device_id)
-        _add_nodus_suffix_peers(device_id)
-        if not mqtt_ingest:
-            return out
+        sensor_hosts, _ = _persisted_nodus_sensor_groups()
+        sensor_hosts.update(getattr(mqtt_ingest, "nodus_sensor_hosts", {}) or {})
+        for sensor, host in sensor_hosts.items():
+            link(sensor, host)
+        for host, members in list((getattr(mqtt_ingest, "host_to_peer_ids", {}) or {}).items()):
+            for member in members:
+                link(host, member)
 
-        wanted = _alias_set(device_id)
+        known_remote_ids = {dev.lower() for dev in _collect_ingest_ids()}
+        settings_sensors: dict[str, set[str]] = {}
+        sensor_mgr = SensorSettingsManager("sensor_settings")
+        for sensor in sensor_mgr.list_ids():
+            if _sensor_shadow_is_remote_nodus(sensor):
+                known_remote_ids.add(sensor.lower())
+                host = sensor_hosts.get(sensor, sensor)
+                settings_sensors.setdefault(host.rsplit("-", 1)[-1].lower(), set()).add(host)
+
+        # Older shadows may only record the host and switch through their IDs.
+        # Pair existing Nodus settings by serial only when there is one known
+        # sensor host and discovery or saved host settings haven't identified a peer.
+        switch_mgr = SwitchSettingsManager("switch_settings")
+        system_root = _settings_base_path(_SYS_BASE_DIR)
+        for switch in switch_mgr.list_switches():
+            doc = switch_mgr.load(switch) or {}
+            switch_type = str((doc.get("Switch") or {}).get("TYPE") or "").strip().lower()
+            if switch_type not in {"nodus", "picow", "pico2w", "remote", "mqtt"}:
+                continue
+            key = switch.lower()
+            known_remote_ids.add(key)
+            if key in peers:
+                continue
+            settings_dir = _safe_child_path(system_root, switch)
+            if settings_dir:
+                try:
+                    with (settings_dir / "settings.toml").open("rb") as file:
+                        host = (tomllib.load(file).get("Network") or {}).get("HOSTNAME")
+                    link(switch, host)
+                except (OSError, ValueError):
+                    pass
+            if key in peers:
+                continue
+            prefix, _, serial = key.partition("-")
+            candidates = settings_sensors.get(serial, set())
+            if prefix == "switch" and re.fullmatch(r"[a-z0-9]{5,32}", serial) and len(candidates) == 1:
+                link(switch, next(iter(candidates)))
+
         try:
-            norm = getattr(mqtt_ingest, "_normalize_host_key", None)
-            if callable(norm):
-                host_base = norm(device_id)
-                if host_base:
-                    wanted |= _alias_set(host_base)
-                    _add(host_base)
+            switch_rows = services.data_logger.get_switch_identities() or []
         except Exception:
-            pass
+            switch_rows = []
+        recorded_channels: dict[str, list[str]] = {}
+        for row in switch_rows:
+            switch = str(row.get("switch_id") or "").strip().lower()
+            channel = str(row.get("channel_id") or "").strip()
+            if switch and _is_removable_channel_id(channel):
+                recorded_channels.setdefault(switch, []).append(channel)
 
-        mapping = getattr(mqtt_ingest, "host_to_peer_ids", None)
-        if not isinstance(mapping, dict):
-            mapping = {}
+        related: dict[str, str] = {}
+        cleanup_targets: list[str] = []
+        for device in requested_ids:
+            key = device.lower()
+            if key in related:
+                continue
+            cleanup_targets.append(device)
+            family = [device]
+            for member in family:
+                member_key = member.lower()
+                if member_key in related:
+                    continue
+                related[member_key] = member
+                family.extend(peers.get(member_key, {}).values())
 
-        for host, peers in list(mapping.items()):
-            host_aliases = _alias_set(host)
-            peer_aliases: set[str] = set()
-            for peer in (peers or []):
-                peer_aliases |= _alias_set(peer)
-            if wanted & (host_aliases | peer_aliases):
-                _add(host)
-                for peer in (peers or []):
-                    _add(peer)
+        remote_remove = bool(related.keys() & (known_remote_ids | peers.keys()))
+        for key, member in list(related.items()):
+            channels = _collect_switch_channels(member, mqtt_ingest)
+            for channel_id in [*(row["channel_id"] for row in channels), *recorded_channels.get(key, [])]:
+                related.setdefault(channel_id.lower(), channel_id)
 
-        # Also include per-channel IDs (e.g. "S1-xxxxxx") tied to related
-        # switch hosts so DB/topic cleanup can purge channel-keyed rows.
-        for related in list(out):
-            _add_nodus_suffix_peers(related)
-            try:
-                for row in (_collect_switch_channels(related, mqtt_ingest=mqtt_ingest) or []):
-                    _add(str((row or {}).get("channel_id") or "").strip())
-            except Exception:
-                pass
-
-        return out
+        return list(related.values()), cleanup_targets, remote_remove
 
 
     def _collect_switch_channels(device_id: str, mqtt_ingest=None) -> list[dict]:
@@ -2041,25 +2058,19 @@ def register_device_routes(
             mgr = SwitchSettingsManager("switch_settings")
             doc = mgr.load(device_id) or {}
             sw = doc.get("Switch", {}) or {}
-            for key, val in sw.items():
-                if not isinstance(key, str) or not key.startswith("SWITCH_"):
-                    continue
-                m = re.fullmatch(r"SWITCH_(\d+)_LABEL", str(key))
-                if not m:
-                    continue
-                label = str(val or "").strip()
-                suffix = m.group(1)
-                id_key = f"SWITCH_{suffix}_CHANNEL_ID"
-                channel_id = str(sw.get(id_key, "") or "").strip()
-                if channel_id:
+            for key, value in sw.items():
+                match = re.fullmatch(r"SWITCH_(\d+)_CHANNEL_ID", key)
+                channel_id = str(value or "").strip()
+                if match and channel_id:
+                    label = str(sw.get(f"SWITCH_{match[1]}_LABEL") or "").strip()
                     channels.append({"channel_id": channel_id, "label": label})
         except Exception:
             pass
 
-        if mqtt_ingest and not channels:
+        if mqtt_ingest:
             try:
                 for info in (mqtt_ingest.nodus_switch_topic_map or {}).values():
-                    if info and info.get("switch_id") == device_id:
+                    if info and str(info.get("switch_id") or "").lower() == device_id.lower():
                         ch_id = str(info.get("channel_id") or "").strip()
                         label = str(info.get("label") or "").strip()
                         if ch_id:
@@ -2068,7 +2079,7 @@ def register_device_routes(
                 pass
             try:
                 for (sw_id, ch_id), _topic in (mqtt_ingest.nodus_switch_command_topics or {}).items():
-                    if sw_id == device_id and ch_id:
+                    if sw_id.lower() == device_id.lower() and ch_id:
                         channels.append({"channel_id": ch_id, "label": ""})
             except Exception:
                 pass
@@ -2078,8 +2089,8 @@ def register_device_routes(
         out: list[dict] = []
         for entry in channels:
             ch_id = str(entry.get("channel_id", "") or "").strip()
-            if ch_id and ch_id not in seen:
-                seen.add(ch_id)
+            if _is_removable_channel_id(ch_id) and ch_id.lower() not in seen:
+                seen.add(ch_id.lower())
                 out.append(entry)
         return out
 
@@ -2117,7 +2128,7 @@ def register_device_routes(
         return out
 
 
-    def _clear_ha_entities(device_id: str, *, mqtt_ingest=None, data_logger=None) -> dict:
+    def _clear_ha_entities(ids: list[str], *, mqtt_ingest=None, data_logger=None) -> dict:
         stats = {"topics_cleared": 0, "ids_expanded": []}
         if not mqtt_ingest:
             return stats
@@ -2138,7 +2149,6 @@ def register_device_routes(
             return stats
 
         topics: list[str] = []
-        ids = _collect_related_device_ids(device_id, mqtt_ingest=mqtt_ingest)
         stats["ids_expanded"] = ids
         for dev_id in ids:
             metrics = _collect_sensor_metrics(dev_id, data_logger, mqtt_ingest)
@@ -2189,13 +2199,12 @@ def register_device_routes(
         return stats
 
 
-    def _clear_retained_mqtt_topics(device_id: str, *, mqtt_ingest=None) -> dict:
+    def _clear_retained_mqtt_topics(ids: list[str], *, mqtt_ingest=None) -> dict:
         stats = {"topics_cleared": 0, "ids_expanded": []}
         if not mqtt_ingest:
             return stats
         client = mqtt_ingest.client
         base_topic = getattr(mqtt_ingest, "base_topic", "") or ""
-        ids = _collect_related_device_ids(device_id, mqtt_ingest=mqtt_ingest)
         ids_l = {i.lower() for i in ids}
         stats["ids_expanded"] = ids
 
@@ -2267,7 +2276,7 @@ def register_device_routes(
         return stats
 
 
-    def _purge_ingest_cache(device_id: str, *, mqtt_ingest=None, data_logger=None) -> dict:
+    def _purge_ingest_cache(ids: list[str], *, mqtt_ingest=None, data_logger=None) -> dict:
         stats = {"ingest_keys_cleared": 0}
         ing = mqtt_ingest
         if not ing:
@@ -2276,7 +2285,6 @@ def register_device_routes(
         def _bump():
             stats["ingest_keys_cleared"] += 1
 
-        ids = _collect_related_device_ids(device_id, mqtt_ingest=ing)
         ids_l = {str(i or "").strip().lower() for i in ids if str(i or "").strip()}
         expanded_keys: set[str] = set()
         for dev_id in ids:
@@ -2669,60 +2677,56 @@ def register_device_routes(
         return "sensorius_data.db"
 
 
-    def _table_has_column(cur:sqlite3.Cursor, table:str, column:str)->bool:
-        try:
-            cur.execute(f'PRAGMA table_info("{table}")')
-            return column in [r[1] for r in cur.fetchall()]
-        except Exception:
-            return False
+    def _purge_devices_from_db(device_ids: list[str]) -> dict:
+        db_path = _get_db_path()
+        stats = {"db_path": db_path, "rows_deleted": 0, "tables": [], "ids_purged": device_ids}
+        active_logger = _active_data_logger()
+        purge_sensor_data = getattr(active_logger, "purge_sensor_data", None)
+        if callable(purge_sensor_data):
+            if len(device_ids) == 1:
+                sensor_stats = purge_sensor_data(device_ids[0])
+            else:
+                sensor_stats = purge_sensor_data(device_ids[0], aliases=device_ids[1:])
+            stats["rows_deleted"] += int(sensor_stats.get("rows_deleted", 0) or 0)
+            stats["tables"].extend(sensor_stats.get("tables", []) or [])
+        if not Path(db_path).exists():
+            return stats
 
-
-    def _purge_device_from_db(device_id:str)->dict:
-        db_path=_get_db_path()
-        stats={"db_path":db_path,"rows_deleted":0,"tables":[]}
-        purged_tables: set[str] = set()
-        try:
-            active_logger = _active_data_logger()
-            purge_sensor_data = getattr(active_logger, "purge_sensor_data", None)
-            if callable(purge_sensor_data):
-                sensor_stats = purge_sensor_data(device_id)
-                stats["rows_deleted"] += int(sensor_stats.get("rows_deleted", 0) or 0)
-                for entry in (sensor_stats.get("tables", []) or []):
-                    if isinstance(entry, dict):
-                        purged_tables.update(str(k) for k in entry.keys())
-                    stats["tables"].append(entry)
-                logger_db_path = str(getattr(active_logger, "db_path", "") or "").strip()
-                if logger_db_path:
-                    db_path = logger_db_path
-                    stats["db_path"] = logger_db_path
-        except Exception as e:
-            printDM(f"[remove-device] active logger sensor purge failed: {e}", location=MODULE)
-        if not Path(db_path).exists(): return stats
-        try:
-            conn = _sqlite_connect_with_recovery(db_path, source="remove_device_purge")
-            cur=conn.cursor()
-            cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
-            tables=[r[0] for r in cur.fetchall()]
-            target_cols=["sensor_id","device_id","client_id","switch_id","switch_key"]
-            like_cols=["topic","source","channel","switch_key"]
-            for t in tables:
-                if t in purged_tables:
+        purged_tables = {table for counts in stats["tables"] for table in counts}
+        exact_columns = {"sensor_id", "device_id", "client_id", "switch_id", "switch_key", "topic", "source", "channel"}
+        with closing(_sqlite_connect_with_recovery(db_path, source="remove_device_purge")) as conn, conn:
+            conn.execute("CREATE TEMP TABLE removal_ids (target_id TEXT PRIMARY KEY COLLATE NOCASE)")
+            conn.executemany("INSERT INTO removal_ids VALUES (?)", ((device,) for device in device_ids))
+            ids = "(SELECT target_id FROM removal_ids)"
+            tables = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            for (table,) in tables:
+                if table in purged_tables or table.startswith("sqlite_"):
                     continue
-                deleted=0
-                for col in target_cols:
-                    if _table_has_column(cur,t,col):
-                        cur.execute(f'DELETE FROM "{t}" WHERE "{col}"=?',(device_id,))
-                        deleted+=cur.rowcount
-                for col in like_cols:
-                    if _table_has_column(cur,t,col):
-                        cur.execute(f'DELETE FROM "{t}" WHERE "{col}" LIKE ?',(f"%{device_id}%",))
-                        deleted+=cur.rowcount
+                quoted_table = '"' + table.replace('"', '""') + '"'
+                columns = {row[1] for row in conn.execute(f"PRAGMA main.table_info({quoted_table})")}
+                deleted = 0
+                for col in sorted(columns & exact_columns):
+                    value = f'"{col}"'
+                    clauses = [f"{value} COLLATE NOCASE IN {ids}"]
+                    if col == "switch_key":
+                        separator = f"instr({value}, '::')"
+                        first = f"substr({value}, 1, {separator} - 1)"
+                        second = f"substr({value}, {separator} + 2)"
+                        clauses.append(f"{first} COLLATE NOCASE IN {ids}")
+                        clauses.append(f"({separator} > 0 AND {second} COLLATE NOCASE IN {ids})")
+                    elif col in {"topic", "source", "channel"}:
+                        clauses.append(
+                            f"EXISTS (SELECT 1 FROM removal_ids "
+                            f"WHERE instr('/' || lower({value}) || '/', '/' || lower(target_id) || '/') > 0)"
+                        )
+                    deleted += conn.execute(
+                        f"DELETE FROM main.{quoted_table} WHERE " + " OR ".join(clauses),
+                    ).rowcount
                 if deleted:
-                    stats["tables"].append({t:deleted})
-                    stats["rows_deleted"]+=deleted
-            conn.commit(); conn.close()
-        except Exception as e:
-            printDM(f"[remove-device] DB purge failed: {e}", location=MODULE)
+                    stats["tables"].append({table: deleted})
+                    stats["rows_deleted"] += deleted
+        if hasattr(active_logger, "_switch_identities_cache"):
+            active_logger._switch_identities_cache = None
         return stats
 
 
@@ -2777,11 +2781,11 @@ def register_device_routes(
 
 
     @router.get("/remove-device-list")
-    async def remove_device_list(request: Request):
+    async def remove_device_list(request: Request, include_history: bool = True):
+        """List removable devices, optionally skipping stored history."""
         _require_protected_access(request, require_csrf=True)
-        devices = await asyncio.to_thread(_collect_removable_ids)
-        device_details = await asyncio.to_thread(_collect_removable_details, devices)
-        return JSONResponse({"devices": devices, "device_details": device_details})
+        inventory = await asyncio.to_thread(_removable_inventory, include_history)
+        return JSONResponse(inventory, headers={"Cache-Control": "no-store"})
 
 
     @router.get("/remove-device")
@@ -2791,143 +2795,122 @@ def register_device_routes(
         We just return a tiny page that instructs to use the modal button.
         """
         _require_protected_access(request, require_csrf=True)
-        return HTMLResponse("<html><body><p>Use the Halt or Remove Device button to open the modal.</p></body></html>")
+        return HTMLResponse("<html><body><p>Open Device Maintenance in General Settings and expand Remove Device.</p></body></html>")
 
+
+    removal_jobs: dict[str, dict[str, Any]] = {}
+    active_removal_task: asyncio.Task[JSONResponse] | None = None
+
+    @router.get("/remove-device/jobs/{job_id}")
+    async def remove_device_job(request: Request, job_id: str):
+        """Report the current or final stage of a device removal."""
+        _require_protected_access(request, require_csrf=True)
+        job = removal_jobs.get(job_id)
+        if job is None:
+            return JSONResponse({"error": "Removal status is unavailable."}, status_code=404)
+        return JSONResponse(job, headers={"Cache-Control": "no-store"})
 
     @router.post("/remove-device")
-    async def remove_device_post(request: Request):
-        """
-        Accepts JSON: {"device_ids": ["id1","id2",...]} or form with multiple 'device_ids'
-        Executes removal for each device; returns JSON summary.
-        """
+    async def remove_device_post(request: Request, background: bool = False):
+        """Remove selected devices and optionally return a progress ID."""
+        nonlocal active_removal_task
         _require_protected_access(request, require_csrf=True)
-        device_ids: list[str] = []
-        ctype = request.headers.get("content-type","")
-        if "application/json" in ctype.lower():
-            body = await request.json()
-            device_ids = list(body.get("device_ids", []) or [])
-        else:
-            form = await request.form()
-            # supports checkboxes named device_ids
-            raw = form.getlist("device_ids")
-            device_ids = [x for x in raw if x]
-
-        device_ids = [d.strip() for d in device_ids if (d or "").strip()]
+        try:
+            if "application/json" in request.headers.get("content-type", "").lower():
+                body = await request.json()
+                device_ids = body.get("device_ids", []) if isinstance(body, dict) else None
+            else:
+                device_ids = (await request.form()).getlist("device_ids")
+        except (ValueError, UnicodeDecodeError):
+            return JSONResponse({"error": "Invalid removal request."}, status_code=400)
+        if not isinstance(device_ids, list) or any(not isinstance(d, str) for d in device_ids):
+            return JSONResponse({"error": "invalid_device_id"}, status_code=400)
+        device_ids = [d.strip() for d in device_ids if d.strip()]
         if not device_ids:
             return JSONResponse({"error": "No device_ids provided"}, status_code=400)
         invalid_ids = [d for d in device_ids if not _is_valid_device_id(d)]
         if invalid_ids:
             return JSONResponse({"error": "invalid_device_id", "count": len(invalid_ids)}, status_code=400)
-
-        mqtt_ingest = services.mqtt_ingest
+        if active_removal_task is not None:
+            return JSONResponse({"error": "Another device removal is in progress."}, status_code=409)
 
         requested_ids = list(dict.fromkeys(device_ids))
-        related_ids: list[str] = []
-        seen_related: set[str] = set()
-        cleanup_targets: list[str] = []
-        for dev in requested_ids:
-            expanded = _collect_related_device_ids(dev, mqtt_ingest=mqtt_ingest)
-            if dev not in expanded:
-                expanded.insert(0, dev)
-            expanded_keys = {
-                str(value or "").strip().lower()
-                for value in expanded
-                if str(value or "").strip()
-            }
-            if not (expanded_keys & seen_related):
-                cleanup_targets.append(dev)
-            for raw in expanded:
-                value = str(raw or "").strip()
-                key = value.lower()
-                if value and key not in seen_related:
-                    seen_related.add(key)
-                    related_ids.append(value)
+        job_id = uuid4().hex
+        job = {"state": "running", "message": "Finding related sensors and switches"}
+        removal_jobs[job_id] = job
+        if len(removal_jobs) > 16:
+            del removal_jobs[next(iter(removal_jobs))]
 
-        known_remote_ids: set[str] = set()
-        if mqtt_ingest:
+        async def run_removal() -> JSONResponse:
+            nonlocal active_removal_task
             try:
-                known_remote_ids.update(str(value or "").strip().lower() for value in (mqtt_ingest.get_known_devices() or []))
-            except Exception:
-                pass
-            try:
-                known_remote_ids.update(str(value or "").strip().lower() for value in (mqtt_ingest.get_known_switch_devices() or []))
-            except Exception:
-                pass
-        remote_remove = bool(known_remote_ids & seen_related)
-        if not remote_remove:
-            remote_remove = any(
-                (not is_direct_local_sensor_id(dev)) and _sensor_shadow_is_remote_nodus(dev)
-                for dev in requested_ids
-                if not _is_switch_id(dev)
-            )
-        if not remote_remove:
-            try:
-                switch_mgr = SwitchSettingsManager("switch_settings")
-                for dev in requested_ids:
-                    if not _is_switch_id(dev):
-                        continue
-                    doc = switch_mgr.load(dev) or {}
-                    switch_type = str(((doc.get("Switch") or {}).get("TYPE") or "")).strip().lower()
-                    if switch_type in {"nodus", "picow", "pico2w", "remote", "mqtt"}:
-                        remote_remove = True
-                        break
-            except Exception:
-                pass
+                response = await _remove_devices(requested_ids, job)
+            except Exception as exc:
+                printDM(f"[remove-device] {requested_ids}: {exc}", location=MODULE)
+                response = JSONResponse(
+                    {"error": "Removal stopped unexpectedly. Check the Sensorius log."}, status_code=500,
+                )
+            finally:
+                active_removal_task = None
+            if response.status_code >= 400:
+                job.update(state="failed", error=json.loads(response.body)["error"])
+            else:
+                job.update(state="complete")
+            return response
+
+        active_removal_task = asyncio.create_task(run_removal())
+        if background:
+            return JSONResponse({"job_id": job_id}, status_code=202)
+        return await asyncio.shield(active_removal_task)
+
+    async def _remove_devices(requested_ids: list[str], job: dict[str, Any]) -> JSONResponse:
+        mqtt_ingest = services.mqtt_ingest
+        related_ids, cleanup_targets, remote_remove = await asyncio.to_thread(
+            _plan_device_removal, requested_ids, mqtt_ingest,
+        )
+        seen_related = {device.lower() for device in related_ids}
 
         suppression = {"active": False, "persisted": False, "persistence_supported": False, "added": []}
         if remote_remove and mqtt_ingest:
             suppress = getattr(mqtt_ingest, "suppress_nodus_devices", None)
             if callable(suppress):
-                suppression = suppress(related_ids, persist=True) or suppression
+                job["message"] = "Pausing discovery while removing the device"
+                suppression = await asyncio.to_thread(suppress, related_ids, persist=True) or suppression
                 if suppression.get("persistence_supported") and not suppression.get("persisted"):
                     return JSONResponse(
                         {"error": "removed_device_suppression_persist_failed", "device_ids": requested_ids},
                         status_code=500,
                     )
 
-        def _purge_db_many(ids: list[str]) -> dict:
-            merged = {"db_path": _get_db_path(), "rows_deleted": 0, "tables": [], "ids_purged": list(ids)}
-            for did in ids:
-                one = _purge_device_from_db(did)
-                merged["rows_deleted"] += int(one.get("rows_deleted", 0) or 0)
-                merged["tables"].extend(one.get("tables", []) or [])
-            return merged
-
         active_logger = _active_data_logger()
-        ha_stats = {"topics_cleared": 0, "ids_expanded": []}
-        mqtt_stats = {"topics_cleared": 0, "ids_expanded": []}
-        for dev in cleanup_targets:
-            one_ha = await asyncio.to_thread(
-                _clear_ha_entities,
-                dev,
-                mqtt_ingest=mqtt_ingest,
-                data_logger=active_logger,
-            )
-            one_mqtt = await asyncio.to_thread(_clear_retained_mqtt_topics, dev, mqtt_ingest=mqtt_ingest)
-            ha_stats["topics_cleared"] += int(one_ha.get("topics_cleared", 0) or 0)
-            mqtt_stats["topics_cleared"] += int(one_mqtt.get("topics_cleared", 0) or 0)
-            ha_stats["ids_expanded"].extend(one_ha.get("ids_expanded", []) or [])
-            mqtt_stats["ids_expanded"].extend(one_mqtt.get("ids_expanded", []) or [])
-
-        removed_dirs, db_stats = await asyncio.gather(
-            asyncio.to_thread(_delete_device_dirs_many, related_ids),
-            asyncio.to_thread(_purge_db_many, related_ids),
+        job["message"] = "Clearing retained MQTT and Home Assistant entries"
+        ha_stats = await asyncio.to_thread(
+            _clear_ha_entities, related_ids, mqtt_ingest=mqtt_ingest, data_logger=active_logger,
         )
+        mqtt_stats = await asyncio.to_thread(_clear_retained_mqtt_topics, related_ids, mqtt_ingest=mqtt_ingest)
+
+        job["message"] = "Removing device settings"
+        removed_dirs = await asyncio.to_thread(_delete_device_dirs_many, related_ids)
+        if len(related_ids) == 1:
+            job["message"] = f"Deleting saved history for {related_ids[0]} (1 of 1)"
+        else:
+            job["message"] = f"Deleting saved history for {len(related_ids)} related devices and channels"
+        db_stats = await asyncio.to_thread(_purge_devices_from_db, related_ids)
+
+        job["message"] = "Updating the dashboard inventory"
         ok_settings = all(
             await asyncio.gather(
                 *[asyncio.to_thread(_remove_client_from_hub_settings, dev) for dev in requested_ids]
             )
         )
-        ingest_stats = {"ingest_keys_cleared": 0}
-        for dev in cleanup_targets:
-            one_ingest = _purge_ingest_cache(dev, mqtt_ingest=mqtt_ingest, data_logger=active_logger)
-            ingest_stats["ingest_keys_cleared"] += int(one_ingest.get("ingest_keys_cleared", 0) or 0)
+        ingest_stats = _purge_ingest_cache(related_ids, mqtt_ingest=mqtt_ingest, data_logger=active_logger)
         controller_stats = _purge_switch_controller_state(related_ids)
 
         _invalidate_dashboard_caches()
         route_state.switch_status_payload = None
         route_state.switch_status_until = 0.0
 
+        job["message"] = "Verifying that the selected devices were removed"
         remaining = sorted(
             seen_related
             & {str(value or "").strip().lower() for value in await asyncio.to_thread(_collect_removable_ids)}
@@ -2967,6 +2950,7 @@ def register_device_routes(
         if remote_remove and mqtt_ingest:
             allow = getattr(mqtt_ingest, "allow_nodus_devices", None)
             if callable(allow):
+                job["message"] = "Restoring device discovery"
                 released = await asyncio.to_thread(allow, related_ids, persist=True)
                 result["suppression_release"] = released
                 if suppression.get("persistence_supported") and not released.get("persisted"):
