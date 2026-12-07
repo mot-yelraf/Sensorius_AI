@@ -1,0 +1,168 @@
+let removeDeviceBusy = false;
+let removeInventoryLoading = false;
+let removeDeviceToast = null;
+let removeDeviceToastTimer = null;
+
+function formatRemoveDeviceIds(ids) {
+  if (ids.length === 1) return ids[0];
+  const shown = ids.slice(0, 3).join(", ");
+  const extra = ids.length > 3 ? `, +${ids.length - 3} more` : "";
+  return `${ids.length} devices (${shown}${extra})`;
+}
+
+function showRemoveDeviceNotice(message, type = "") {
+  const status = document.getElementById("remove-device-status");
+  if (status) status.textContent = message;
+  if (removeDeviceToastTimer) window.clearTimeout(removeDeviceToastTimer);
+  if (!removeDeviceToast?.isConnected) {
+    let container = document.querySelector("body > .toast-container");
+    if (!container) {
+      container = document.createElement("div");
+      container.className = "toast-container";
+      document.body.appendChild(container);
+    }
+    removeDeviceToast = document.createElement("div");
+    container.appendChild(removeDeviceToast);
+  }
+  removeDeviceToast.className = `toast remove-device-toast ${type}`.trim();
+  removeDeviceToast.textContent = message;
+  if (type) {
+    removeDeviceToastTimer = window.setTimeout(() => {
+      const container = removeDeviceToast.parentElement;
+      removeDeviceToast.remove();
+      if (container && !container.children.length) container.remove();
+      removeDeviceToast = null;
+      removeDeviceToastTimer = null;
+    }, 2500);
+  }
+}
+
+function toggleRemoveEnable() {
+  const selected = document.querySelector("#remove-device-list input:checked");
+  const confirmed = document.getElementById("remove-device-confirm")?.checked;
+  const button = document.getElementById("remove-device-run");
+  if (button) button.disabled = removeDeviceBusy || !selected || !confirmed;
+}
+
+function setRemoveInventoryNote(list, text) {
+  let note = list.querySelector("[data-remove-inventory-note]");
+  if (!note) {
+    note = document.createElement("div");
+    note.className = "detail";
+    note.dataset.removeInventoryNote = "";
+    list.appendChild(note);
+  }
+  note.textContent = text;
+  note.hidden = !text;
+}
+
+function renderRemovableDevices(list, data, includeHistory) {
+  const rows = new Map(Array.from(list.querySelectorAll(".remove-item"), row => [row.dataset.deviceId, row]));
+  const focusedId = document.activeElement?.closest(".remove-item")?.dataset.deviceId;
+  const fragment = document.createDocumentFragment();
+  for (const deviceId of data.devices) {
+    let row = rows.get(deviceId);
+    if (!row) {
+      row = document.createElement("label");
+      row.className = "remove-item";
+      row.dataset.deviceId = deviceId;
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.name = "device_ids";
+      checkbox.value = deviceId;
+      checkbox.onchange = toggleRemoveEnable;
+      const detail = document.createElement("span");
+      detail.className = "detail";
+      row.append(checkbox, document.createTextNode(deviceId), detail);
+    }
+    const meta = data.device_details?.[deviceId] || {};
+    const lastSeen = meta.last_seen_s != null
+      ? `last seen ${meta.last_seen_s}s ago`
+      : (includeHistory ? "last seen unknown" : "");
+    row.querySelector(".detail").textContent = [meta.url || "", lastSeen].filter(Boolean).join(" | ");
+    fragment.appendChild(row);
+  }
+  list.replaceChildren(fragment);
+  if (focusedId) rows.get(focusedId)?.querySelector("input").focus({ preventScroll: true });
+  const note = includeHistory ? (data.devices.length ? "" : "No devices found to remove.") : "Checking for devices with saved history…";
+  setRemoveInventoryNote(list, note);
+  toggleRemoveEnable();
+}
+
+async function loadRemovableDevices() {
+  const list = document.getElementById("remove-device-list");
+  if (!list || removeDeviceBusy || removeInventoryLoading) return;
+  removeInventoryLoading = true;
+  document.getElementById("remove-device-confirm").checked = false;
+  list.replaceChildren();
+  setRemoveInventoryNote(list, "Loading devices…");
+  toggleRemoveEnable();
+
+  async function load(url, includeHistory) {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    renderRemovableDevices(list, await response.json(), includeHistory);
+  }
+
+  let initialListLoaded = false;
+  try {
+    await load("/remove-device-list?include_history=false", false);
+    initialListLoaded = true;
+  } catch (error) {
+    console.warn("Could not load live and configured devices.", error);
+  }
+  try {
+    await load("/remove-device-list", true);
+  } catch (error) {
+    setRemoveInventoryNote(list, initialListLoaded ? "Could not load devices with saved history. Reopen this pane to retry." : "Failed to load devices.");
+  } finally {
+    removeInventoryLoading = false;
+  }
+}
+
+async function waitForDeviceRemoval(jobId, targetLabel) {
+  const url = `/remove-device/jobs/${encodeURIComponent(jobId)}`;
+  let lastMessage = "";
+  while (true) {
+    const response = await fetch(url, { cache: "no-store" }).catch(() => null);
+    const job = response?.ok ? await response.json().catch(() => null) : null;
+    if (job) {
+      if (job.state === "complete") return;
+      if (job.state === "failed") throw new Error(`${job.message}. ${job.error}`);
+    } else if (response && !response.ok && response.status < 500) {
+      throw new Error("Removal status is unavailable. Check the device list before retrying.");
+    }
+    const message = job?.message || "Waiting to reconnect to Sensorius";
+    if (message !== lastMessage) {
+      showRemoveDeviceNotice(`Removing ${targetLabel}… ${message}`);
+      lastMessage = message;
+    }
+    await new Promise(resolve => window.setTimeout(resolve, 750));
+  }
+}
+
+async function submitRemoveDevices() {
+  if (removeDeviceBusy || !document.getElementById("remove-device-confirm")?.checked) return;
+  const ids = Array.from(document.querySelectorAll("#remove-device-list input:checked"), input => input.value);
+  if (!ids.length) return;
+  removeDeviceBusy = true;
+  toggleRemoveEnable();
+  const targetLabel = formatRemoveDeviceIds(ids);
+  showRemoveDeviceNotice(`Removing ${targetLabel}...`);
+  try {
+    const response = await fetch("/remove-device?background=true", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ device_ids: ids })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.job_id) throw new Error(result.error || `HTTP ${response.status}`);
+    await waitForDeviceRemoval(result.job_id, targetLabel);
+    showRemoveDeviceNotice(`Removed ${targetLabel}. Reloading dashboard...`, "ok");
+    window.setTimeout(() => window.location.reload(), 500);
+  } catch (error) {
+    showRemoveDeviceNotice(`Failed to remove ${targetLabel}: ${error.message}`, "error");
+    removeDeviceBusy = false;
+    toggleRemoveEnable();
+  }
+}

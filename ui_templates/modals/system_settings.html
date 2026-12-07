@@ -161,7 +161,7 @@
 }
 #setupPiModal .advanced-section .pane-footer { grid-column: 1 / -1; }
 #setupPiModal #pane-locations,
-#setupPiModal #pane-remove {
+#setupPiModal #pane-device-management {
   height: 100%;
 }
 #setupPiModal .wifi-device-row {
@@ -819,7 +819,7 @@
   margin: 0;
 }
 #setupPiModal #pane-locations .pane-footer,
-#setupPiModal #pane-remove .pane-footer {
+#setupPiModal #pane-device-management .pane-footer {
   margin-top: .75rem;
 }
 #setupPiModal .location-item {
@@ -1137,8 +1137,7 @@
           <button type="button" class="system-menu-btn" data-target="pane-automations">{{ tr('Automations') }}</button>
           <button type="button" class="system-menu-btn" data-target="pane-locations">{{ tr('Edit Locations') }}</button>
           <button type="button" class="system-menu-btn" data-target="pane-add">{{ tr('Add Device') }}</button>
-          <button type="button" class="system-menu-btn" data-target="pane-update">{{ tr('Update Device') }}</button>
-          <button type="button" class="system-menu-btn" data-target="pane-remove">{{ tr('Halt or Remove Device') }}</button>
+          <button type="button" class="system-menu-btn" data-target="pane-device-management">{{ tr('Device Maintenance') }}</button>
           <button type="button" class="system-menu-btn" data-target="pane-integrations">{{ tr('Integrations') }}</button>
           <button type="button" class="system-menu-btn" data-target="pane-advanced">{{ tr('Advanced') }}</button>
           <img class="system-menu-brand" src="/ui_static/icons/peace-hill-studios-512.png?v={{ app_version }}" alt="Peace Hill Studios" width="160" height="160">
@@ -1954,76 +1953,77 @@
             </div>
           </div>
 
-          <div class="settings-pane" id="pane-update" hidden>
-            <h3 class="pane-title">{{ tr('Update Device') }}</h3>
-            <div class="field-grid-stack">
-              <div class="field-stack">
-                <label for="ota-package-path">Package Folder Path</label>
-                <input type="text" id="ota-package-path" placeholder="/absolute/path/to/package-folder">
-                <div class="inline-actions">
-                  <button type="button" class="button neutral" id="btn-ota-browse">Browse Folder</button>
-                  <button type="button" class="button neutral" id="btn-ota-inspect">Inspect Package</button>
-                </div>
-              </div>
-              <div class="field-stack">
-                <div class="integration-state" id="ota-package-summary">
-                  <div class="integration-state-title">
-                    <span class="integration-dot"></span>
-                    <span id="ota-package-title">No package selected</span>
-                  </div>
-                  <div class="integration-state-detail" id="ota-package-detail"></div>
-                </div>
-              </div>
-            </div>
-            <div id="ota-folder-browser" class="integration-state" hidden style="margin:.45rem 0;">
-              <div class="integration-state-title">
-                <span class="integration-dot"></span>
-                <span id="ota-folder-browser-title">Browse package folder</span>
-              </div>
-              <div class="integration-state-detail" id="ota-folder-browser-path"></div>
-              <div class="ota-folder-browser-body">
-                <div id="ota-folder-browser-list" class="remove-scroll"></div>
-                <button type="button" class="button blue" id="btn-ota-folder-use" disabled>Use This Folder</button>
-              </div>
-            </div>
-            <div class="ota-options-row">
-              <div class="field-stack">
-                <label for="ota-concurrency">Concurrent Updates</label>
-                <input type="number" id="ota-concurrency" min="1" max="4" step="1" value="1">
-              </div>
-              <label class="detail ota-force-label">
-                <input type="checkbox" id="ota-force-version-mismatch">
-                Allow package precondition version mismatch
-              </label>
-            </div>
-            <div id="ota-device-list" class="remove-scroll">
-              <div class="detail">Select this pane to load Nodus devices.</div>
-            </div>
-            <div class="inline-actions" style="margin:.45rem 0 .65rem 0;">
-              <button type="button" class="button black" id="btn-ota-refresh">Refresh Devices</button>
-            </div>
-            <div id="ota-job-panel" class="integration-state" hidden>
-              <div class="integration-state-title">
-                <span class="integration-dot"></span>
-                <span id="ota-job-title">No active update job</span>
-              </div>
-              <div class="integration-state-detail" id="ota-job-detail"></div>
-            </div>
-            <div id="ota-job-history" class="detail" style="margin-top:.45rem;"></div>
-            <div class="status-text" id="ota-status"></div>
-            <div class="pane-footer pane-footer-actions-right">
-              <div class="inline-actions">
-                <button type="button" class="button yellow" id="btn-ota-cancel" disabled>Cancel Job</button>
-                <button type="button" class="button blue" id="btn-ota-start" disabled>{{ tr('Update Device(s)') }}</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="settings-pane" id="pane-remove" hidden>
-            <h3 class="pane-title">Halt or Remove Device</h3>
+          <div class="settings-pane" id="pane-device-management" hidden>
+            <h3 class="pane-title">{{ tr('Device Maintenance') }}</h3>
             <div class="integrations-list">
+              <details class="integration-block" data-runtime-section="device-update">
+                <summary>{{ tr('Update Device') }}</summary>
+                <div class="integration-block-content">
+                  <div class="field-grid-stack">
+                    <div class="field-stack">
+                      <label for="ota-package-path">Package Folder Path</label>
+                      <input type="text" id="ota-package-path" placeholder="/absolute/path/to/package-folder">
+                      <div class="inline-actions">
+                        <button type="button" class="button neutral" id="btn-ota-browse">Browse Folder</button>
+                        <button type="button" class="button neutral" id="btn-ota-inspect">Inspect Package</button>
+                      </div>
+                    </div>
+                    <div class="field-stack">
+                      <div class="integration-state" id="ota-package-summary">
+                        <div class="integration-state-title">
+                          <span class="integration-dot"></span>
+                          <span id="ota-package-title">No package selected</span>
+                        </div>
+                        <div class="integration-state-detail" id="ota-package-detail"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="ota-folder-browser" class="integration-state" hidden style="margin:.45rem 0;">
+                    <div class="integration-state-title">
+                      <span class="integration-dot"></span>
+                      <span id="ota-folder-browser-title">Browse package folder</span>
+                    </div>
+                    <div class="integration-state-detail" id="ota-folder-browser-path"></div>
+                    <div class="ota-folder-browser-body">
+                      <div id="ota-folder-browser-list" class="remove-scroll"></div>
+                      <button type="button" class="button blue" id="btn-ota-folder-use" disabled>Use This Folder</button>
+                    </div>
+                  </div>
+                  <div class="ota-options-row">
+                    <div class="field-stack">
+                      <label for="ota-concurrency">Concurrent Updates</label>
+                      <input type="number" id="ota-concurrency" min="1" max="4" step="1" value="1">
+                    </div>
+                    <label class="detail ota-force-label">
+                      <input type="checkbox" id="ota-force-version-mismatch">
+                      Allow package precondition version mismatch
+                    </label>
+                  </div>
+                  <div id="ota-device-list" class="remove-scroll">
+                    <div class="detail">Loading Nodus devices…</div>
+                  </div>
+                  <div class="inline-actions" style="margin:.45rem 0 .65rem 0;">
+                    <button type="button" class="button black" id="btn-ota-refresh">Refresh Devices</button>
+                  </div>
+                  <div id="ota-job-panel" class="integration-state" hidden>
+                    <div class="integration-state-title">
+                      <span class="integration-dot"></span>
+                      <span id="ota-job-title">No active update job</span>
+                    </div>
+                    <div class="integration-state-detail" id="ota-job-detail"></div>
+                  </div>
+                  <div id="ota-job-history" class="detail" style="margin-top:.45rem;"></div>
+                  <div class="status-text" id="ota-status"></div>
+                  <div class="pane-footer pane-footer-actions-right">
+                    <div class="inline-actions">
+                      <button type="button" class="button yellow" id="btn-ota-cancel" disabled>Cancel Job</button>
+                      <button type="button" class="button blue" id="btn-ota-start" disabled>{{ tr('Update Devices') }}</button>
+                    </div>
+                  </div>
+                </div>
+              </details>
               <details class="integration-block" data-runtime-section="device-halt">
-                <summary>Halt Device(s)</summary>
+                <summary>{{ tr('Halt Device') }}</summary>
                 <div class="integration-block-content">
                   <p class="detail">Stop application writes and sync the device before unplugging. Relay outputs stay at their current levels. Power cycle or reset to resume.</p>
                   <div class="status-text sai-live-status" id="halt-device-status" aria-live="polite"></div>
@@ -2038,11 +2038,11 @@
                 </div>
               </details>
               <details class="integration-block" data-runtime-section="device-remove">
-                <summary>Remove Device(s)</summary>
+                <summary>{{ tr('Remove Device') }}</summary>
                 <div class="integration-block-content">
                   <div class="status-text sai-live-status" id="remove-device-status" aria-live="polite"></div>
                   <div id="remove-device-list" class="remove-scroll">
-                    <div class="detail">Select this pane to load removable devices.</div>
+                    <div class="detail">Loading removable devices…</div>
                   </div>
                   <label style="display:block; margin-top:.65rem;">
                     <input type="checkbox" id="remove-device-confirm">
@@ -2257,6 +2257,9 @@
     }
     section.addEventListener("toggle", () => {
       runtimeSectionStore.sections[stateKey] = !!section.open;
+      if (!section.open || section.closest(".settings-pane")?.hidden) return;
+      if (section.dataset.runtimeSection === "device-update") loadOTASection();
+      if (section.dataset.runtimeSection === "device-remove") loadRemovableDevices();
     });
   });
   const onboardingV2Enabled = String(shell?.dataset?.onboardingV2Enabled || "true").toLowerCase() !== "false";
@@ -2551,6 +2554,7 @@
   const addScanDelaySec = Math.max(1, Math.round(addScanDelayMs / 1000));
   let addManualJoinRequired = false;
   let otaDevicesLoaded = false;
+  let otaDevicesLoading = false;
   let otaDevices = [];
   let otaPackageRef = "";
   let otaPackageTargetPlatform = "";
@@ -2621,10 +2625,10 @@
       loadFarmStatus();
     }
     if (paneId === "pane-locations" && !locationsLoaded) loadLocations();
-    if (paneId === "pane-remove") { loadRemovableDevices(); loadHaltDevices(); }
-    if (paneId === "pane-update" && !otaDevicesLoaded) {
-      loadOTADevices();
-      loadOTAJobs();
+    if (paneId === "pane-device-management") {
+      if (root.querySelector('[data-runtime-section="device-update"]')?.open) loadOTASection();
+      if (root.querySelector('[data-runtime-section="device-remove"]')?.open) loadRemovableDevices();
+      loadHaltDevices();
     }
     if (paneId === "pane-advanced") loadAdvancedSettings();
     if (paneId === "pane-automations" && typeof window.initAdvancedAutomationModal === "function") {
@@ -4897,65 +4901,7 @@
     scanAddAttempt();
   }
 
-  let removeDeviceToastEl = null;
-  let removeDeviceToastTimer = null;
-
-  function setRemoveStatus(msg) {
-    setStatus("remove-device-status", msg || "");
-  }
-
-  function formatRemoveDeviceIds(ids) {
-    const clean = (ids || []).filter(Boolean);
-    if (!clean.length) return "selected device";
-    if (clean.length === 1) return clean[0];
-    const shown = clean.slice(0, 3).join(", ");
-    const extra = clean.length > 3 ? `, +${clean.length - 3} more` : "";
-    return `${clean.length} devices (${shown}${extra})`;
-  }
-
-  function getRemoveErrorText(err) {
-    if (err && err.message) return err.message;
-    return String(err || "unknown error");
-  }
-
-  function showRemoveDeviceNotice(message, type, autoDismiss) {
-    setRemoveStatus(message || "");
-    if (!message) {
-      if (removeDeviceToastTimer) {
-        window.clearTimeout(removeDeviceToastTimer);
-        removeDeviceToastTimer = null;
-      }
-      if (removeDeviceToastEl) removeDeviceToastEl.remove();
-      removeDeviceToastEl = null;
-      return;
-    }
-    let container = getSettingsToastContainer();
-    if (!container) {
-      container = document.createElement("div");
-      container.className = "toast-container";
-      document.body.appendChild(container);
-    }
-    if (!removeDeviceToastEl || !removeDeviceToastEl.isConnected) {
-      removeDeviceToastEl = document.createElement("div");
-      container.appendChild(removeDeviceToastEl);
-    } else if (removeDeviceToastEl.parentNode !== container) {
-      container.appendChild(removeDeviceToastEl);
-    }
-    if (removeDeviceToastTimer) {
-      window.clearTimeout(removeDeviceToastTimer);
-      removeDeviceToastTimer = null;
-    }
-    removeDeviceToastEl.className = `toast remove-device-toast ${type || ""}`.trim();
-    removeDeviceToastEl.textContent = message;
-    if (autoDismiss) {
-      removeDeviceToastTimer = window.setTimeout(() => {
-        if (removeDeviceToastEl) removeDeviceToastEl.remove();
-        removeDeviceToastEl = null;
-        removeDeviceToastTimer = null;
-        if (container && !container.children.length) container.remove();
-      }, 2500);
-    }
-  }
+  {% include "modals/_remove_device_script.html" %}
 
   let haltBusy = false;
 
@@ -5019,96 +4965,6 @@
       haltBusy = false;
       document.getElementById("halt-device-confirm").checked = false;
       toggleHaltEnable();
-    }
-  }
-
-  function toggleRemoveEnable() {
-    const anySel = [...document.querySelectorAll('#remove-device-list input[type="checkbox"]')]
-      .some((x) => x.checked);
-    const confirmed = !!document.getElementById("remove-device-confirm")?.checked;
-    const btn = document.getElementById("remove-device-run");
-    if (btn) btn.disabled = !(anySel && confirmed);
-  }
-
-  async function loadRemovableDevices() {
-    const listEl = document.getElementById("remove-device-list");
-    if (!listEl) return;
-
-    showRemoveDeviceNotice("", "", false);
-    document.getElementById("remove-device-confirm").checked = false;
-    listEl.innerHTML = '<div class="detail">Loading...</div>';
-
-    try {
-      const resp = await fetch("/remove-device-list");
-      const js = await resp.json();
-      const devs = (js && js.devices) || [];
-      const detailMap = (js && js.device_details) || {};
-
-      if (!devs.length) {
-        listEl.innerHTML = '<div class="detail">No devices found to remove.</div>';
-      } else {
-        const frag = document.createDocumentFragment();
-        devs.forEach((d) => {
-          const row = document.createElement("div");
-          row.className = "remove-item";
-
-          const cb = document.createElement("input");
-          cb.type = "checkbox";
-          cb.value = d;
-          cb.name = "device_ids";
-          cb.onchange = toggleRemoveEnable;
-
-          const lbl = document.createElement("label");
-          lbl.textContent = d;
-          lbl.style.cursor = "pointer";
-
-          const meta = detailMap[d] || {};
-          const detail = document.createElement("span");
-          detail.className = "detail";
-          const lastSeen = meta.last_seen_s == null ? "last seen unknown" : ("last seen " + meta.last_seen_s + "s ago");
-          detail.textContent = [meta.url || "", lastSeen].filter(Boolean).join(" | ");
-
-          row.appendChild(cb);
-          row.appendChild(lbl);
-          row.appendChild(detail);
-          frag.appendChild(row);
-        });
-        listEl.innerHTML = "";
-        listEl.appendChild(frag);
-      }
-    } catch (e) {
-      console.error(e);
-      listEl.innerHTML = '<div class="detail">Failed to load devices.</div>';
-    }
-    toggleRemoveEnable();
-  }
-
-  async function submitRemoveDevices() {
-    const checked = document.querySelectorAll('#remove-device-list input[type="checkbox"]:checked');
-    const ids = [...checked].map((x) => x.value);
-    if (!ids.length || !document.getElementById("remove-device-confirm")?.checked) return;
-
-    const targetLabel = formatRemoveDeviceIds(ids);
-    showRemoveDeviceNotice(`Removing ${targetLabel}...`, "", false);
-    const runBtn = document.getElementById("remove-device-run");
-    if (runBtn) runBtn.disabled = true;
-
-    try {
-      const resp = await fetch("/remove-device", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ device_ids: ids })
-      });
-      const js = await resp.json().catch(() => ({}));
-      if (!resp.ok || (js && js.error)) {
-        throw new Error((js && (js.error || js.message)) || ("HTTP " + resp.status));
-      }
-      showRemoveDeviceNotice(`Removed ${targetLabel}. Reloading dashboard...`, "ok", true);
-      window.setTimeout(() => window.location.reload(), 500);
-    } catch (e) {
-      console.error(e);
-      showRemoveDeviceNotice(`Failed to remove ${targetLabel}: ${getRemoveErrorText(e)}`, "error", true);
-      toggleRemoveEnable();
     }
   }
 
@@ -5241,7 +5097,15 @@
     updateOTAStartEnable();
   }
 
+  function loadOTASection() {
+    if (otaDevicesLoaded || otaDevicesLoading) return;
+    loadOTADevices();
+    loadOTAJobs();
+  }
+
   async function loadOTADevices() {
+    if (otaDevicesLoading) return;
+    otaDevicesLoading = true;
     const listEl = document.getElementById("ota-device-list");
     if (listEl) listEl.innerHTML = '<div class="detail">Loading Nodus devices...</div>';
     setOTAStatus("");
@@ -5255,6 +5119,8 @@
       console.error(e);
       if (listEl) listEl.innerHTML = '<div class="detail">Failed to load Nodus devices.</div>';
       setOTAStatus(String(e));
+    } finally {
+      otaDevicesLoading = false;
     }
   }
 

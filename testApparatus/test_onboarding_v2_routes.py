@@ -19,6 +19,7 @@ from httpx import ASGITransport, AsyncClient
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import sensorius.saiWebRoutes as saiWebRoutes
+from sensorius import saiAddDevice
 from sensorius.saiOnboardingStore import OnboardingSessionStore, OnboardingStates
 from sensorius.saiOnboardingToken import OnboardingTokenManager
 
@@ -309,6 +310,51 @@ async def test_v2_start_resolves_local_wifi_before_ap_connect(tmp_path, monkeypa
         assert res.status_code == 200
 
     assert calls[:3] == ["resolve", "connect", "reconnect:MyWiFi"]
+
+
+def test_linux_onboarding_resolves_credentials_from_active_wifi_profile(monkeypatch):
+    monkeypatch.setattr(saiAddDevice.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(saiAddDevice, "_wifi_interface_name", lambda: "wlan0")
+    password = r"saved:WiFi\password"
+
+    def check_output(cmd, **_kwargs):
+        if cmd == ["nmcli", "-t", "-f", "UUID,DEVICE", "connection", "show", "--active"]:
+            return "wired-profile:eth0\nwifi-profile:wlan0\n"
+        assert cmd == [
+            "nmcli", "--show-secrets", "--escape", "no", "--get-values",
+            "802-11-wireless.ssid,802-11-wireless-security.psk",
+            "connection", "show", "uuid", "wifi-profile",
+        ]
+        return f"Home:WiFi\n{password}\n"
+
+    monkeypatch.setattr(saiAddDevice.subprocess, "check_output", check_output)
+    assert saiAddDevice.resolve_pi_wifi_credentials() == ("Home:WiFi", password)
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_linux_onboarding_activates_matching_saved_setup_profile(monkeypatch, matches):
+    monkeypatch.setattr(saiAddDevice.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(saiAddDevice, "_wifi_interface_name", lambda: "wlan0")
+    monkeypatch.setattr(saiAddDevice, "_ssid_visible_linux", lambda *_args: True)
+    password = "configured-secret"
+    stored_password = password if matches else "previous-secret"
+
+    def check_output(cmd, **_kwargs):
+        assert cmd[-4:] == ["connection", "show", "id", "Nodus-1002"]
+        return f"saved-profile\nNodus-1002\n{stored_password}\n"
+
+    monkeypatch.setattr(saiAddDevice.subprocess, "check_output", check_output)
+    calls = []
+    monkeypatch.setattr(saiAddDevice.subprocess, "run", lambda cmd, **_kwargs: calls.append(cmd))
+
+    assert saiAddDevice.connect_to_sensor_ap("Nodus-1002", password)
+    if matches:
+        assert calls == [["nmcli", "--wait", "12", "connection", "up", "uuid", "saved-profile", "ifname", "wlan0"]]
+    else:
+        assert calls == [
+            ["nmcli", "dev", "disconnect", "wlan0"],
+            ["nmcli", "dev", "wifi", "connect", "Nodus-1002", "ifname", "wlan0", "password", password],
+        ]
 
 
 @pytest.mark.asyncio
@@ -870,8 +916,18 @@ async def test_v2_start_ap_connect_failed_marks_failed_session(tmp_path, monkeyp
     assert reconnect_calls == [("MyWiFi", "my-password")]
 
 
+@pytest.mark.parametrize(
+    ("can_control_network", "credentials", "status_code", "reason"),
+    [
+        (False, ("MyWiFi", "my-password"), 403, "network_control_not_authorized"),
+        (True, ("", ""), 400, "missing_local_ssid"),
+        (True, ("MyWiFi", ""), 400, "missing_local_password"),
+    ],
+)
 @pytest.mark.asyncio
-async def test_v2_start_network_control_not_authorized(tmp_path, monkeypatch):
+async def test_v2_start_keeps_linux_wifi_connected_when_preflight_fails(
+    tmp_path, monkeypatch, can_control_network, credentials, status_code, reason,
+):
     monkeypatch.setattr(saiWebRoutes, "FastStats", _DummyFastStats)
 
     class _TmpStore(OnboardingSessionStore):
@@ -879,9 +935,10 @@ async def test_v2_start_network_control_not_authorized(tmp_path, monkeypatch):
             super().__init__(base_dir=str(tmp_path))
 
     monkeypatch.setattr("sensorius.saiWebOnboarding.OnboardingSessionStore", _TmpStore)
+    monkeypatch.setattr(saiAddDevice.platform, "system", lambda: "Linux")
     monkeypatch.setattr("sensorius.saiAddDevice.connect_to_sensor_ap", lambda *a, **k: (_ for _ in ()).throw(AssertionError("should not connect")))
-    monkeypatch.setattr("sensorius.saiAddDevice.resolve_pi_wifi_credentials", lambda: ("MyWiFi", "my-password"))
-    monkeypatch.setattr("sensorius.saiAddDevice.linux_network_control_permission_status", lambda: (False, "network_control=auth"))
+    monkeypatch.setattr(saiAddDevice, "resolve_pi_wifi_credentials", lambda: credentials)
+    monkeypatch.setattr(saiAddDevice, "linux_network_control_permission_status", lambda: (can_control_network, "network_control=auth"))
 
     app = FastAPI()
     settings = _FakeSettings()
@@ -890,14 +947,14 @@ async def test_v2_start_network_control_not_authorized(tmp_path, monkeypatch):
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         res = await client.post("/onboard-device/v2/start", data={"hostname": "aqi-ap-permission"})
-        assert res.status_code == 403
+        assert res.status_code == status_code
         body = res.json()
-        assert body.get("error") == "network_control_not_authorized"
+        assert body.get("error") == reason
         assert "NetworkManager" in body.get("detail", "")
 
         sess = await client.get(f"/onboard-device/v2/session/{body.get('session_id')}")
         assert sess.status_code == 200
-        assert sess.json().get("failure_reason") == "network_control_not_authorized"
+        assert sess.json().get("failure_reason") == reason
 
 
 @pytest.mark.asyncio

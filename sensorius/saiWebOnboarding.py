@@ -678,7 +678,7 @@ def register_onboarding_routes(
                     None,
                     saiAddDevice.resolve_pi_wifi_credentials,
                 )
-                local_ssid = (resolved_ssid or "").strip()
+                local_ssid = resolved_ssid or ""
                 if not local_password:
                     local_password = resolved_password or ""
             except Exception:
@@ -770,6 +770,16 @@ def register_onboarding_routes(
                         "detail": detail,
                     },
                     status_code=403,
+                )
+
+            if not local_ssid or not local_password:
+                reason = "missing_local_ssid" if not local_ssid else "missing_local_password"
+                detail = "Connect the Sensorius host to the 2.4 GHz Wi-Fi network Nodus should join and make sure its password is saved in NetworkManager."
+                onboarding_store.set_state(session_id, OnboardingStates.FAILED, failure_reason=reason)
+                _emit_onboarding_event("onboarding_failed", session_id=session_id, detail=reason)
+                return JSONResponse(
+                    {"ok": False, "session_id": session_id, "state": OnboardingStates.FAILED, "error": reason, "detail": detail},
+                    status_code=400,
                 )
 
         ok_ap = ok_ap or (current_ap_ssid or "").strip() == target_ap

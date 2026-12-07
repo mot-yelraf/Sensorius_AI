@@ -285,6 +285,28 @@ def _ssid_visible_linux(ssid: str, iface: str) -> bool:
             printDM(f"SSID scan failed: {e}", location=f"{MODULE}._ssid_visible_linux")
         return False
 
+def _activate_saved_linux_setup_profile(ssid: str, password: str, iface: str) -> bool:
+    if not password:
+        return False
+    try:
+        fields = subprocess.check_output(
+            [
+                "nmcli", "--show-secrets", "--escape", "no", "--get-values",
+                "connection.uuid,802-11-wireless.ssid,802-11-wireless-security.psk",
+                "connection", "show", "id", ssid,
+            ],
+            text=True, timeout=3, stderr=subprocess.DEVNULL,
+        ).splitlines()
+        if len(fields) != 3 or not fields[0] or fields[1:] != [ssid, password]:
+            return False
+        subprocess.run(
+            ["nmcli", "--wait", "12", "connection", "up", "uuid", fields[0], "ifname", iface],
+            check=True, timeout=14,
+        )
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
 def _connect_wifi(ssid: str, password: str, iface: str) -> bool:
     sys_name = _current_platform()
     if sys_name == "windows":
@@ -305,7 +327,7 @@ def _connect_wifi(ssid: str, password: str, iface: str) -> bool:
         return True
     except Exception as e:
         if DEBUG:
-            printDM(f"Linux Wi-Fi connect failed: {e}", location=f"{MODULE}._connect_wifi")
+            printDM(f"Linux Wi-Fi connect failed for {ssid}: {type(e).__name__}", location=f"{MODULE}._connect_wifi")
         return False
 
 
@@ -664,6 +686,9 @@ def connect_to_ap(ssid: str, password: str, max_retries: int = 3) -> bool:
                     printDM(f"SSID '{ssid}' not visible after scan attempts.", location=f"{MODULE}.connect_to_ap")
                 continue
 
+            if _activate_saved_linux_setup_profile(ssid, password, iface):
+                return True
+
         if _connect_wifi(ssid, password, iface):
             if DEBUG:
                 printDM("Connected to Pico2 W AP.", location=f"{MODULE}.connect_to_ap")
@@ -682,7 +707,36 @@ def _is_placeholder_psk(psk: str) -> bool:
     )
 
 def resolve_pi_wifi_credentials() -> Tuple[str, str]:
-    """Resolve the Raspberry Pi network credentials used after onboarding."""
+    """Resolve the host Wi-Fi credentials before joining the Nodus setup AP."""
+    sys_name = _current_platform()
+    if sys_name == "linux":
+        iface = _wifi_interface_name()
+        try:
+            active = subprocess.check_output(
+                ["nmcli", "-t", "-f", "UUID,DEVICE", "connection", "show", "--active"],
+                text=True, timeout=3,
+            )
+            for row in active.splitlines():
+                profile_uuid, _, device = row.partition(":")
+                if device != iface or not profile_uuid:
+                    continue
+                fields = subprocess.check_output(
+                    [
+                        "nmcli", "--show-secrets", "--escape", "no", "--get-values",
+                        "802-11-wireless.ssid,802-11-wireless-security.psk",
+                        "connection", "show", "uuid", profile_uuid,
+                    ],
+                    text=True, timeout=3,
+                ).split("\n", 2)
+                ssid, password = fields[:2] if len(fields) > 1 else (fields[0], "")
+                if not ssid or ssid == "--" or is_nodus_setup_ssid(ssid):
+                    return "", ""
+                return ssid, "" if password in {"--", "<hidden>"} else password
+        except (OSError, subprocess.SubprocessError):
+            if DEBUG:
+                printDM("Could not read the active Wi-Fi profile from NetworkManager.", location=f"{MODULE}.resolve_pi_wifi_credentials")
+        return "", ""
+
     def _strip_label(line: str) -> str:
         if not isinstance(line, str):
             return ""
@@ -696,7 +750,6 @@ def resolve_pi_wifi_credentials() -> Tuple[str, str]:
     psk  = _strip_label(info.get("password", "") or "")
 
     if ssid and _is_placeholder_psk(psk):
-        sys_name = _current_platform()
         if sys_name == "darwin":
             try:
                 out = subprocess.check_output(
@@ -725,34 +778,6 @@ def resolve_pi_wifi_credentials() -> Tuple[str, str]:
             except Exception as e:
                 if DEBUG:
                     printDM(f"Could not read Windows Wi-Fi profile key: {e}", location=f"{MODULE}.resolve_pi_wifi_credentials")
-
-    if ssid and _is_placeholder_psk(psk) and _current_platform() == "linux":
-        try:
-            out = subprocess.check_output(
-                ["nmcli", "-s", "-g", "802-11-wireless-security.psk", "con", "show", "id", ssid],
-                text=True, timeout=3
-            ).strip()
-            out = _strip_label(out)
-            if out and not _is_placeholder_psk(out):
-                psk = out
-        except Exception as e:
-            printDM(f"Could not read NM secrets via 'con show id {ssid}': {e}", location=f"{MODULE}.resolve_pi_wifi_credentials")
-
-        if _is_placeholder_psk(psk):
-            try:
-                out2 = subprocess.check_output(
-                    ["nmcli", "-s", "dev", "wifi", "show-password"],
-                    text=True, timeout=3
-                )
-                lines = [ln for ln in out2.splitlines() if ln.strip()]
-                for ln in lines:
-                    low = ln.lower()
-                    if "802-11-wireless-security.psk" in low and _is_placeholder_psk(psk):
-                        candidate = _strip_label(ln)
-                        if candidate and not _is_placeholder_psk(candidate):
-                            psk = candidate
-            except Exception as e:
-                printDM(f"Fallback show-password parse failed: {e}", location=f"{MODULE}.resolve_pi_wifi_credentials")
 
     ssid = _strip_label(ssid)
     psk  = _strip_label(psk)

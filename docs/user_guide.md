@@ -32,10 +32,10 @@
     - [AcuRite USB Console](#acurite-usb-console)
     - [Davis Vue USB Console](#davis-vue-usb-console)
     - [Oregon Scientific USB Console](#oregon-scientific-usb-console)
-- [Update Device](#update-device-pane)
-- [Halt or Remove Device](#halt-or-remove-device-pane)
-  - [Halt Device(s)](#halt-devices)
-  - [Remove Device(s)](#remove-devices)
+- [Device Maintenance](#device-maintenance-pane)
+  - [Update Device](#update-device-pane)
+  - [Halt Device](#halt-devices)
+  - [Remove Device](#remove-devices)
 - [Integrations](#integrations-pane)
   - [FarmOS](#farmos)
   - [Home Assistant](#home-assistant)
@@ -1302,6 +1302,14 @@ reports `network_control_not_authorized`, the Linux/Raspberry Pi service install
 did not grant NetworkManager control; use the Operations guide to repair the
 service authorization.
 
+Sensorius reads the active Wi-Fi profile on the host from NetworkManager. The
+profile can have a different name from the network SSID. If Add Device reports
+missing Wi-Fi credentials, connect the host to the 2.4 GHz network the Nodus
+should join and make sure NetworkManager has its password saved before trying
+again.
+When retrying a protected Nodus setup network, Sensorius can also reuse a saved
+NetworkManager setup profile if its SSID and password match.
+
 Before switching Wi-Fi, the page creates a resumable onboarding session. A
 browser connected through the Pi's Wi-Fi may be temporarily unreachable while
 the Pi joins the Nodus AP; progress polling resumes after the Pi restores its
@@ -1494,11 +1502,21 @@ USB reports arrive continuously; the snapshot interval controls saved weather
 snapshots. Sensorius uses native HID on macOS and Windows and libusb on Linux
 and Raspberry Pi. WMR200, WMR300, and other Oregon protocols are not supported.
 
+<a id="halt-or-remove-device-pane"></a>
+<a id="device-maintenance-pane"></a>
+
+### Device Maintenance Pane
+
+In **General Settings**, open **Device Maintenance** to update, halt, or
+remove devices. Expand the section for the action you want to take. For
+**Halt Device** and **Remove Device**, select at least one device and check
+the acknowledgement to enable the action.
+
 <a id="update-device-pane"></a>
 
-### Update Device Pane
+#### Update Device
 
-![Update Device pane](<../assets/screenshots/system-settings-update-device.png>)
+![Update Device expanded in the Device Maintenance pane](<../assets/screenshots/system-settings-update-device.png>)
 
 Use Update Device for Nodus over-the-air (OTA) firmware packages.
 
@@ -1531,7 +1549,7 @@ Fields and controls:
 - **Job panel**: active update status and progress.
 - **Job history**: recent update result information.
 - **Cancel Job**: cancels an active update job when available.
-- **Update Device(s)**: starts an OTA update for selected devices after a valid package and target selection are available.
+- **Update Devices**: starts an OTA update for selected devices after a valid package and target selection are available.
 
 Only update devices when power and network are stable.
 
@@ -1542,22 +1560,13 @@ three attempts per file and stops one device update after 30 minutes. If OTA
 mode does not start or those limits are exhausted, Sensorius requests OTA abort
 and reports a concise recovery message.
 
-<a id="halt-or-remove-device-pane"></a>
-
-### Halt or Remove Device Pane
-
-The **Halt or Remove Device** menu contains two collapsible sections. Each
-section keeps its acknowledgement checkbox and action button at the bottom
-of the expanded section. Select at least one device and acknowledge the action
-to enable its button.
-
 <a id="halt-devices"></a>
 
-#### Halt Device(s)
+#### Halt Device
 
-![Halt Device(s) expanded in the Halt or Remove Device pane](<../assets/screenshots/system-settings-halt-device.png>)
+![Halt Device expanded in the Device Maintenance pane](<../assets/screenshots/system-settings-halt-device.png>)
 
-**Halt Device(s)** lists Nodus devices that support halting. **Halt Selected** stops the
+**Halt Device** lists Nodus devices that support halting. **Halt Selected** stops the
 application and syncs its filesystem while holding current relay outputs. Wait
 for each device to confirm it has halted before unplugging it. If a device goes
 offline, times out, or reports an error, do not assume the halt completed.
@@ -1566,18 +1575,21 @@ to resume operation.
 
 <a id="remove-devices"></a>
 
-#### Remove Device(s)
+#### Remove Device
 
-![Remove Device(s) expanded in the Halt or Remove Device pane](<../assets/screenshots/system-settings-remove-device.png>)
+![Remove Device expanded in the Device Maintenance pane](<../assets/screenshots/system-settings-remove-device.png>)
 
-Use **Remove Device(s)** when a sensor or switch should no longer appear in Sensorius.
+Use **Remove Device** when a sensor or switch should no longer appear in Sensorius.
 
-1. Expand **Remove Device(s)** and select the devices to remove. Device details
-   may include a link to the device and the time since it was last seen.
+1. Expand **Remove Device** and select the devices to remove. Discovered
+   devices and devices with saved settings appear first. Devices known only
+   through saved history, and any additional last-seen times, follow without
+   clearing your selection.
 2. Check **I understand this deletes settings and data**.
-3. Click **Remove Selected** and wait for the result. Removing a Nodus device
-   removes its sensors and switches together, including their settings and
-   related history in Sensorius.
+3. Click **Remove Selected** and follow the progress in the toast. It shows
+   which step is running as Sensorius clears retained MQTT entries, settings,
+   and saved history. Removing a Nodus device also removes the sensors,
+   switches, and switch channels linked to it in discovery or saved records.
 
 A device that remains connected may reappear after removal. Disconnect it or
 change its connection settings if it should remain absent. To use it again,

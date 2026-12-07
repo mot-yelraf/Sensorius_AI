@@ -178,7 +178,7 @@ try {
     page.on('pageerror', error => console.error(error.message));
     await page.getByRole('link', {name: 'Open General Settings'}).click();
     const modal = page.locator('#setupPiModal');
-    await modal.getByRole('button', {name: 'Halt or Remove Device', exact: true}).waitFor({state: 'visible'});
+    await modal.getByRole('button', {name: 'Device Maintenance', exact: true}).waitFor({state: 'visible'});
     if (pane) await modal.getByRole('button', {name: pane, exact: true}).click();
     if (pane === 'Automations') {
       await page.setViewportSize({width: 1200, height: 1600});
@@ -195,8 +195,8 @@ try {
     }
     assert.equal(await modal.locator('#hostname').inputValue(), 'hub.example.com');
     assert.equal(await modal.locator('#email_username').inputValue(), 'operator@example.com');
-    if (pane === 'Update Device') await page.waitForFunction(() => document.querySelector('#ota-device-list')?.textContent.includes('avpd-demo02'));
-    if (pane === 'Halt or Remove Device') await page.waitForFunction(() => document.querySelectorAll('#remove-device-list input').length === 4);
+    if (section === 'Update Device') await page.waitForFunction(() => document.querySelector('#ota-device-list')?.textContent.includes('avpd-demo02'));
+    if (section === 'Remove Device') await page.waitForFunction(() => document.querySelectorAll('#remove-device-list input').length === 4);
     if (pane === 'Add Device') await page.waitForFunction(() => document.querySelector('#ecowitt-sensor-list')?.textContent.includes('DEMO-ARRAY'));
     if (prepare) await prepare(page, modal);
     if (section || pane === 'Automations') {
@@ -231,11 +231,11 @@ try {
   await systemCapture('system-settings-overview.png', null, 'Network Settings');
   await systemCapture('system-settings-notifications.png', null, 'Notifications');
   await systemCapture('system-settings-add-device-ecowitt.png', 'Add Device', 'Ecowitt Gateway');
-  await systemCapture('system-settings-update-device.png', 'Update Device');
-  await systemCapture('system-settings-halt-device.png', 'Halt or Remove Device', 'Halt Device(s)', async page => {
+  await systemCapture('system-settings-update-device.png', 'Device Maintenance', 'Update Device');
+  await systemCapture('system-settings-halt-device.png', 'Device Maintenance', 'Halt Device', async page => {
     await page.waitForFunction(() => document.querySelectorAll('#halt-device-list input').length === 3);
   });
-  await systemCapture('system-settings-remove-device.png', 'Halt or Remove Device', 'Remove Device(s)');
+  await systemCapture('system-settings-remove-device.png', 'Device Maintenance', 'Remove Device');
   for (const [filename, section] of [
     ['astral', 'Astral'], ['display', 'Display'], ['nodus-wifi-update', 'Nodus Wifi Update'],
     ['weather-forecast', 'Weather Forecast'],

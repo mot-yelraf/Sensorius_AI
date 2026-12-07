@@ -1046,7 +1046,7 @@ These shapes are deprecated and should not be treated as canonical:
 
 Both cPyNodus II and III advertise halt support in retained
 `nodus/<device_id>/meta` with `capabilities.halt = true`. Sensorius lists only
-explicit boolean true capabilities in **Halt Device(s)** and rechecks support
+explicit boolean true capabilities in **Device Maintenance → Halt Device** and rechecks support
 before publishing. A physical device is listed once, independently of its
 sensor and switch children.
 
