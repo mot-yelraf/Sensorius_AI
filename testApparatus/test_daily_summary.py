@@ -29,6 +29,10 @@ class _FakeSettings:
 class _FakeLogger:
     def __init__(self):
         self.saved = {}
+        self.plantings = []
+
+    def get_biodynamic_plantings(self):
+        return self.plantings
 
     def get_biodynamic_daily_summary(self, summary_date: str) -> str:
         return self.saved.get(summary_date, "")
@@ -51,8 +55,8 @@ def test_build_summary_text_includes_hints_then_astral(monkeypatch):
                     "dominant_element": "Fire",
                     "dominant_plant_part": "Fruit",
                     "segments": [
-                        {"start": "00:00", "end": "08:07", "sign": "Leo"},
-                        {"start": "08:07", "end": "23:59", "sign": "Virgo"},
+                        {"start": "00:00", "end": "08:07", "sign": "Leo", "plant_part": "Fruit"},
+                        {"start": "08:07", "end": "24:00", "sign": "Virgo", "plant_part": "Root"},
                     ],
                 }
             ],
@@ -67,8 +71,8 @@ def test_build_summary_text_includes_hints_then_astral(monkeypatch):
     text = service.build_summary_text(date(2026, 3, 8))
 
     assert "Biodynamic Hints" in text
-    assert "Suggestion: favor fruiting, seed-setting, and ripening observations." in text
-    assert "prioritize actual plant health" in text
+    assert "Timing: Fruit focus window: 00:00 to 08:07. Check fruit for ripeness" in text
+    assert "Check plant health" in text
     assert "Astral Notes" in text
     assert "Astral location unavailable." in text
     assert "Biodynamic: Leo Moon | Fire / Fruit" in text
@@ -95,13 +99,13 @@ def test_build_hint_lines_supports_stage_lunar_flags_and_plant_state():
         plant_state={"stress": True, "vpd": "2.1"},
     )
 
-    assert "Suggestion: favorable for transplanting, root establishment, and reducing transplant shock." in lines
-    assert any(line.startswith("Timing: descending Moon") for line in lines)
-    assert any(line.startswith("Caution: biodynamic calendars often treat lunar nodes") for line in lines)
-    assert any(line.startswith("Caution: perigee") for line in lines)
-    assert any(line.startswith("Plant Condition: visible or measured stress") for line in lines)
-    assert any(line.startswith("Plant Condition: elevated VPD") for line in lines)
-    assert lines[-1].startswith("Suggestion: prioritize actual plant health")
+    assert "Suggestion: suitable for transplant timing, root establishment checks, and gentle media moisture review." in lines
+    assert any(line.startswith("Timing: Biodynamic tradition associates the descending Moon") for line in lines)
+    assert any(line.startswith("Caution: Traditional Rest period (Lunar node).") for line in lines)
+    assert any(line.startswith("Caution: Traditional Rest period (Perigee).") for line in lines)
+    assert any(line.startswith("Plant Condition: stress is reported") for line in lines)
+    assert any(line.startswith("Plant Condition: VPD is above 1.8") for line in lines)
+    assert lines[-1].startswith("Suggestion: Check plant health")
 
 
 def test_build_hint_lines_falls_back_for_unknown_stage_and_part():
@@ -120,7 +124,7 @@ def test_build_hint_lines_falls_back_for_unknown_stage_and_part():
         {"dominant_sign": "Ophiuchus", "dominant_plant_part": ""},
     )
 
-    assert "Suggestion: favor irrigation timing, canopy recovery, and leafy-growth observations." in leaf_lines
+    assert "Suggestion: Check soil moisture and look for leaf damage before tending greens." in leaf_lines
     assert "Suggestion: use Ophiuchus Moon as a planning cue rather than a rigid rule." in unknown_lines
 
 
@@ -200,7 +204,7 @@ def test_ensure_summary_repairs_transient_location_failure_after_resolution(monk
     service = saiDailySummary.DailySummaryService(settings=_ResolvedSettings(), data_logger=logger)
 
     assert service.ensure_summary_for_date(date(2026, 3, 8)) is True
-    assert "favor root-zone work" in logger.saved["2026-03-08"]
+    assert "Check root crops for harvest readiness" in logger.saved["2026-03-08"]
     assert "location_unavailable" not in logger.saved["2026-03-08"]
 
 
@@ -399,3 +403,94 @@ def test_daily_summary_window_work_feeds_watchdog_while_threaded(monkeypatch):
 
     assert result == 7
     assert len(service.supervisor.feed_calls) >= 2
+
+
+def test_timed_rest_prefers_the_event_window_and_keeps_flower_activity():
+    day = {
+        "date": "2026-03-08",
+        "dominant_plant_part": "Rest",
+        "moon_direction": "ascending",
+        "lunar_events": [{"type": "perigee", "start": "00:00", "end": "13:37"}],
+        "segments": [
+            {"kind": "off", "off_kind": "perigee", "plant_part": "Rest", "start": "00:00", "end": "10:00"},
+            {"kind": "off", "off_kind": "perigee", "plant_part": "Rest", "start": "10:00", "end": "13:37"},
+            {"kind": "sign", "plant_part": "Flower", "start": "13:37", "end": "24:00"},
+        ],
+    }
+
+    hints = saiDailySummary.get_hint_lines_for_day(day)
+
+    assert hints[1].startswith("Caution: Traditional Rest period (Perigee): 00:00 to 13:37.")
+    assert sum(line.startswith("Caution:") for line in hints) == 1
+    assert "Timing: Flower focus window: 13:37 to 24:00. Check which blooms" in hints[2]
+    assert "grafting and picking fruit" in hints[3]
+
+
+def test_due_planting_guidance_uses_all_matching_windows_and_keeps_both_milestones():
+    day = {
+        "date": "2026-03-08",
+        "dominant_plant_part": "Leaf",
+        "segments": [
+            {"plant_part": "Leaf", "start": "00:00", "end": "15:00"},
+            {"plant_part": "Fruit", "start": "15:00", "end": "18:00"},
+            {"kind": "off", "plant_part": "Rest", "start": "18:00", "end": "19:00"},
+            {"plant_part": "Fruit", "start": "19:00", "end": "24:00"},
+        ],
+    }
+    plantings = [
+        {"name": "Carrot", "start_date": "2026-03-10"},
+        {"name": "Cherry tomato", "notes": "Next to basil", "start_method": "seed", "start_date": "2026-03-08",
+         "expected_harvest_date": "2026-03-18"},
+        {"name": "Pepper", "start_date": "2026-03-08", "expected_harvest_date": "2026-03-08"},
+    ]
+
+    hints = saiDailySummary.get_hint_lines_for_day(day, plantings=plantings)
+    plans = [line for line in hints if line.startswith("Plant Plan:")]
+
+    assert plans[0].startswith("Plant Plan: Scheduled for this date: sow Cherry tomato.")
+    assert "Fruit focus window: 15:00 to 18:00 | 19:00 to 24:00." in plans[0]
+    assert "Scheduled for this date: start Pepper." in plans[1]
+    assert "Pepper reaches its expected harvest date" in plans[2]
+    assert "Check ripeness before picking." in plans[2]
+    assert "Carrot is scheduled" in plans[3]
+
+
+def test_full_rest_day_keeps_schedule_and_uses_rest_segment_fallback():
+    hints = saiDailySummary.get_hint_lines_for_day(
+        {
+            "date": "2026-03-08",
+            "dominant_plant_part": "Rest",
+            "moon_direction": "descending",
+            "segments": [
+                {"kind": "off", "plant_part": "Rest", "off_kind": "lunar_node", "start": "00:00", "end": "24:00"},
+            ],
+        },
+        crop_stage="harvest",
+        plantings=[{"name": "Tomato", "start_method": "transplant", "start_date": "2026-03-08"}],
+    )
+
+    assert "Lunar node): 00:00 to 24:00" in hints[1]
+    assert not any(line.startswith(("Timing:", "Suggestion: suitable")) for line in hints)
+    assert "Scheduled for this date: transplant Tomato. No Fruit focus window on this date." in hints[2]
+
+
+def test_legacy_summary_rebuild_keeps_lettuce_harvest_separate_from_root_activity(monkeypatch):
+    target = date(2026, 3, 8)
+    monkeypatch.setattr(
+        saiDailySummary, "get_biodynamic_payload",
+        lambda anchor: {"ok": True, "calendar": [{"date": anchor.isoformat(), "dominant_plant_part": "Root"}]},
+    )
+    logger = _FakeLogger()
+    logger.saved[target.isoformat()] = (
+        "Biodynamic Hints\n" + saiDailySummary.LEGACY_GROUNDING_REMINDER + "\n\nAstral Notes"
+    )
+    logger.plantings = [{"name": "Lettuce", "expected_harvest_date": target.isoformat()}]
+    service = saiDailySummary.DailySummaryService(settings=_FakeSettings(), data_logger=logger)
+
+    assert service.ensure_summary_for_date(target)
+    summary = logger.saved[target.isoformat()]
+    assert "Check root crops for harvest readiness" in summary
+    assert "Lettuce reaches its expected harvest date" in summary
+    assert "Leaf focus does not match this Root day" in summary
+    assert "root crop lifting" not in summary
+    assert not service.ensure_summary_for_date(target)

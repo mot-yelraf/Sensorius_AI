@@ -222,7 +222,7 @@ def test_integrated_assets_use_namespaced_routes_and_dashboard_navigation():
     assert 'id="closeCalendarThemeBtn"' in template
     assert 'target="_blank"' not in template
     assert "window.localStorage" not in javascript
-    assert "if (stageCurrentMonthReport()) window.print();" in javascript
+    assert "if (await stageCurrentMonthReport()) window.print();" in javascript
     assert "function openCalendarThemeView()" in javascript
     assert "function closeCalendarThemeView()" in javascript
     assert 'document.body.classList.contains("calendar-theme-preview-mode")' in javascript
@@ -372,7 +372,7 @@ async def test_integrated_calendar_page_and_month_api_render(monkeypatch):
         "get_biodynamic_payload",
         lambda anchor, *, config: {
             "ok": True,
-            "calendar": [{"date": anchor.isoformat(), "segments": [], "in_month": True}],
+            "calendar": [{"date": anchor.isoformat(), "dominant_plant_part": "Root", "segments": [], "in_month": True}],
             "month_label": "March 2026",
         },
     )
@@ -391,11 +391,12 @@ async def test_integrated_calendar_page_and_month_api_render(monkeypatch):
     app.state.templates = Jinja2Templates(directory=str(root / "ui_templates"))
     router = APIRouter()
     settings = _Settings("winter")
+    logger = _Logger()
     service = calendar_app.register_biodynamic_calendar_routes(
         router,
         app=app,
         settings=settings,
-        data_logger=_Logger(),
+        data_logger=logger,
     )
     service._legacy_import_done = True
     app.include_router(router)
@@ -413,13 +414,27 @@ async def test_integrated_calendar_page_and_month_api_render(monkeypatch):
         assert "<summary>Summary</summary>" in english.text
 
         endpoint = "/api/biodynamic-calendar-app/daily-summary?day=2026-03-01"
+        config, _ = service.location()
+        old_cache_key = (
+            f"calculation-v{core.CALCULATION_IMPLEMENTATION_VERSION}:daily-summary:v2:"
+            f"2026-03-01:{calendar_app._cache_digest([])}"
+        )
+        logger.save_biodynamic_calendar_cache(
+            old_cache_key, service._location_key(config), {"summary_sections": [["Old hints"]]},
+        )
         summary = await client.get(endpoint, headers={"Accept-Language": "fr-FR"})
         assert summary.json() == (await client.get(endpoint)).json()
         assert "Sunrise: 06:45" in summary.json()["summary"]
         assert summary.json()["summary_sections"][1][2] == {
             "text": "Sunrise: {time}", "values": {"time": {"kind": "clock", "value": "06:45", "english": None}},
         }
+        report = await client.get("/api/biodynamic-calendar-app/report-hints?month=2026-03")
+        assert report.json()["hints"]["2026-03-01"] == summary.json()["summary_sections"][0]
         assert summary_builds == [date(2026, 3, 1)]
+        stage_summary = await service.daily_summary_payload(date(2026, 3, 1), config, crop_stage="harvest")
+        assert "root crop lifting" in stage_summary["summary"]
+        assert "root crop lifting" not in (await client.get(endpoint)).json()["summary"]
+        assert summary_builds == [date(2026, 3, 1)] * 2
 
     assert page.status_code == 200
     assert '<a class="dashboard-return" id="dashboardReturn" href="/?dashboard_return=true"' in page.text

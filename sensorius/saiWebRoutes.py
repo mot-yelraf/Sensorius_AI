@@ -4490,6 +4490,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                         for visible_date in visible_dates
                         if daily_summary_service.summary_needs_location_repair(
                             daily_summaries.get(visible_date.isoformat(), "")
+                        ) or daily_summary_service.summary_has_legacy_hints(
+                            daily_summaries.get(visible_date.isoformat(), "")
                         )
                     ]
                     if repair_dates:
