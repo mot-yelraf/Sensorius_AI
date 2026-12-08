@@ -202,6 +202,26 @@ test.describe('French integrated views', () => {
 
   test('calendar translates generated guidance and Astral details', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-09-15T18:00:00Z'));
+    await page.addInitScript(() => { window.print = () => { document.body.dataset.printed = 'true'; }; });
+    const windowMessage = (start, end) => ({
+      text: '{start} to {end}',
+      values: { start: { kind: 'clock', value: start }, end: { kind: 'clock', value: end } },
+    });
+    const hints = [
+      'Biodynamic Hints',
+      {
+        text: 'Caution: Traditional Rest period ({event}): {window}. Defer optional sowing during this window.',
+        values: { event: { kind: 'label', value: 'Perigee' }, window: windowMessage('00:00', '13:37') },
+      },
+      {
+        text: 'Timing: {part} focus window: {window}. {activity}',
+        values: {
+          part: { kind: 'label', value: 'Flower' },
+          window: windowMessage('13:37', '24:00'),
+          activity: { text: 'Check which blooms are ready to pick and look for pollinator activity.', values: {} },
+        },
+      },
+    ];
     await page.route(/\/api\/biodynamic-calendar-app\/calendar(?:\?.*)?$/, route => route.fulfill({ json: {
       ok: true, month_label: 'September 2026', calendar: [{
         date: '2026-09-15', day: 15, in_month: true, is_today: true, sunrise: '06:45',
@@ -210,10 +230,13 @@ test.describe('French integrated views', () => {
     } }));
     await page.route('**/api/biodynamic-calendar-app/daily-summary?*', route => route.fulfill({ json: {
       ok: true, summary: 'Legacy English summary', summary_sections: [
-        ['Biodynamic Hints', 'Suggestion: no biodynamic hint available for this day.'],
+        hints,
         ['Selected Day', { text: 'Date: {date}', values: { date: { kind: 'date', value: '2026-09-15' } } }],
         ['Astral Notes', { text: 'Sunrise: {time}', values: { time: { kind: 'clock', value: '06:45' } } }],
       ],
+    } }));
+    await page.route('**/api/biodynamic-calendar-app/report-hints?*', route => route.fulfill({ json: {
+      ok: true, hints: { '2026-09-15': hints },
     } }));
     await page.goto('/calendar');
     await expect(page).toHaveTitle('Calendrier biodynamique playwright');
@@ -223,10 +246,18 @@ test.describe('French integrated views', () => {
     await expect(page.locator('.range-legend > span')).toHaveText(legendLabels);
     await page.locator('#calendar [data-date="2026-09-15"]').click();
     await page.getByText('Résumé', { exact: true }).click();
-    await expect(page.locator('#dailySummary')).toContainText('Aucun conseil biodynamique');
+    await expect(page.locator('#dailySummary h3')).toHaveText(['Précautions', 'Activités recommandées']);
+    const caution = 'Période de repos traditionnelle (Périgée) : de 0:00 à 13:37';
+    const activity = 'Plage pour les cultures de type Fleur : de 13:37 à 24:00';
+    await expect(page.locator('#dailySummary')).toContainText(caution);
+    await expect(page.locator('#dailySummary')).toContainText(activity);
     await page.getByText('Détails astronomiques', { exact: true }).click();
     await expect(page.locator('.astral-details-body')).toContainText('15 septembre 2026');
     await expect(page.locator('.astral-details-body')).toContainText('Lever du Soleil : 6:45');
+    await page.locator('#printBtn').click();
+    await expect(page.locator('body')).toHaveAttribute('data-printed', 'true');
+    await expect(page.locator('#printReport')).toContainText(caution);
+    await expect(page.locator('#printReport')).toContainText(activity);
   });
 
   test('switch labels fit the slider before and after a live state change', async ({ page }) => {

@@ -670,8 +670,11 @@ not wait for this work. Operators can tune it with:
 
 Month navigation does not generate a daily summary merely because a future
 month is displayed. Detailed guidance is generated when a day is selected and
-then reused from SQLite. Print staging uses already cached guidance and the
-calendar-day fallback instead of launching one background request per day.
+then reused from SQLite. Guidance revisions refresh old summaries as they are
+requested or warmed. Print staging requests guidance for the displayed month
+in one call using the cached calendar intervals and current planting records.
+If the request fails, the report uses any guidance already loaded in the
+browser and the available calendar-day details.
 
 ### Raspberry Pi Report Printer
 

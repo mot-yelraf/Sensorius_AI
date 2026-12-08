@@ -167,6 +167,10 @@ function plantPartIconMarkup(value, className = "day-part-icon") {
 }
 
 function formatTime(value) {
+  if (value === "24:00") {
+    const zero = localeNumber(0);
+    return `${localeNumber(24)}:${zero}${zero}`;
+  }
   const m = String(value || "").match(/^(\d{1,2}):(\d{2})$/);
   if (!m) return "--";
   const date = new Date(Date.UTC(2000, 0, 1, Number(m[1]), Number(m[2])));
@@ -1013,11 +1017,12 @@ async function fetchDailySummary(dayIso) {
   if (!dayIso) {
     return "";
   }
-  if (cacheKeyExists(state.summaryCache, dayIso)) {
-    return state.summaryCache[dayIso];
+  const { summaryCache, summaryRequests } = state;
+  if (cacheKeyExists(summaryCache, dayIso)) {
+    return summaryCache[dayIso];
   }
-  if (cacheKeyExists(state.summaryRequests, dayIso)) {
-    return state.summaryRequests[dayIso];
+  if (cacheKeyExists(summaryRequests, dayIso)) {
+    return summaryRequests[dayIso];
   }
   const request = fetch(`/api/biodynamic-calendar-app/daily-summary?day=${encodeURIComponent(dayIso)}`)
     .then((resp) => resp.json().then((payload) => ({ resp, payload })))
@@ -1025,14 +1030,14 @@ async function fetchDailySummary(dayIso) {
       const summary = resp.ok && payload?.ok
         ? (payload.summary_sections?.length ? payload.summary_sections : String(payload.summary || ""))
         : "Daily summary unavailable.";
-      state.summaryCache[dayIso] = summary;
+      if (resp.ok && payload?.ok) summaryCache[dayIso] = summary;
       return summary;
     })
     .catch(() => "Daily summary unavailable.")
     .finally(() => {
-      delete state.summaryRequests[dayIso];
+      delete summaryRequests[dayIso];
     });
-  state.summaryRequests[dayIso] = request;
+  summaryRequests[dayIso] = request;
   return request;
 }
 
@@ -1110,7 +1115,13 @@ const guidanceGroups = {
   "Plant Attributes": "plants",
 };
 
-function renderDailyGuidance(container, summary) {
+const guidanceHeadings = [
+  ["warnings", "Cautions", "warning"],
+  ["actions", "Recommended activities", ""],
+  ["plants", "Plant guidance", "plants"],
+];
+
+function localizedGuidance(summary) {
   const groups = { actions: [], warnings: [], plants: [], technical: [] };
   for (const line of summaryLines(summary)) {
     const source = typeof line === "string" ? line : line.text;
@@ -1122,6 +1133,11 @@ function renderDailyGuidance(container, summary) {
       groups.technical.push({ source, text: renderSummaryMessage(source, line.values) });
     }
   }
+  return groups;
+}
+
+function renderDailyGuidance(container, summary) {
+  const groups = localizedGuidance(summary);
   const group = (title, items, className = "") => items.length ? `<section class="guidance-group ${className}"><h3>${esc(t(title))}</h3><ul>${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul></section>` : "";
   const astralDetails = groups.technical.map(({ source, text }) => {
     if (["Selected Day", "Biodynamic Influences", "Astral Notes"].includes(source)) {
@@ -1130,9 +1146,7 @@ function renderDailyGuidance(container, summary) {
     return `<span>${esc(text)}</span>`;
   }).join("");
   container.innerHTML = [
-    group("Best actions", groups.actions),
-    group("Cautions", groups.warnings, "warning"),
-    group("Plant guidance", groups.plants, "plants"),
+    ...guidanceHeadings.map(([key, title, className]) => group(title, groups[key], className)),
     groups.technical.length ? `<details class="technical-details" data-runtime-section="calendar-astral-details"><summary>${esc(t("Astral details"))}</summary><div class="astral-details-body">${astralDetails}</div></details>` : "",
   ].join("") || `<div class="empty-list">${esc(t("Daily guidance unavailable."))}</div>`;
 }
@@ -1414,35 +1428,34 @@ function formatPrintDate(value, options = {}) {
 function fallbackHintForDay(day) {
   const segments = Array.isArray(day?.segments) ? day.segments : [];
   const segmentText = segments.map((seg) => {
-    const part = seg.plant_part && seg.plant_part !== "Rest" ? ` / ${seg.plant_part}` : "";
-    return `${seg.start || "--"} to ${seg.end || "--"}: ${seg.off_label || seg.sign || "--"}${part}`;
+    const suffix = seg.plant_part && seg.plant_part !== "Rest" ? t(" ({part})", { part: t(seg.plant_part) }) : "";
+    return t("- {start} to {end}: {label}{suffix}", {
+      start: formatTime(seg.start), end: formatTime(seg.end), label: t(seg.off_label || seg.sign || "--"), suffix,
+    });
   }).join("\n");
   const flags = [
     day?.lunar_node ? "Lunar node" : "",
     day?.perigee ? "Perigee" : "",
     day?.apogee ? "Apogee" : "",
-  ].filter(Boolean).join(", ");
+  ].filter(Boolean).map((flag) => t(flag)).join(", ");
   const lines = [
-    `${day?.dominant_sign || "--"} Moon | ${day?.dominant_element || "--"} / ${day?.dominant_plant_part || "--"}`,
-    day?.moon_direction ? `Moon direction: ${day.moon_direction}` : "",
-    flags ? `Flags: ${flags}` : "",
+    t("Zodiac: {sign} Moon | {element} / {part}", {
+      sign: t(day?.dominant_sign || "--"), element: t(day?.dominant_element || "--"), part: t(day?.dominant_plant_part || "--"),
+    }),
+    day?.moon_direction ? t("Moon Direction: {direction}", { direction: t(day.moon_direction) }) : "",
+    flags ? t("Flags: {flags}", { flags }) : "",
     segmentText,
   ].filter(Boolean);
   return lines.join("\n");
 }
 
 function compactPrintHint(summary, day) {
-  const text = String(summary || "").replace(/^Biodynamic Hints\s*/i, "").trim();
-  return text || fallbackHintForDay(day);
-}
-
-function immediatePrintHints(payload) {
-  return printMonthDays(payload).map((day) => ({
-    day,
-    summary: cacheKeyExists(state.summaryCache, day.date)
-      ? compactPrintHint(state.summaryCache[day.date], day)
-      : fallbackHintForDay(day),
-  }));
+  const groups = localizedGuidance(summary);
+  return [
+    ...guidanceHeadings.filter(([key]) => groups[key].length)
+      .map(([key, title]) => [t(title), ...groups[key]].join("\n")),
+    fallbackHintForDay(day),
+  ].join("\n\n");
 }
 
 function buildPrintCalendar(payload) {
@@ -1581,12 +1594,32 @@ function buildPrintReport(payload, hints) {
   `;
 }
 
-function stageCurrentMonthReport() {
+async function stageCurrentMonthReport() {
   const payload = state.payload || {};
   if (!payload.ok) return false;
   const report = document.getElementById("printReport");
   try {
-    const hints = immediatePrintHints(payload);
+    const days = printMonthDays(payload);
+    let monthHints = {};
+    if (days.length) {
+      const month = days[0].date.slice(0, 7);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const response = await fetch(`/api/biodynamic-calendar-app/report-hints?month=${encodeURIComponent(month)}`, {
+          signal: controller.signal,
+        });
+        if (response.ok) monthHints = (await response.json()).hints || {};
+      } catch {
+        monthHints = {};
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    const hints = days.map((day) => ({
+      day,
+      summary: compactPrintHint(monthHints[day.date] || state.summaryCache[day.date], day),
+    }));
     report.innerHTML = buildPrintReport(payload, hints);
   } catch (err) {
     return false;
@@ -1691,9 +1724,15 @@ document.getElementById("saveNoteBtn").addEventListener("click", async () => {
   await loadCalendar(state.month, state.selectedDate, { refreshRange: false });
 });
 
-document.getElementById("printBtn").addEventListener("click", (ev) => {
+document.getElementById("printBtn").addEventListener("click", async (ev) => {
   ev.preventDefault();
-  if (stageCurrentMonthReport()) window.print();
+  const button = ev.currentTarget;
+  button.disabled = true;
+  try {
+    if (await stageCurrentMonthReport()) window.print();
+  } finally {
+    button.disabled = false;
+  }
 });
 
 const calendarThemeView = document.getElementById("calendarThemeView");

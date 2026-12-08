@@ -2197,7 +2197,12 @@ Integrated calendar fields and controls:
 - **Calendar day cells**: taller cells show centered botanical icons matching the standalone Biodynamic Calendar: garlic for Root, kale for Leaf, sunflower for Flower, grapes for Fruit, and sleeping Zs for Rest. Select a day. The selected day drives the Daily Summary, selected facts, notes, and planting context.
 - **Twelve-Month Overview**: shows a longer planning range assembled from the shared background cache.
 - **Selected Day header**: shows the selected date with its local sunrise and sunset times on the right, followed by its hours of daylight.
-- **Daily Summary**: explains the selected day, including biodynamic focus and relevant timing.
+- **Daily Summary**: puts lunar node and perigee cautions first, then shows
+  recommended activities for the active focus windows in the calendar's
+  timezone. Full Rest days still show scheduled planting work. Plant guidance
+  lists sowing, transplanting, and expected harvests due that day before
+  upcoming reminders. It shows each matching focus window and labels inferred
+  planting stages as estimates. Check ripeness before harvesting.
 - **Midnight rollover**: on the next automatic refresh (normally within one minute), the calendar returns to the current month and selects the new current day in the configured calendar timezone, even if another day was selected. The selected facts, Daily Summary, notes, and planting context update together. Sleeping devices or suspended tabs update when refreshes resume.
 - **Plantings**:
 
@@ -2239,9 +2244,10 @@ appear, use the printer troubleshooting section in the Operations guide.
 
 Daily summaries come from Sensorius' biodynamic summary storage and are
 generated on demand when a day is selected. Browsing future months does not
-generate summaries for their default day. For the current day, the summary may
-include a **24hr Forecast** section if weather forecast data is enabled in
-General Settings.
+generate summaries for their default day. Monthly print reports use the same
+guidance and display language as the on-screen calendar. For the current day,
+the summary may include a **24hr Forecast** section if weather forecast data
+is enabled in General Settings.
 
 <a id="mobile-operations"></a>
 
