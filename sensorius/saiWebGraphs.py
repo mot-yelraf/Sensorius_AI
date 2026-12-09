@@ -506,6 +506,7 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
                     max_points=GRAPH_MAX_POINTS_PER_SERIES,
                 )
             except Exception as e:
+                services.data_logger.record_database_fault(e)
                 printDM(f"[{MODULE}] Error fetching {sid}.{metric_name}: {e}", location=MODULE)
                 return [], []
 
@@ -636,6 +637,7 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
                         )
                         rows = cur2.fetchall()
                 except Exception as e:
+                    services.data_logger.record_database_fault(e)
                     printDM(
                         f"[{MODULE}] sw_events join fetch failed for {sid}::{lab}: {e}",
                         location=MODULE,
@@ -669,7 +671,8 @@ def register_graph_routes(router: APIRouter, *, services: RuntimeServices, setti
                             (series_id, metric_name, since_iso, until_iso),
                         )
                         rows = cur2.fetchall()
-                except Exception:
+                except Exception as e:
+                    services.data_logger.record_database_fault(e)
                     rows = []
 
                 out: list[tuple[str, int]] = []

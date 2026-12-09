@@ -70,6 +70,19 @@ class BiodynamicStorageError(RuntimeError):
     """Report an unavailable biodynamic persistence operation to web callers."""
 
 
+class _FaultReportingConnection(sqlite3.Connection):
+    """Report database faults before a caller handles or suppresses them."""
+
+    def __exit__(self, exc_type, exc, traceback):
+        if isinstance(exc, sqlite3.DatabaseError):
+            self.report_fault(exc)
+        try:
+            return super().__exit__(exc_type, exc, traceback)
+        except sqlite3.DatabaseError as transaction_error:
+            self.report_fault(transaction_error)
+            raise
+
+
 def _biodynamic_storage_error(operation: str, exc: Exception, *, raise_on_error: bool) -> None:
     printDM(f"[{operation}] error: {exc}", location=MODULE)
     if raise_on_error:
@@ -166,6 +179,8 @@ class saiDataLogger:
         self._writer_lock = threading.RLock()   # serialize writers across sensors
         self._consecutive_write_failures = 0
         self._writer_conn = None
+        self._database_fault = None
+        self._database_fault_lock = threading.Lock()
         self.__class__._recovery_instances.add(self)
         self._init_db()
         self._writer_conn = self._open_conn(check_same_thread=False)
@@ -235,10 +250,43 @@ class saiDataLogger:
     @classmethod
     def is_sqlite_corruption_error(cls, exc_or_text) -> bool:
         """Return True when an SQLite error text indicates on-disk corruption."""
+        code = getattr(exc_or_text, "sqlite_errorcode", 0) & 0xff
+        if code in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            return True
         text = str(exc_or_text or "").strip().lower()
         if not text:
             return False
         return any(marker in text for marker in SQLITE_CORRUPTION_MARKERS)
+
+    @classmethod
+    def _database_fault_kind(cls, exc_or_text) -> str | None:
+        if cls.is_sqlite_corruption_error(exc_or_text):
+            return "corruption"
+        code = getattr(exc_or_text, "sqlite_errorcode", 0) & 0xff
+        if code in (sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_READONLY):
+            return "storage"
+        return None
+
+    def record_database_fault(self, exc: Exception) -> None:
+        """Record a storage fault without attempting recovery."""
+        if not isinstance(exc, sqlite3.DatabaseError):
+            return
+        kind = self._database_fault_kind(exc)
+        if kind is not None:
+            self._latch_database_fault(kind, exc)
+
+    def _latch_database_fault(self, kind: str, exc_or_text) -> None:
+        with self._database_fault_lock:
+            previous = self._database_fault
+            if previous and previous["kind"] in (kind, "corruption"):
+                return
+            self._database_fault = {"id": previous["id"] if previous else uuid4().hex, "kind": kind}
+        printDM(f"Database {kind} fault at {self.db_path}: {exc_or_text}", location=MODULE, level="warning")
+
+    def database_fault_snapshot(self) -> dict[str, str] | None:
+        """Return the most serious database fault seen since process startup."""
+        fault = self._database_fault
+        return fault.copy() if fault else None
 
     @classmethod
     def _db_path_supported_for_recovery(cls, db_path: str | os.PathLike) -> bool:
@@ -468,7 +516,14 @@ class saiDataLogger:
         source: str = "",
     ) -> bool:
         """Attempt automatic recovery when an SQLite error indicates corruption."""
-        if not cls.is_sqlite_corruption_error(exc_or_text):
+        kind = cls._database_fault_kind(exc_or_text)
+        if kind is None:
+            return False
+        path_key = cls._db_path_key(db_path)
+        for instance in list(cls._recovery_instances):
+            if cls._db_path_key(instance.db_path) == path_key:
+                instance._latch_database_fault(kind, exc_or_text)
+        if kind != "corruption":
             return False
         return cls.recover_database(
             db_path,
@@ -1289,8 +1344,10 @@ class saiDataLogger:
             conn = sqlite3.connect(
                 self.db_path,
                 timeout=30.0,
-                check_same_thread=check_same_thread
+                check_same_thread=check_same_thread,
+                factory=_FaultReportingConnection,
             )
+            conn.report_fault = self.record_database_fault
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA synchronous=NORMAL;")
             conn.execute("PRAGMA temp_store=FILE;")

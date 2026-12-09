@@ -12,6 +12,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -55,6 +56,46 @@ def test_sqlite_corruption_marker_detection():
     assert saiDataLogger.is_sqlite_corruption_error(sqlite3.DatabaseError("file is not a database"))
     assert saiDataLogger.is_sqlite_corruption_error("malformed database schema")
     assert not saiDataLogger.is_sqlite_corruption_error("database is locked")
+
+
+def test_sensor_id_query_reports_corruption_without_replacing_database(tmp_path, monkeypatch):
+    _reset_recovery_state(monkeypatch)
+    db_path = tmp_path / "sensorius_data.db"
+    query = "SELECT DISTINCT sensor_id FROM readings"
+    with saiDataLogger(db_path) as logger:
+        assert logger.log_readings(None, "test-sensor", {"Temperature": 24.0})
+        assert logger.database_fault_snapshot() is None
+    with closing(sqlite3.connect(db_path)) as conn:
+        plan = conn.execute(f"EXPLAIN QUERY PLAN {query}").fetchall()
+        page_size = conn.execute("PRAGMA page_size").fetchone()[0]
+        index_name = next(step[3].split("INDEX ", 1)[1].split()[0] for step in plan if "INDEX " in step[3])
+        root_page = conn.execute("SELECT rootpage FROM sqlite_schema WHERE name = ?", (index_name,)).fetchone()[0]
+    with db_path.open("r+b") as handle:
+        handle.seek((root_page - 1) * page_size)
+        handle.write(b"\x00")
+
+    with saiDataLogger(db_path) as logger:
+        assert logger.get_available_sensors() == []
+        fault = logger.database_fault_snapshot()
+        assert fault["kind"] == "corruption"
+        assert logger.get_available_sensors() == []
+        assert logger.database_fault_snapshot() == fault
+    assert not _recovery_dirs(tmp_path)
+
+
+def test_database_fault_ignores_lock_and_keeps_id_when_upgraded(tmp_path, monkeypatch):
+    _reset_recovery_state(monkeypatch)
+    with saiDataLogger(tmp_path / "sensorius_data.db") as logger:
+        logger.record_database_fault(sqlite3.OperationalError("database is locked"))
+        assert logger.database_fault_snapshot() is None
+        disk_error = sqlite3.OperationalError("disk I/O error")
+        disk_error.sqlite_errorcode = sqlite3.SQLITE_IOERR_WRITE
+        logger.record_database_fault(disk_error)
+        storage = logger.database_fault_snapshot()
+        assert storage["kind"] == "storage"
+        logger.record_database_fault(sqlite3.DatabaseError("database disk image is malformed"))
+        logger.record_database_fault(disk_error)
+        assert logger.database_fault_snapshot() == {"id": storage["id"], "kind": "corruption"}
 
 
 def test_auto_recovery_can_be_disabled(tmp_path, monkeypatch: pytest.MonkeyPatch):

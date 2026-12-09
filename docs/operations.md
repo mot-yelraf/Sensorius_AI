@@ -729,9 +729,13 @@ between batches and never truncates the WAL from the ingestion path.
 
 ### Automatic Database Recovery
 
-Sensorius attempts best-effort SQLite recovery when the runtime sees corruption
-errors such as `database disk image is malformed`, `file is not a database`, or
-`malformed database schema`.
+Sensorius attempts best-effort SQLite recovery from its existing database
+initialization, connection, and ingestion recovery paths. Corruption observed
+while listing historical sensor IDs is reported without attempting recovery
+from that query. The dashboard displays one dismissible warning for serious
+database faults detected during the current run. See
+[Database faults and recovery](user_guide.md#database-faults-and-recovery)
+for offline checks and repair steps.
 
 The recovery flow preserves the damaged DB family before changing live files:
 

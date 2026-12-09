@@ -2892,6 +2892,51 @@ function finishUpdateGaugesRun(options, result) {
     setTimeout(() => updateGauges(options || {}), 0);
   }
 }
+let dismissedDatabaseFault = '';
+function updateDatabaseFaultToast(fault) {
+  const existing = document.querySelector('.database-fault-toast');
+  if (!fault?.id) {
+    existing?.remove();
+    return;
+  }
+  const message = fault.kind === 'corruption'
+    ? 'Sensorius detected database corruption. Check the database on the host before relying on its history.'
+    : 'Sensorius detected a database storage error. Check disk space, storage permissions, and the database on the host.';
+  if (existing?.dataset.faultId === fault.id) {
+    const text = existing.firstElementChild;
+    if (text.textContent !== message) text.textContent = message;
+    return;
+  }
+  existing?.remove();
+  try {
+    if (sessionStorage.getItem('dismissedDatabaseFault') === fault.id) return;
+  } catch (_) {}
+  if (dismissedDatabaseFault === fault.id) return;
+  const container = window.getToastContainer?.(document.body);
+  if (!container) return;
+  const toast = document.createElement('div');
+  toast.className = 'toast error database-fault-toast';
+  toast.dataset.faultId = fault.id;
+  toast.setAttribute('role', 'alert');
+  const text = document.createElement('p');
+  text.textContent = message;
+  const guide = document.createElement('a');
+  guide.href = 'https://github.com/mot-yelraf/Sensorius_AI/blob/trunk/docs/user_guide.md#database-faults-and-recovery';
+  guide.target = '_blank';
+  guide.rel = 'noopener noreferrer';
+  guide.textContent = 'Database recovery in the User Guide';
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.textContent = 'Dismiss';
+  dismiss.addEventListener('click', () => {
+    dismissedDatabaseFault = fault.id;
+    try { sessionStorage.setItem('dismissedDatabaseFault', fault.id); } catch (_) {}
+    toast.remove();
+  });
+  toast.append(text, guide, dismiss);
+  container.append(toast);
+}
+
 async function updateGauges() {
   const options = arguments.length ? arguments[0] : null;
   const ignoreVisibility = !!(options && options.ignoreVisibility);
@@ -2918,6 +2963,7 @@ async function updateGauges() {
       return await res.json();
     });
     if (!d || typeof d !== 'object' || !d.values || typeof d.values !== 'object' || Array.isArray(d.values)) throw new Error('Invalid dashboard response');
+    updateDatabaseFaultToast(d.database_fault);
     for (const [sid, latest] of Object.entries(d.values || {})) currentValues[sid] = Object.assign({}, latest);
     let pressureContextChanged = false;
     if (Object.prototype.hasOwnProperty.call(d, 'pressure_altitude') && d.pressure_altitude !== pressureAltitude) {

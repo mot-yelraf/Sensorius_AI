@@ -55,6 +55,7 @@
 - [Opening Sensorius](#opening-sensorius)
 - [Where Sensorius Gets Its Information](#where-sensorius-gets-its-information)
 - [Troubleshooting](#troubleshooting)
+  - [Database faults and recovery](#database-faults-and-recovery)
 
 <!-- pdf-contents:end -->
 
@@ -2597,3 +2598,45 @@ If the Biodynamic Calendar is unavailable:
   the timezone in **General Settings > Network Settings**.
 - Confirm the normal Sensorius `/healthz` endpoint responds and that Sensorius can write to its SQLite database.
 - If the calendar is still warming, leave Sensorius running for several minutes and verify the Astral location is complete.
+
+### Database faults and recovery
+
+A database warning on the dashboard means Sensorius detected SQLite corruption
+or a storage problem while accessing its history. A storage error can come
+from a full disk, a read-only filesystem, permissions, or a device I/O error.
+Check available space and the host's logs first. On a Raspberry Pi or Linux
+host, `df -h /home/<user>/Sensorius` shows available space in the **Avail**
+column. Replace the example path with your installation's absolute path.
+
+If the warning reports corruption, or database errors continue after fixing
+the storage problem, recover the database on the machine running Sensorius.
+
+1. Stop Sensorius. For a foreground launch over SSH, press **Ctrl+C** in
+   that session. The active `sensorius_data.db` is normally in the directory
+   you launched the app from. For a systemd install, run
+   `systemctl show sensorius.service -p WorkingDirectory` to find it.
+2. Copy the database and any remaining `-wal`, `-shm`, or `-journal` files
+   together to a separate folder. Keep the damaged original and run SQLite
+   checks on the copy. If the app log says it already recovered or rebuilt
+   the database, also preserve the files in its `database_recovery` folder.
+3. Run `sqlite3 -readonly /absolute/path/to/copy/sensorius_data.db 'PRAGMA integrity_check;'`.
+   A result of `ok` means the copy passed the check. If SQLite reports
+   corruption, prefer a verified full snapshot from before the damage. A
+   weekly history archive covers only its own period.
+4. If a full snapshot is unavailable, try SQLite salvage on the copy. Use
+   a new output path and allow enough space for the recovered database and
+   the intermediate SQL file. Stop if either command reports an error.
+
+   ```bash
+   sqlite3 /absolute/path/to/copy/sensorius_data.db '.recover --ignore-freelist' > /absolute/path/to/salvage.sql &&
+     sqlite3 -bail -cmd '.dbconfig defensive off' /absolute/path/to/recovered.sqlite3 < /absolute/path/to/salvage.sql
+   sqlite3 -readonly /absolute/path/to/recovered.sqlite3 'PRAGMA integrity_check;'
+   ```
+
+5. Check the recovered file's reading count and oldest and newest timestamps.
+   A structurally valid file can still be missing history. Use the
+   [offline restore procedure](operations.md#create-and-restore-a-full-snapshot)
+   to install the verified snapshot or recovered file. After restarting,
+   open older history in Graphum, confirm new readings are being recorded,
+   and check the Sensorius log for further database errors. Keep the rollback
+   copy until these checks pass.

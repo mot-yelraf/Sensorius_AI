@@ -18,6 +18,7 @@ async function loadDashboard(page, response) {
     json: {
       available: [], values: { 'aht-pr-check': { Temperature: response.value } },
       timestamps: { 'aht-pr-check': String(response.value) }, stats: {},
+      database_fault: response.databaseFault,
     },
   }));
   await page.goto('/', { waitUntil: 'load' });
@@ -42,6 +43,28 @@ test('failed updates show a notice and recover on the next successful response',
   await page.evaluate(() => window.updateGauges({ ignoreVisibility: true, ignoreModal: true }));
   await expect(notice).toBeHidden();
   await expect(page.locator('#aht-pr-check_Temperature_val')).toContainText('83.2');
+});
+
+test('database fault shows one dismissible recovery toast across refreshes', async ({ page }) => {
+  const response = { status: 200, value: 83.2, databaseFault: { id: 'fault-1', kind: 'storage' } };
+  await loadDashboard(page, response);
+  const toast = page.locator('.database-fault-toast');
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText('database storage error');
+  const guide = toast.getByRole('link', { name: 'Database recovery in the User Guide' });
+  await expect(guide).toHaveAttribute('href', /user_guide\.md#database-faults-and-recovery$/);
+
+  response.databaseFault.kind = 'corruption';
+  await page.evaluate(() => window.updateGauges({ ignoreVisibility: true, ignoreModal: true }));
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText('database corruption');
+  await toast.getByRole('button', { name: 'Dismiss' }).click();
+  await page.evaluate(() => window.updateGauges({ ignoreVisibility: true, ignoreModal: true }));
+  await expect(toast).toHaveCount(0);
+
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.__updateGaugesFinishedSeq)).toBeGreaterThan(0);
+  await expect(toast).toHaveCount(0);
 });
 
 test('a stalled JSON body times out and releases the refresh lock', async ({ page }) => {
