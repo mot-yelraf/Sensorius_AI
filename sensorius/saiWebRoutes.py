@@ -2178,7 +2178,10 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                     cache=1,
                     sensor_id=(sensor_id or "All"),
                 )
-                return JSONResponse(cached_payload)
+                return JSONResponse({
+                    **cached_payload,
+                    "database_fault": services.data_logger.database_fault_snapshot(),
+                })
 
         if dashboard_return and not json_only:
             cached_dashboard = route_state.dashboard_html.get(dashboard_cache_key)
@@ -3347,7 +3350,10 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 switches_ms=f"{phase_ms.get('switch_view', 0.0):.1f}",
                 extras_ms=f"{phase_ms.get('extras', 0.0):.1f}",
             )
-            return JSONResponse(payload)
+            return JSONResponse({
+                **payload,
+                "database_fault": services.data_logger.database_fault_snapshot(),
+            })
 
         dashboard_switch_controllers = services.switch_controllers
 

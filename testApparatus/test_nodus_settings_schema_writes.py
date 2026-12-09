@@ -4251,10 +4251,17 @@ async def test_dashboard_json_cache_skips_queries_and_expires_after_completion(t
         second = await client.get("/", params={"json_only": "true", "sensor_id": "All"})
         assert first.status_code == second.status_code == 200
         assert second.json() == first.json()
+        assert first.json()["database_fault"] is None
+        assert len(calls) == 1
+        saiWebRoutes.data_logger.record_database_fault(sqlite3.DatabaseError("database disk image is malformed"))
+        cached_with_fault = await client.get("/", params={"json_only": "true"})
+        fault = cached_with_fault.json()["database_fault"]
+        assert fault["kind"] == "corruption"
         assert len(calls) == 1
         offset[0] += saiWebRoutes._DASHBOARD_JSON_CACHE_TTL_SEC + 1.0
         expired = await client.get("/", params={"json_only": "true"})
         assert expired.status_code == 200
+        assert expired.json()["database_fault"] == fault
         assert len(calls) == 2
 
 

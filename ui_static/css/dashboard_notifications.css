@@ -6,5 +6,7 @@
 .toast.error{background:#8b0000}
 .toast.automation-notification-toast{background:#ef8c23;color:#000;cursor:pointer}
 .toast.email-failure-toast{cursor:pointer}
+.database-fault-toast p{margin:0 0 8px}
+.database-fault-toast a{color:inherit;text-decoration:underline;margin-inline-end:12px}
 .onboard-overlay{z-index: 99990}
 .onboard-modal{position:relative; z-index: 99991}
