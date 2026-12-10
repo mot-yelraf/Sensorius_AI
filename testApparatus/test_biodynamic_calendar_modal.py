@@ -109,7 +109,7 @@ def test_biodynamic_calendar_modal_defaults_to_today_when_present():
     assert "<span class='spinner dashboard-card-spinner' aria-hidden='true'></span>" in text
     assert "<div class='bio-main' id='bioCurrentPanel'>" in text
     assert "<div class='bio-daylight' id='bioDaylightLine'></div>" in text
-    assert "<button type='button' class='bio-open-btn' id='bioOpenBtn' aria-label='Open biodynamic calendar' title='View Calendar'>" in text
+    assert "<button type='button' class='bio-open-btn' id='bioOpenBtn' title='View Ponoma'>" in text
     assert "<div class='moon-view-toggle' role='group' aria-label='Moon view mode' title='Local sky view or Reference moon diagram'>" in text
     assert "<button type='button' class='moon-view-btn active' id='moonViewLocal' data-moon-view='local' aria-pressed='true' title='Local sky view or Reference moon diagram'>{tr('Local')}</button>" in text
     assert "<button type='button' class='moon-view-btn' id='moonViewReference' data-moon-view='reference' aria-pressed='false' title='Local sky view or Reference moon diagram'>{tr('Ref')}</button>" in text

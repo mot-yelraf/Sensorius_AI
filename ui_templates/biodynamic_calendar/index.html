@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ calendar_text('Biodynamic Calendar') }}{% if app_version %} {{ app_version }}{% endif %}</title>
+  <title>Ponoma{% if app_version %} {{ app_version }}{% endif %}</title>
   <link rel="icon" type="image/png" sizes="512x512" href="/ui_static/biodynamic_calendar/bd-calendar-icon-512.png?v={{ app_version }}">
   <link rel="icon" type="image/svg+xml" href="/ui_static/biodynamic_calendar/favicon.svg?v={{ app_version }}">
   <link rel="stylesheet" href="/ui_static/biodynamic_calendar/app.css?v={{ app_version }}">
@@ -17,7 +17,7 @@
   <main class="page">
     <header class="standalone-app-header">
       <div class="header-title-group">
-        <h1>{{ calendar_text('Biodynamic Calendar') }}{% if app_version %} <span class="title-version">{{ app_version }}</span>{% endif %}</h1>
+        <h1 title="Pomona (/pəˈmoʊnə/, Latin: [poːˈmoːna]) was a goddess of fruit trees, fruitful abundance, plenty, gardens, and orchards in ancient Roman religion and myth.&#10;— Wikipedia, ‘Pomona (mythology)’">Ponoma{% if app_version %} <span class="title-version">{{ app_version }}</span>{% endif %}</h1>
         <div id="headerDate" class="header-date">Today</div>
         <div class="header-meta">
           <button id="printBtn" class="header-report" type="button" aria-label="Print monthly report">
@@ -62,6 +62,7 @@
           <div class="nav">
             <button id="prevBtn" type="button">&larr;</button>
             <div>
+              <h2 class="calendar-subheading">{{ calendar_text('A Maria Thun Biodynamic Calendar') }}</h2>
               <div id="monthLabel" class="month">--</div>
               <div id="summaryLine" class="summary-line">Set location to load calendar.</div>
             </div>

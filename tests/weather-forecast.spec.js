@@ -12,6 +12,9 @@ for (const budget of cardBudgets) {
     for (const units of ['Metric', 'Imperial']) {
       const response = await page.goto(`/weather-forecast?units=${units}`, { waitUntil: 'domcontentloaded' });
       expect(response.ok()).toBe(true);
+      const caelusIcon = page.getByRole('img', { name: 'Caelus', exact: true });
+      await expect(caelusIcon).toBeVisible();
+      await expect(caelusIcon).toHaveAttribute('title', /primordial god of the sky in Roman mythology[\s\S]*— Wikipedia, ‘Caelus’$/);
       const card = page.locator('.forecast-panel');
       await expect(card).not.toContainText('Updated from');
       await expect(card.getByRole('button', { name: '6-day details' })).toHaveCount(0);

@@ -1101,6 +1101,13 @@ button:disabled:hover {
   gap: 12px;
 }
 
+.calendar-subheading {
+  margin: 0 0 2px;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
 .month {
   text-align: center;
   font-size: 1.68rem;

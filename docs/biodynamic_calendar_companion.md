@@ -6,7 +6,8 @@ companion service.
 
 ## Current Behavior
 
-The dashboard **Calendar** button opens the full-screen calendar at:
+The dashboard **PONOMA** button opens the full-screen Ponoma calendar at
+the following URL.
 
 ```text
 http://<sensorius-host>:8000/calendar

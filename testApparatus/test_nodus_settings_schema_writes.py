@@ -5348,9 +5348,8 @@ def test_dashboard_biodynamic_calendar_card_has_calendar_button():
 
     assert "Biodynamic Calendar</div>" in html
     assert "class='bio-open-btn' id='bioOpenBtn'" in html
-    assert "aria-label='Open biodynamic calendar'" in html
-    assert "title='View Calendar'" in html
-    assert "<span class='bio-open-btn-label'>Calendar</span>" in html
+    assert "title='View Ponoma'" in html
+    assert "<span class='bio-open-btn-label'>PONOMA</span>" in html
     assert "<div class='bio-daylight' id='bioDaylightLine'></div>" in html
     assert "daylightEl.textContent = '';" in html
     assert ".bio-open-btn{display:inline-flex;" in html
