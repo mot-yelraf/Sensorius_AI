@@ -49,7 +49,7 @@
 - [Sensorius Graphum](#sensorius-graphum)
 - [Severe Weather (US NWS)](#severe-weather-us-nws)
 - [Caelus Weather Forecast](#caelus-weather-forecast)
-- [Biodynamic Calendar Features](#biodynamic-calendar-features)
+- [Ponoma Features](#ponoma-features)
 - [Mobile Operations](#mobile-operations)
 - [Good Operating Habits](#good-operating-habits)
 - [Opening Sensorius](#opening-sensorius)
@@ -157,9 +157,8 @@ click anywhere on that graphic to reload the current dashboard view.
 
    This tile summarizes the current observer-local biodynamic period. It shows
    the date, Moon zodiac sign, associated element and plant
-   part, and the current sign's time window. Select **Calendar** to open the
-   full Biodynamic Calendar for month planning, day summaries, guidance, notes,
-   and reports.
+   part, and the current sign's time window. Select **PONOMA** to open the
+   biodynamic calendar, planting planner, daily guidance, notes, and reports.
 
 2. The **Lunar Calendar Tile**.
 
@@ -2170,15 +2169,20 @@ relative humidity minimum–maximum, wind minimum–maximum, and rain or snow ch
 directly in the daily tiles. Temperature and wind follow the selected display
 units. These details fit within the existing forecast card.
 
+<!-- pdf-keep-together:start -->
+
 <a id="biodynamic-calendar-features"></a>
+<a id="ponoma-features"></a>
 
-## Biodynamic Calendar Features
+## Ponoma Features
 
-![Current Biodynamic Calendar overview using the Autumn theme](<../assets/screenshots/biodynamic-calendar-overview.png>)
+Open Ponoma with the **PONOMA** button on the Sensorius dashboard.
 
-The integrated application provides:
+![Ponoma in the Autumn theme, showing the biodynamic calendar, Moon Attributes, Planetary Aspects, and selected-day tools](<../assets/screenshots/biodynamic-calendar-overview.png>)
 
-- A full-screen Maria Thun based Biodynamic Calendar UI.
+<!-- pdf-keep-together:end -->
+
+- A Maria Thun biodynamic calendar that shows the Moon's zodiac sign, element, and plant focus for each day.
 - Moon Attributes panel with lunar direction, distance, declination, and eclipse information.
 - Planetary Aspects panel with current major aspects and planet zodiac placements from Skyfield.
 - Sensorius-managed Astral location and timezone.
@@ -2191,7 +2195,7 @@ The integrated application provides:
   Automatic rotation available as a separate control.
   **Return to Calendar** restores the saved calendar theme.
 
-Integrated calendar fields and controls:
+Ponoma fields and controls:
 
 - **Location**: comes from the Astral and Time sections in Sensorius General Settings. Change it there to invalidate and rebuild calendar data.
 - **Previous / Next month arrows**: move the main month calendar.

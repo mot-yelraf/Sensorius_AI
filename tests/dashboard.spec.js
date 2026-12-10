@@ -309,7 +309,16 @@ test('renders the integrated Biodynamic Calendar and exercises its user workflow
     await route.continue();
   });
 
-  await page.goto('/calendar', { waitUntil: 'domcontentloaded' });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'PONOMA', exact: true }).click();
+  await expect(page).toHaveURL(/\/calendar$/);
+  await expect(page).toHaveTitle(/^Ponoma\b/);
+  const ponomaHeading = page.getByRole('heading', { level: 1, name: /^Ponoma\b/ });
+  await expect(ponomaHeading).toBeVisible();
+  await expect(ponomaHeading).toHaveAttribute('title',
+    'Pomona (/pəˈmoʊnə/, Latin: [poːˈmoːna]) was a goddess of fruit trees, fruitful abundance, plenty, gardens, and orchards in ancient Roman religion and myth.\n' +
+    '— Wikipedia, ‘Pomona (mythology)’');
+  await expect(page.getByRole('heading', { level: 2, name: 'A Maria Thun Biodynamic Calendar' })).toBeVisible();
   await expect(page.locator('#calendar .bio-day')).toHaveCount(42);
   await expect(page.locator('#monthLabel')).toHaveText('September 2026');
   await page.locator('#calendar [data-date="2026-09-15"]').click();

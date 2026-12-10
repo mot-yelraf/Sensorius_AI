@@ -239,8 +239,8 @@ test.describe('French integrated views', () => {
       ok: true, hints: { '2026-09-15': hints },
     } }));
     await page.goto('/calendar');
-    await expect(page).toHaveTitle('Calendrier biodynamique playwright');
-    await expect(page.getByRole('heading', { name: 'Calendrier biodynamique playwright' })).toBeVisible();
+    await expect(page).toHaveTitle('Ponoma playwright');
+    await expect(page.getByRole('heading', { name: 'Ponoma playwright' })).toBeVisible();
     const legendLabels = ['Racine', 'Feuille', 'Fleur', 'Fruit', 'Repos', 'Transition'];
     await expect(page.locator('.calendar-legend:not(.range-legend) > span')).toHaveText(legendLabels);
     await expect(page.locator('.range-legend > span')).toHaveText(legendLabels);
