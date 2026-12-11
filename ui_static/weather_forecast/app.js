@@ -8,6 +8,11 @@
 
   function localizeForecastDates(root = document) {
     if (region === "en-US") return;
+    const title = root.querySelector("[data-forecast-heading-date]");
+    if (title) {
+      const date = formatForecastDate(title.dateTime, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+      if (date) title.textContent = t("Forecast for {date}", { date });
+    }
     root.querySelectorAll("[data-forecast-date]").forEach((heading) => {
       const label = formatForecastDate(heading.dataset.forecastDate, { weekday: "short", month: "short", day: "numeric" });
       if (label) heading.textContent = label;
@@ -195,14 +200,30 @@
     return value == null ? "—" : String(value);
   }
 
+  function renderObservationTime(panel, timestamp) {
+    const time = panel.querySelector("[data-readings-time]");
+    const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp || "");
+    const observed = new Date(timestamp && !hasOffset ? `${timestamp}Z` : timestamp || "");
+    time.hidden = !Number.isFinite(observed.getTime());
+    if (time.hidden) {
+      time.removeAttribute("datetime");
+      time.textContent = "";
+      return;
+    }
+    const timeZone = hasOffset ? panel.dataset.stationTimezone : "UTC";
+    const date = localeDate(observed, {timeZone, year: "numeric", month: "short", day: "numeric"});
+    const clock = localeDate(observed, {timeZone, hour: "numeric", minute: "2-digit"});
+    time.dateTime = timestamp;
+    time.textContent = `${date} · ${clock}`;
+  }
+
   function renderCurrentReadings(payload) {
     window.dispatchEvent(new CustomEvent("caelus-readings", {detail: payload}));
     const panel = document.querySelector("[data-current-readings]");
     if (!panel) return;
     const metrics = Array.isArray(payload.display_metrics) ? payload.display_metrics : [];
     const primary = metrics[0];
-    const sensorName = payload.sensor_id || t("Sensor not selected");
-    panel.querySelector("[data-readings-sensor]").textContent = payload.location || sensorName;
+    panel.querySelector("[data-readings-sensor]").textContent = payload.sensor_label || payload.sensor_id || t("Sensor not selected");
     panel.querySelector("[data-readings-badge]").textContent = payload.ok ? "Live" : "Waiting";
     panel.querySelector("[data-readings-primary-value]").textContent = displayReading(primary?.value);
     panel.querySelector("[data-readings-primary-unit]").textContent = primary?.unit || "";
@@ -231,10 +252,7 @@
       row.append(name, value);
       list.append(row);
     });
-    const footer = panel.querySelector("[data-readings-footer]");
-    footer.classList.toggle("is-live", Boolean(payload.ok));
-    footer.classList.toggle("is-waiting", !payload.ok);
-    panel.querySelector("[data-readings-status]").textContent = payload.ok ? "Station reporting" : "Sensor standing by";
+    renderObservationTime(panel, payload.timestamp);
     const battery = panel.querySelector('[data-readings-battery]');
     battery.hidden = !(payload.is_ecowitt || payload.is_weewx || payload.is_acurite || payload.is_usb_weather);
     const batteryStatus = ['OK', 'LOW'].includes(payload.battery_status) ? payload.battery_status : 'UNKNOWN';
@@ -242,17 +260,6 @@
     batteryIcon.src = `/ui_static/icons/battery-${batteryStatus.toLowerCase()}.svg`;
     batteryIcon.alt = batteryIcon.title = `Battery Status: ${batteryStatus}`;
     panel.dataset.refreshIntervalSec = String(payload.refresh_interval_sec || 60);
-    const subtitle = document.getElementById("stationSubtitle");
-    if (subtitle && payload.ok) {
-      subtitle.replaceChildren(document.createTextNode(`${sensorName} · Last observation `));
-      const time = document.createElement("time");
-      time.dateTime = payload.timestamp || "";
-      const observed = new Date(payload.timestamp || "");
-      time.textContent = Number.isNaN(observed.valueOf())
-        ? "just now"
-        : observed.toLocaleString([], {year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
-      subtitle.append(time);
-    }
   }
 
   let readingsTimer = 0;
@@ -374,8 +381,9 @@
     forecastTimer = window.setTimeout(refreshHourlyForecast, delay + 50);
   }
 
-  const initialReadingsInterval = Math.max(15, Math.min(3600,
-    Number(document.querySelector("[data-current-readings]")?.dataset.refreshIntervalSec) || 60));
+  const initialReadings = document.querySelector("[data-current-readings]");
+  if (initialReadings) renderObservationTime(initialReadings, initialReadings.querySelector("[data-readings-time]").dateTime);
+  const initialReadingsInterval = Math.max(15, Math.min(3600, Number(initialReadings?.dataset.refreshIntervalSec) || 60));
   readingsTimer = window.setTimeout(refreshCurrentReadings, initialReadingsInterval * 1000);
   scheduleHourlyForecast();
 

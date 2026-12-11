@@ -1,6 +1,6 @@
 import {test, expect} from '@playwright/test';
 
-test('dashboard places the megaphone beside the graphic and Settings below it', async ({page}) => {
+test('dashboard announcement playback and General Settings work below the graphic', async ({page}) => {
   let available = false;
   let playRequests = 0;
   await page.route('**/announcements/availability', route => route.fulfill({json: {available}}));
@@ -18,10 +18,8 @@ test('dashboard places the megaphone beside the graphic and Settings below it', 
   const gear = page.getByRole('link', {name: 'Open General Settings'});
   const settings = await gear.boundingBox();
   expect(clock.y + clock.height).toBeLessThanOrEqual(brand.y);
-  expect(brand.x + brand.width).toBeLessThanOrEqual(speaker.x);
-  expect(Math.abs(speaker.y + speaker.height / 2 - (brand.y + brand.height / 2))).toBeLessThan(2);
+  expect(brand.y + brand.height).toBeLessThanOrEqual(speaker.y);
   expect(brand.y + brand.height).toBeLessThanOrEqual(settings.y);
-  expect(Math.abs(settings.x + settings.width / 2 - (brand.x + brand.width / 2))).toBeLessThan(2);
   await expect(megaphone).toBeDisabled();
   await expect(megaphone).toHaveCSS('filter', 'grayscale(1)');
   await megaphone.evaluate(button => button.click());

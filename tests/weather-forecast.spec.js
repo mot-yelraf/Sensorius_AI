@@ -16,6 +16,7 @@ for (const budget of cardBudgets) {
       await expect(caelusIcon).toBeVisible();
       await expect(caelusIcon).toHaveAttribute('title', /primordial god of the sky in Roman mythology[\s\S]*— Wikipedia, ‘Caelus’$/);
       const card = page.locator('.forecast-panel');
+      await expect(card.locator('[data-forecast-heading-date]')).toHaveText('Forecast for Wednesday, September 9 2026');
       await expect(card).not.toContainText('Updated from');
       await expect(card.getByRole('button', { name: '6-day details' })).toHaveCount(0);
       await expect(card.locator('.forecast-synopsis')).toContainText('then rain showers around 8 PM');
@@ -117,20 +118,34 @@ for (const width of [1440, 390]) {
 }
 
 
-test('thermal current readings refresh and clear when the selection changes', async ({ page }) => {
+test('current readings show the station ID and measurement time through live updates', async ({ page }) => {
   await page.clock.install();
-  let thermal = [{ key: 'feels_like', name: 'Feels Like', value: 37.3, unit: '°F' }, { key: 'wind_chill', name: 'Wind Chill', value: null, unit: '°F' }];
-  await page.route('**/api/weather-forecast-app/current-readings', route => route.fulfill({ json: {
-    ok: true, sensor_id: 'weewx-station', is_weewx: true,
+  let payload = {
+    ok: true, sensor_id: 'ecowitt-f85b1b51804c', sensor_label: 'ECOWITT-51804C', is_ecowitt: true,
+    location: 'Weather Station', timestamp: '2026-09-09T16:24:00Z',
     display_metrics: [{ name: 'Temperature_F', value: 39.9, unit: '°F' }],
-    thermal_metrics: thermal, refresh_interval_sec: 60,
-  } }));
-  await page.goto('/weather-forecast?thermal=true');
+    thermal_metrics: [{ key: 'feels_like', name: 'Feels Like', value: 37.3, unit: '°F' }, { key: 'wind_chill', name: 'Wind Chill', value: null, unit: '°F' }],
+    refresh_interval_sec: 60,
+  };
+  await page.route('**/api/weather-forecast-app/current-readings', route => route.fulfill({ json: payload }));
+  await page.goto('/weather-forecast?thermal=true&station=ecowitt-f85b1b51804c');
+  const sensor = page.locator('[data-readings-sensor]');
+  const footer = page.locator('[data-readings-footer]');
+  const measurementTime = footer.locator('time[data-readings-time]');
   const current = page.locator('[data-readings-thermal]');
+  await expect(page.locator('.station-intro')).not.toContainText('Last observation');
+  await expect(sensor).toHaveText('ECOWITT-51804C');
+  await expect(measurementTime).toHaveText('Sep 9, 2026 · 9:00 AM');
   await page.clock.fastForward(61000);
   await expect(current).toHaveText('Feels Like37.3 °FWind Chill—');
-  thermal = [];
+  await expect(sensor).toHaveText('ECOWITT-51804C');
+  await expect(measurementTime).toHaveText('Sep 9, 2026 · 10:24 AM');
+  await expect(measurementTime).toHaveAttribute('datetime', payload.timestamp);
+  await expect(footer).not.toContainText('Station reporting');
+  payload = { ok: false, sensor_id: 'aht-local', location: 'Greenhouse', display_metrics: [] };
   await page.clock.fastForward(61000);
+  await expect(sensor).toHaveText('aht-local');
+  await expect(measurementTime).toBeHidden();
   await expect(current).toBeHidden();
   await expect(current).toBeEmpty();
 });

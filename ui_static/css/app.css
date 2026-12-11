@@ -357,7 +357,6 @@ body.dashboard-page #sensor_header{
   display:flex;
   align-items:center;
   justify-content:center;
-  gap:12px;
   margin:5px auto;
   padding:0;
   background:none;
@@ -383,6 +382,12 @@ body.dashboard-page #sensor_header{
   border-radius:12px;
 }
 
+.dashboard-header-actions{
+  display:flex;
+  justify-content:center;
+  gap:12px;
+  margin-bottom:5px;
+}
 .dashboard-header-action{
   display:inline-flex;
   align-items:center;
@@ -397,10 +402,6 @@ body.dashboard-page #sensor_header{
   text-decoration:none;
   font-size:1.2rem;
 }
-.dashboard-settings{
-  width:56px;
-  margin:0 auto 5px;
-}
 .dashboard-announcements{
   padding:0;
   cursor:pointer;
@@ -413,7 +414,7 @@ body.dashboard-page #sensor_header{
   /* Match the moon card's 206px content, padding, and border. */
   body.dashboard-page{--dashboard-header-width:calc(206px + 1.1rem + 2px)}
   body.dashboard-page #moonBox{width:var(--dashboard-header-width);margin-inline:auto}
-  body.dashboard-page #sensor_header{gap:8px}
+  .dashboard-header-actions{gap:8px}
   .dashboard-header-action{flex-shrink:1;min-width:32px}
 }
 

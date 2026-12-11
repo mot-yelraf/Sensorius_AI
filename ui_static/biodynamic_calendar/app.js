@@ -167,10 +167,6 @@ function plantPartIconMarkup(value, className = "day-part-icon") {
 }
 
 function formatTime(value) {
-  if (value === "24:00") {
-    const zero = localeNumber(0);
-    return `${localeNumber(24)}:${zero}${zero}`;
-  }
   const m = String(value || "").match(/^(\d{1,2}):(\d{2})$/);
   if (!m) return "--";
   const date = new Date(Date.UTC(2000, 0, 1, Number(m[1]), Number(m[2])));
@@ -1375,7 +1371,10 @@ function render(options = {}) {
     return;
   }
   const cur = payload.current || {};
-  summaryLine.textContent = cur.sign ? `${cur.sign} Moon | ${cur.element || "--"} / ${cur.plant_part || "--"} | ${cur.window_start_hm || "--"} to ${cur.window_end_hm || "--"}` : "Unavailable";
+  const currentWindow = t("{start} to {end}", {
+    start: formatTime(cur.window_start_hm), end: formatTime(cur.window_end_hm),
+  });
+  summaryLine.textContent = cur.sign ? `${cur.sign} Moon | ${cur.element || "--"} / ${cur.plant_part || "--"} | ${currentWindow}` : "Unavailable";
   let html = weekdays.map((label) => `<div class="weekday">${label}</div>`).join("");
   html += days.map((day) => {
     const classes = ["bio-day"];

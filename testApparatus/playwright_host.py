@@ -347,7 +347,7 @@ def weather_forecast(request: Request, units: str = "Metric", native: bool = Fal
         ).current_readings()
     return templates.TemplateResponse(request, "weather_forecast/index.html", {
         "settings": {"theme": "pollinator", "theme_class": "pollinator"},
-        "location": {"name": "Greenhouse", "latitude": 39.7, "longitude": -104.9},
+        "location": {"name": "Greenhouse", "latitude": 39.7, "longitude": -104.9, "timezone": "America/Denver"},
         "latest": latest, "moon": {"updated_at": start.isoformat()},
         "forecast": forecast, "display_locale": locale, "app_version": "playwright",
     }, headers=locale.headers())

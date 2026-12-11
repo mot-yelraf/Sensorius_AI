@@ -82,9 +82,8 @@ The dashboard is the main operating view. It is where you check current conditio
 Sensor names, locations, metrics, switch channels, forecast source, selected
 theme, and displayed values vary by installation.
 
-The clock appears above the Sensorius image. The full-screen graph is to the
-left, the announcement megaphone is to the right, and the General Settings gear
-is below the image.
+The clock appears above the Sensorius image. A row below the image shows the
+General Settings gear, Graphum icon, and announcement megaphone from left to right.
 
 The dashboard presents:
 ### Interface Icons
@@ -2092,7 +2091,8 @@ above 3 mph (4.83 km/h). Missing or invalid inputs and inapplicable Wind Chill
 show **—**. Gateway and indoor temperature readings do not qualify. These
 estimates are calculated for the Caelus display without adding stored readings.
 
-Today's forecast includes a compact **Historical Min, Max, Avg** section
+The forecast tile is headed **Forecast for Wednesday, September 9 2026**, for
+example, using the forecast's local date. It includes a compact **Historical Min, Max, Avg** section
 beneath its expected ranges, with temperature, RH, wind, and rain in the same
 column order. These are statistics for the same calendar date at the hub's
 Astral location, using Open-Meteo/ERA5 historical data independently of the
@@ -2149,10 +2149,12 @@ and do not suppress the remaining lunar, seasonal, eclipse, or solar details.
 
 Current Readings displays the selected sensor's configured **Display Metrics**
 in their saved order, including their standard Sensorius units, and identifies
-the source by its configured sensor **Location**. This allows a
+the source by its sensor ID. Ecowitt IDs use the same short form as the
+Sensorius dashboard. This allows a
 weather station, a Nodus environmental sensor, or a WeeWX station with fewer
 metrics to use the same full-screen view without requiring weather-only metric
-names. For Ecowitt and WeeWX stations, the bottom-right footer shows Battery
+names. The bottom-left footer shows the date and time of the latest measurement
+in the station's timezone. For Ecowitt and WeeWX stations, the bottom-right footer shows Battery
 Status using the same OK, low, or unknown indicator as the dashboard.
 While Caelus remains open, Current Readings follows the selected sensor's
 collection interval (normally 60 seconds for Nodus and the configured polling
@@ -2202,6 +2204,7 @@ Ponoma fields and controls:
 - **Calendar day cells**: taller cells show centered botanical icons matching the standalone Biodynamic Calendar: garlic for Root, kale for Leaf, sunflower for Flower, grapes for Fruit, and sleeping Zs for Rest. Select a day. The selected day drives the Daily Summary, selected facts, notes, and planting context.
 - **Twelve-Month Overview**: shows a longer planning range assembled from the shared background cache.
 - **Selected Day header**: shows the selected date with its local sunrise and sunset times on the right, followed by its hours of daylight.
+- Calendar time ranges follow your regional clock format. In US English, a window that spans the full calendar day reads **12:00 AM to 12:00 AM**.
 - **Daily Summary**: puts lunar node and perigee cautions first, then shows
   recommended activities for the active focus windows in the calendar's
   timezone. Full Rest days still show scheduled planting work. Plant guidance
@@ -2283,9 +2286,9 @@ The dashboard is the starting point for readings, settings, and history.
 
 - Tap the **Sensorius AI image** at the top to refresh the app. Save any pending
   settings changes before refreshing.
-- Tap the **graph icon to the left** of the image to open Sensorius Graphum.
-  Tap the **gear to the right** to open General Settings. A gear beside a sensor
-  or switch opens settings for that device.
+- Below the image, tap the **gear** to open General Settings, the **graph icon**
+  to open Sensorius Graphum, or the **megaphone** to play announcements. A gear
+  beside a sensor or switch opens settings for that device.
 - Swipe up to see sensor groups and switch tiles farther down the dashboard.
   Use **Display Device By** to narrow the display, or choose
   **All Locations** to restore the complete view.

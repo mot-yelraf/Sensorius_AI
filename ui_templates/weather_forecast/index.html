@@ -42,29 +42,31 @@
           <button type="button" class="caelus-theme-trigger" data-open-caelus-theme aria-label="Preview Caelus themes">Theme</button>
         </div>
         <h1 id="station-title">{{ location.name or forecast_text('Your weather, alive.') }}</h1>
-        <p class="station-subtitle" id="stationSubtitle">
-          {% if latest.ok %}{{ latest.sensor_id }} · Last observation <time datetime="{{ latest.timestamp }}">{{ latest_observation_time }}</time>
-          {% elif settings.sensor_id %}Waiting for readings from {{ settings.sensor_id }}
-          {% else %}Choose a Current Readings sensor in Integrations → Weather Forecast{% endif %}
-        </p>
       </div>
     </section>
 
     <section class="conditions-row" id="conditions" aria-label="{{ forecast_text('Weather overview') }}">
-      <article class="glass-card readings-panel" data-current-readings data-refresh-interval-sec="{{ latest.refresh_interval_sec | default(60) }}">
-        <div class="card-heading"><div><p class="eyebrow">{{ forecast_text('Current readings') }}</p><h2 data-readings-sensor>{{ latest.location or latest.sensor_id or forecast_text('Sensor not selected') }}</h2></div><span class="weather-badge" data-readings-badge>{{ 'Live' if latest.ok else 'Waiting' }}</span></div>
+      <article class="glass-card readings-panel" data-current-readings data-refresh-interval-sec="{{ latest.refresh_interval_sec | default(60) }}" data-station-timezone="{{ location.timezone | default('UTC') }}">
+        <div class="card-heading"><div><p class="eyebrow">{{ forecast_text('Current readings') }}</p><h2 data-readings-sensor>{{ latest.sensor_label or latest.sensor_id or forecast_text('Sensor not selected') }}</h2></div><span class="weather-badge" data-readings-badge>{{ 'Live' if latest.ok else 'Waiting' }}</span></div>
         {% set display_metrics = latest.display_metrics | default([]) %}
         {% set primary_metric = display_metrics[0] if display_metrics else none %}
         <div class="reading-hero"><div class="weather-symbol compact-symbol" aria-hidden="true"><span class="symbol-sun"></span><span class="symbol-cloud"></span></div><div class="reading-primary"><span class="temperature-number" data-readings-primary-value>{{ reading(primary_metric.value if primary_metric else none) }}</span><span class="temperature-unit" data-readings-primary-unit>{{ primary_metric.unit if primary_metric else '' }}</span><p data-readings-primary-name>{{ forecast_text(primary_metric.name if primary_metric else 'No Display Metrics configured') }}</p><div class="current-thermal" data-readings-thermal{% if not latest.thermal_metrics %} hidden{% endif %}>{% for metric in latest.thermal_metrics | default([]) %}<div><span>{{ forecast_text(metric.name) }}</span><strong>{{ reading(metric.value, ' ' ~ metric.unit) }}</strong></div>{% endfor %}</div></div></div>
         <div class="current-reading-list" data-readings-list>
           {% for metric in display_metrics[1:] %}<div><span>{{ forecast_text(metric.name) }}</span><strong>{{ reading(metric.value, (' ' ~ metric.unit) if metric.unit else '') }}</strong></div>{% endfor %}
         </div>
-        <footer class="station-state readings-footer {{ 'is-live' if latest.ok else 'is-waiting' }}" data-readings-footer><span class="status-dot"></span><span data-readings-status>{{ 'Station reporting' if latest.ok else 'Sensor standing by' }}</span><span class="readings-battery" data-readings-battery{% if not (latest.is_ecowitt or latest.is_weewx or latest.is_acurite or latest.is_usb_weather) %} hidden{% endif %}>Battery Status <img data-battery-icon src="/ui_static/icons/battery-{{ (latest.battery_status | default('UNKNOWN')).lower() }}.svg" alt="Battery Status: {{ latest.battery_status | default('UNKNOWN') }}" title="Battery Status: {{ latest.battery_status | default('UNKNOWN') }}" width="26" height="18"></span></footer>
+        <footer class="readings-footer" data-readings-footer>
+          <time data-readings-time{% if latest.timestamp %} datetime="{{ latest.timestamp }}"{% endif %}{% if not latest_observation_time %} hidden{% endif %}>{{ latest_observation_time | default('') }}</time>
+          <span class="readings-battery" data-readings-battery{% if not (latest.is_ecowitt or latest.is_weewx or latest.is_acurite or latest.is_usb_weather) %} hidden{% endif %}>Battery Status <img data-battery-icon src="/ui_static/icons/battery-{{ (latest.battery_status | default('UNKNOWN')).lower() }}.svg" alt="Battery Status: {{ latest.battery_status | default('UNKNOWN') }}" title="Battery Status: {{ latest.battery_status | default('UNKNOWN') }}" width="26" height="18"></span>
+        </footer>
       </article>
 
       {% set severe = forecast.severe_weather | default({}) %}
       <article class="glass-card forecast-panel{{ ' severe-weather-active' if severe.active else '' }}">
-        <div class="card-heading"><div><p class="eyebrow">{{ forecast_text("Today’s forecast") }}</p><h2>{{ forecast.condition }}</h2></div><span class="provider-label">{{ forecast.provider_label }}</span></div>
+        <div class="card-heading forecast-card-heading">
+          <p class="eyebrow"><time data-forecast-heading-date datetime="{{ forecast.date }}">{{ forecast_text('Forecast for {date}') | replace('{date}', forecast.date_label) }}</time></p>
+          <h2>{{ forecast.condition }}</h2>
+          <span class="provider-label">{{ forecast.provider_label }}</span>
+        </div>
         {% if forecast.ok %}
           <div class="forecast-summary">
             <span class="forecast-main-icon">{{ weather_icon(forecast.icon_key, forecast.condition) }}</span>

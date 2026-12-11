@@ -97,6 +97,7 @@ def _forecast_payload():
     return {
         "ok": True,
         "provider": "met_no",
+        "retrieved_utc": "2026-08-08T01:00:00Z",
         "location": {"latitude": 32.77, "longitude": -108.28, "timezone": "America/Denver"},
         "current_24h": {
             "overall": "Partly cloudy early",
@@ -561,7 +562,7 @@ async def test_integrated_weather_routes_render_dashboard_and_namespaced_apis(mo
         french = await client.get("/weather-forecast?force_refresh=true", headers={"Accept-Language": "fr-FR"})
         assert french.headers["content-language"] == "fr-CA"
         assert french.headers["vary"] == "Accept-Language"
-        assert "Prévisions du jour" in french.text
+        assert 'datetime="2026-08-07">Prévisions pour le ' in french.text
         assert "Températures de" in french.text
         current = await client.get("/api/weather-forecast-app/current-readings")
         forecast = await client.get("/api/weather-forecast-app/forecast")
@@ -577,7 +578,8 @@ async def test_integrated_weather_routes_render_dashboard_and_namespaced_apis(mo
     assert "/ui_static/weather_forecast/app.js" in page.text
     assert "theme-river" in page.text
     assert '<h1 id="station-title">Silver City</h1>' in page.text
-    assert "Last observation <time datetime=\"2026-08-07T10:00:00-06:00\">Aug 7, 2026 · 10:00 AM</time>" in page.text
+    assert 'id="stationSubtitle"' not in page.text
+    assert '<time data-forecast-heading-date datetime="2026-08-07">Forecast for Friday, August 7 2026</time>' in page.text
     assert page.text.count("data-hourly-index=") == 24
     assert 'data-hourly-index="7"' in page.text
     assert 'data-hourly-index="8" hidden' in page.text
@@ -604,14 +606,14 @@ async def test_integrated_weather_routes_render_dashboard_and_namespaced_apis(mo
         "unit": "inHg",
     }
     assert "Baro-Pressure" in page.text
-    assert '<h2 data-readings-sensor>Kitchen Garden</h2>' in page.text
+    assert '<h2 data-readings-sensor>nodus-weather</h2>' in page.text
     readings_panel = page.text[
         page.text.index('class="glass-card readings-panel"'):
         page.text.index('class="glass-card forecast-panel"')
     ]
-    assert 'class="station-state readings-footer is-live"' in readings_panel
-    assert "Station reporting" in readings_panel
-    assert "Station reporting" not in page.text[:page.text.index('id="conditions"')]
+    assert 'data-station-timezone="America/Denver"' in readings_panel
+    assert '<time data-readings-time datetime="2026-08-07T10:00:00-06:00">Aug 7, 2026 · 10:00 AM</time>' in readings_panel
+    assert "Station reporting" not in readings_panel
     assert "Environmental decisions" not in page.text
     assert 'class="glass-card map-card"' in page.text
     assert page.text.index('id="conditions"') < page.text.index('id="map"') < page.text.index('id="moon"')
@@ -977,7 +979,10 @@ def test_caelus_current_readings_include_only_selected_ecowitt_health():
     gateway._status["state"] = "online"
     service = weather_app.WeatherForecastAppService(settings=settings, data_logger=logger,
         sensor_settings_manager=SimpleNamespace(get_display_metrics=lambda sid: ["Temperature"], get_setting=lambda *args: ""))
-    assert service.current_readings()["battery_status"] == "LOW"
+    readings = service.current_readings()
+    assert readings["battery_status"] == "LOW"
+    assert readings["sensor_id"] == sid
+    assert readings["sensor_label"] == "ECOWITT-DDEEFF"
     settings.values[("WeatherForecast", "CURRENT_SENSOR_ID")] = "aht-local"
     assert service.current_readings()["is_ecowitt"] is False
     assert "battery_status" not in service.current_readings()

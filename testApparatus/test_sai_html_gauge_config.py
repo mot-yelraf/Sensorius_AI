@@ -489,11 +489,15 @@ def test_dashboard_renders_overview_graphic_in_header():
     clock_at = html.index("<p id='update_time'>")
     header_at = html.index("<h2 id='sensor_header'>")
     header_end = html.index("</h2>", header_at)
-    assert clock_at < header_at < html.index("id='playAnnouncements'") < header_end
-    assert header_end < html.index("class='dashboard-header-action dashboard-settings'")
+    actions_at = html.index("<div class='dashboard-header-actions'>", header_end)
+    actions_end = html.index("</div>", actions_at)
+    settings_at = html.index("class='dashboard-header-action dashboard-settings'", actions_at)
+    graph_at = html.index("class='dashboard-graph-icon'", actions_at)
+    announcement_at = html.index("id='playAnnouncements'", actions_at)
+    assert clock_at < header_at < header_end < actions_at < settings_at < graph_at < announcement_at < actions_end
     header = html[header_at:header_end]
     assert f"src='/ui_static/01-sensorius-overview-v5.png?v={APP_VERSION}'" in header
-    assert header.count("class='dashboard-header-action") == 2
+    assert "class='dashboard-header-action" not in header
     assert 'dashboard-overview-footer' not in html
     assert '--dashboard-header-width:230px;' in css
     assert 'width:var(--dashboard-header-width);' in css
