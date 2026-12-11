@@ -375,7 +375,7 @@ are marked unavailable after five minutes, or three configured WeeWX update
 periods if that is longer. Reported switch state may still reflect the previous
 state while a command is awaiting device confirmation.
 
-Select **Play announcements** (the megaphone to the right of the Sensorius graphic) on
+Select **Play announcements** (the megaphone below the Sensorius graphic) on
 the dashboard to play all enabled Announce actions in automation group, rule,
 and action order. The megaphone is greyed out when there are no enabled
 announcements or the voice is set to **Off**. Manual playback leaves condition

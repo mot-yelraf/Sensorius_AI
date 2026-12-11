@@ -12,11 +12,11 @@ import math
 import re
 import sqlite3
 import time
-from datetime import datetime
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlencode
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from astral import Observer
 from astral.sun import elevation as sun_elevation
@@ -25,7 +25,13 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from . import __version__ as SAI_APP_VERSION
-from .saiHtml import GAUGE_SIZES, canonicalize_metric_name, extend_gauge_config_for_metrics, get_gauge_config
+from .saiHtml import (
+    GAUGE_SIZES,
+    canonicalize_metric_name,
+    dashboard_sensor_label,
+    extend_gauge_config_for_metrics,
+    get_gauge_config,
+)
 from .saiDisplayUnits import (
     apply_display_units_to_gauge_config,
     convert_display_value,
@@ -341,7 +347,7 @@ def format_observation_time(value: object, timezone_name: str) -> str:
             observed_at = observed_at.replace(tzinfo=local_tz)
         local = observed_at.astimezone(local_tz)
     except Exception:
-        return "just now"
+        return ""
     date_text = f"{local.strftime('%b')} {local.day}, {local.year}"
     time_text = local.strftime("%I:%M %p").lstrip("0")
     return f"{date_text} · {time_text}"
@@ -454,6 +460,29 @@ def _forecast_synopsis(
     return " ".join(parts)
 
 
+def _forecast_day(payload: dict[str, Any], today_hours: list[dict[str, Any]]) -> date | None:
+    location = payload.get("location")
+    timestamp = payload.get("retrieved_utc")
+    if isinstance(location, dict) and isinstance(timestamp, str):
+        try:
+            retrieved = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            if retrieved.tzinfo is None:
+                retrieved = retrieved.replace(tzinfo=timezone.utc)
+            return retrieved.astimezone(ZoneInfo(str(location.get("timezone") or "UTC"))).date()
+        except (ValueError, ZoneInfoNotFoundError):
+            pass
+    for hour in today_hours:
+        try:
+            return date.fromisoformat(str(hour.get("local_date") or hour.get("local_time") or hour.get("time") or "")[:10])
+        except ValueError:
+            continue
+    return None
+
+
+def _forecast_date_label(day: date) -> str:
+    return f"{day:%A, %B} {day.day} {day.year}"
+
+
 def build_weather_display_forecast(
     payload: dict[str, Any],
     unit_system: object = "Imperial",
@@ -555,8 +584,11 @@ def build_weather_display_forecast(
     if current_probability is None and probabilities:
         current_probability = max(probabilities)
     condition = str(current.get("condition") or _hour_window_condition(today_hours))
+    forecast_day = _forecast_day(payload, today_hours)
     return {
         "ok": bool(payload.get("ok")),
+        "date": forecast_day.isoformat() if forecast_day else "",
+        "date_label": _forecast_date_label(forecast_day) if forecast_day else "",
         "provider": str(payload.get("provider") or ""),
         "provider_label": {"met_no": "MET Norway", "open_meteo": "Open-Meteo", "us": "US · NWS"}.get(
             str(payload.get("provider") or ""), "Forecast"
@@ -752,6 +784,8 @@ class WeatherForecastAppService:
         except (FileNotFoundError, KeyError):
             pass
         payload["is_ecowitt"] = sensor_id.startswith("ecowitt-")
+        if payload["is_ecowitt"]:
+            payload["sensor_label"] = dashboard_sensor_label(sensor_id)
         payload["is_acurite"] = sensor_id.startswith("acurite-")
         payload["is_usb_weather"] = sensor_id.startswith(("davis-", "oregon-"))
         configured_weewx_id = str(self.settings.get_setting("WeeWX", "SENSOR_ID", "weewx-station") or "").strip().lower()
@@ -908,6 +942,13 @@ def register_weather_forecast_app_routes(
             asyncio.to_thread(service.current_readings),
         )
         location = moon.get("location") if isinstance(moon.get("location"), dict) else service.location()
+        if not forecast["date"]:
+            try:
+                local_tz = ZoneInfo(str(location.get("timezone") or "UTC"))
+            except (ValueError, ZoneInfoNotFoundError):
+                local_tz = timezone.utc
+            forecast_day = datetime.now(local_tz).date()
+            forecast.update(date=forecast_day.isoformat(), date_label=_forecast_date_label(forecast_day))
         return app.state.templates.TemplateResponse(
             request,
             "weather_forecast/index.html",

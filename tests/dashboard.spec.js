@@ -29,7 +29,7 @@ function successfulBiodynamicMonth(monthKey = '2026-09') {
       dominant_accent: '#644817',
       moon_direction: 'ascending',
       segments: [{ start: '00:00', end: '24:00', sign: 'Taurus', element: 'Earth', plant_part: 'Root', kind: 'sign' }],
-      lunar_events: [],
+      lunar_events: day === `${monthKey}-15` ? [{ label: 'Apogee', start: '11:58', end: '24:00' }] : [],
     };
   });
   return {
@@ -144,14 +144,19 @@ test('keeps the header image above sensors after moving the bottom sensor up', a
       });
       expect(textFits).toBe(true);
     }
-    await expect.poll(() => page.locator('#sensor_header').evaluate((header) => {
-      const brand = header.querySelector('.dashboard-brand-image').getBoundingClientRect();
-      return Array.from(header.querySelectorAll('.dashboard-header-action')).map((button) => {
-        const box = button.getBoundingClientRect();
-        return Math.round(Math.abs((box.y + box.height / 2) - (brand.y + brand.height / 2)));
-      });
-    })).toEqual([0, 0]);
-    await page.locator('#sensor_header').screenshot({ path: test.info().outputPath(`header-${width}.png`) });
+    const actions = page.locator('.dashboard-header-actions');
+    const row = await actions.locator('.dashboard-header-action').evaluateAll((buttons) => buttons.map((button) => {
+      const { top, left, right } = button.getBoundingClientRect();
+      return { label: button.getAttribute('aria-label'), top, left, right };
+    }));
+    expect(row.map(({ label }) => label)).toEqual(['Open General Settings', 'Full Screen Graphs', 'Play announcements']);
+    for (const action of row) {
+      expect(action.top).toBeGreaterThanOrEqual(brandBox.y + brandBox.height);
+      expect(action.top).toBeCloseTo(row[0].top, 0);
+    }
+    expect(row[0].right).toBeLessThan(row[1].left);
+    expect(row[1].right).toBeLessThan(row[2].left);
+    expect((row[0].left + row[2].right) / 2).toBeCloseTo(brandBox.x + brandBox.width / 2, 0);
     await page.screenshot({ path: test.info().outputPath(`dashboard-${width}.png`) });
   }
 
@@ -323,6 +328,9 @@ test('renders the integrated Biodynamic Calendar and exercises its user workflow
   await expect(page.locator('#monthLabel')).toHaveText('September 2026');
   await page.locator('#calendar [data-date="2026-09-15"]').click();
   await expect(page.locator('#dailySummary')).toContainText('tend roots');
+  await expect(page.locator('#summaryLine')).toHaveText('Taurus Moon | Earth / Root | 12:00 AM to 12:00 AM');
+  await expect(page.locator('#selectedFacts .segment-list li span')).toHaveText('12:00 AM to 12:00 AM');
+  await expect(page.locator('#selectedFacts')).toContainText('Apogee 11:58 AM–12:00 AM');
   await expect(page.locator('#selectedSunTimes')).toHaveText('Sunrise: 6:45 AM / Sunset: 7:10 PM');
   await expect(page.locator('#selectedDaylight')).toHaveText('Hours of Daylight: 12 Hrs 25 Mins');
   await page.locator('#calendar [data-date="2026-09-16"]').click();

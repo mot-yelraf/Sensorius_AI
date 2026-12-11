@@ -248,7 +248,7 @@ test.describe('French integrated views', () => {
     await page.getByText('Résumé', { exact: true }).click();
     await expect(page.locator('#dailySummary h3')).toHaveText(['Précautions', 'Activités recommandées']);
     const caution = 'Période de repos traditionnelle (Périgée) : de 0:00 à 13:37';
-    const activity = 'Plage pour les cultures de type Fleur : de 13:37 à 24:00';
+    const activity = 'Plage pour les cultures de type Fleur : de 13:37 à 0:00';
     await expect(page.locator('#dailySummary')).toContainText(caution);
     await expect(page.locator('#dailySummary')).toContainText(activity);
     await page.getByText('Détails astronomiques', { exact: true }).click();
@@ -286,13 +286,13 @@ test.describe('French integrated views', () => {
     await expect(slider).toHaveAttribute('aria-checked', 'true');
   });
 
-  test('Caelus localizes Today’s forecast for both forecast providers', async ({ page }) => {
+  test('Caelus localizes the dated forecast heading for both forecast providers', async ({ page }) => {
     await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
     for (const native of [false, true]) {
       const response = await page.goto(`/weather-forecast?native=${native}`);
       expect(response.headers()['content-language']).toBe('fr-CA');
       const panel = page.locator('.forecast-panel');
-      await expect(panel.getByText('Prévisions du jour', { exact: true })).toBeVisible();
+      await expect(panel.locator('[data-forecast-heading-date]')).toHaveText('Prévisions pour le mercredi 9 septembre 2026');
       const synopsis = panel.locator('.forecast-synopsis');
       await expect(synopsis).toContainText('puis averses de pluie vers 20:00');
       await expect(synopsis).toContainText('Températures de');
@@ -309,7 +309,7 @@ test.describe('French integrated views', () => {
     await page.goto('/weather-forecast?metrics=true');
     await expect(page).toHaveTitle('Prévisions météo playwright');
     await expect(page.locator('.readings-panel .eyebrow')).toHaveText('Relevés actuels');
-    await expect(page.locator('.forecast-panel .eyebrow')).toHaveText('Prévisions du jour');
+    await expect(page.locator('.forecast-panel .eyebrow')).toHaveText('Prévisions pour le mercredi 9 septembre 2026');
     await expect(page.locator('.daylight-card .eyebrow')).toHaveText('Ensoleillement aujourd’hui');
     await expect(page.locator('#nextSeasonHeading')).toHaveText('Prochain changement de saison');
     await expect(page.locator('.map-card h2')).toHaveText('Radar régional');
