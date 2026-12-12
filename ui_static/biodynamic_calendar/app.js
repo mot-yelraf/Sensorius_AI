@@ -378,11 +378,13 @@ function renderPlantings() {
 }
 
 function renderAstro(astro) {
-  if (!astro || !astro.ok) {
-    renderCosmicAttributes(null);
-    return;
-  }
-  renderCosmicAttributes(astro.cosmic_attributes || null);
+  const date = new Date(`${astro?.date || ""}T00:00:00Z`);
+  const dateSuffix = Number.isFinite(date.getTime())
+    ? ` - ${localeDate(date, { timeZone: "UTC", month: "long", day: "numeric" })}`
+    : "";
+  document.getElementById("cosmicAttributesTitle").textContent = `${t("Moon Attributes")}${dateSuffix}`;
+  document.getElementById("planetaryAspectsTitle").textContent = `${t("Planetary Aspects")}${dateSuffix}`;
+  renderCosmicAttributes(astro?.ok ? astro.cosmic_attributes : null);
 }
 
 function formatCosmicDateTime(value) {

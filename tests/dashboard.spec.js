@@ -288,7 +288,8 @@ test('renders the integrated Biodynamic Calendar and exercises its user workflow
     const url = new URL(request.url());
     if (url.pathname.endsWith('/calendar')) {
       const month = url.searchParams.get('month') || '2026-09';
-      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({...successfulBiodynamicMonth(month), plantings: plantingWrites.slice(-1)}) });
+      const astro = { ok: true, date: '2026-09-15', tz: 'America/Denver', cosmic_attributes: { planetary_aspects: [] } };
+      await route.fulfill({ json: { ...successfulBiodynamicMonth(month), astro, plantings: plantingWrites.slice(-1) } });
       return;
     }
     if (url.pathname.endsWith('/calendar-range')) {
@@ -326,6 +327,8 @@ test('renders the integrated Biodynamic Calendar and exercises its user workflow
   await expect(page.getByRole('heading', { level: 2, name: 'A Maria Thun Biodynamic Calendar' })).toBeVisible();
   await expect(page.locator('#calendar .bio-day')).toHaveCount(42);
   await expect(page.locator('#monthLabel')).toHaveText('September 2026');
+  await expect(page.locator('#cosmicAttributesTitle')).toHaveText('Moon Attributes - September 15');
+  await expect(page.locator('#planetaryAspectsTitle')).toHaveText('Planetary Aspects - September 15');
   await page.locator('#calendar [data-date="2026-09-15"]').click();
   await expect(page.locator('#dailySummary')).toContainText('tend roots');
   await expect(page.locator('#summaryLine')).toHaveText('Taurus Moon | Earth / Root | 12:00 AM to 12:00 AM');
@@ -373,6 +376,8 @@ test('renders the integrated Biodynamic Calendar and exercises its user workflow
 
   await page.locator('#nextBtn').click();
   await expect(page.locator('#monthLabel')).toHaveText('October 2026');
+  await expect(page.locator('#cosmicAttributesTitle')).toHaveText('Moon Attributes - September 15');
+  await expect(page.locator('#planetaryAspectsTitle')).toHaveText('Planetary Aspects - September 15');
 });
 
 test('supports keyboard expansion and keeps collapse controls consistent after resize and inventory changes', async ({ page }) => {
