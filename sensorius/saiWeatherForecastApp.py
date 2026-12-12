@@ -784,11 +784,14 @@ class WeatherForecastAppService:
         gauge_size = str(self.settings.get_setting("Display", "gauge_size", "Small") or "Small")
         payload["metric_layout"] = GAUGE_SIZES.get(gauge_size, GAUGE_SIZES["Small"])
         payload["pressure_altitude"] = self.settings.get_setting("Astral", "ALTITUDE", "")
-        payload["pressure_context"] = {"weewx": sensor_id.lower().startswith("weewx")}
+        configured_weewx_id = str(self.settings.get_setting("WeeWX", "SENSOR_ID", "weewx-station") or "").strip().lower()
+        payload["is_weewx"] = sensor_id.lower().startswith("weewx") or sensor_id.lower() == configured_weewx_id
+        payload["pressure_context"] = {"weewx": payload["is_weewx"]}
         try:
+            calibration = self.sensor_settings_manager.get_setting(sensor_id, "Calibration.Device")
             payload["pressure_context"].update(
                 device=self.sensor_settings_manager.get_setting(sensor_id, "Sensor.DEVICE", ""),
-                altitude=self.sensor_settings_manager.get_setting(sensor_id, "Calibration.ALTITUDE", ""),
+                altitude=calibration.get("ALTITUDE_METERS") if isinstance(calibration, dict) else None,
             )
         except (FileNotFoundError, KeyError):
             pass
@@ -797,8 +800,6 @@ class WeatherForecastAppService:
             payload["sensor_label"] = dashboard_sensor_label(sensor_id)
         payload["is_acurite"] = sensor_id.startswith("acurite-")
         payload["is_usb_weather"] = sensor_id.startswith(("davis-", "oregon-"))
-        configured_weewx_id = str(self.settings.get_setting("WeeWX", "SENSOR_ID", "weewx-station") or "").strip().lower()
-        payload["is_weewx"] = sensor_id.lower().startswith("weewx") or sensor_id.lower() == configured_weewx_id
         unit_system = self.settings.get_setting("Display", "unit_system", "Imperial")
         if is_weather_station_sensor(sensor_id, configured_weewx_id):
             tile_config = {tile["metric"]: tile["config"] for tile in payload["station_metrics"]}

@@ -10,6 +10,7 @@ from testApparatus.webui_contract_helpers import dashboard_sources
 import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -18,6 +19,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.templating import Jinja2Templates
 
 import sensorius.saiWeatherForecastApp as weather_app
+from sensorius.saiSensorSettingsManager import SensorSettingsManager
 from sensorius.saiWeatherAstronomy import astronomy_context
 
 
@@ -80,6 +82,28 @@ class _SensorSettings:
         if key == "Sensor.LOCATION":
             return "Kitchen Garden"
         return default
+
+
+def test_caelus_pressure_context_uses_sensor_calibration_altitude(tmp_path):
+    settings = _Settings()
+    settings.values = {**settings.values, ("Astral", "ALTITUDE"): 1783}
+    sensor_id = "nodus-weather"
+    manager = SensorSettingsManager(str(tmp_path / "sensor_settings"))
+    manager.save(sensor_id, {
+        "Sensor": {"DEVICE": "bme280"},
+        "Display": {"METRIC_1": "Baro-Pressure"},
+    })
+    service = weather_app.WeatherForecastAppService(
+        settings=settings, data_logger=_Logger(), sensor_settings_manager=manager,
+        statter=SimpleNamespace(get_24hr_stats=lambda _sensor_id: {}),
+    )
+
+    assert service.current_readings()["pressure_context"]["altitude"] is None
+    for altitude in (1609.3, 0.0):
+        manager.save(sensor_id, {"Calibration": {"Device": {"ALTITUDE_METERS": altitude}}})
+        readings = service.current_readings()
+        assert readings["pressure_altitude"] == 1783
+        assert readings["pressure_context"] == {"weewx": False, "device": "bme280", "altitude": altitude}
 
 
 def _forecast_payload():
@@ -1036,6 +1060,7 @@ def test_caelus_current_readings_include_selected_weewx_battery(sensor_id, value
     )
     payload = service.current_readings()
     assert payload["is_weewx"] is True
+    assert payload["pressure_context"]["weewx"] is True
     assert payload["is_ecowitt"] is False
     assert payload["battery_status"] == expected
     settings.values[("WeatherForecast", "CURRENT_SENSOR_ID")] = "aht-local"
