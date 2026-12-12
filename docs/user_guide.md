@@ -2196,7 +2196,9 @@ units. These details fit within the existing forecast card.
 
 ## Ponoma Features
 
-Open Ponoma with the **PONOMA** button on the Sensorius dashboard.
+Open Ponoma with the **PONOMA** button on the Sensorius dashboard. The Moon
+Attributes and Planetary Aspects titles show the month and day of the astronomy
+snapshot.
 
 ![Ponoma in the Autumn theme, showing the biodynamic calendar, Moon Attributes, Planetary Aspects, and selected-day tools](<../assets/screenshots/biodynamic-calendar-overview.png>)
 
