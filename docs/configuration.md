@@ -640,10 +640,10 @@ Use this sequence for changes with runtime impact:
 5. Confirm MQTT ingest, Nodus metadata, Home Assistant discovery, or farmOS
    status as appropriate for the change.
 
-Barometric pressure gauges use the altitude entered in General Settings
-(`[Astral].ALTITUDE`, metres) to center raw/absolute pressure ranges on standard
-atmospheric pressure at that elevation, with at least 50 hPa of weather margin
-on either side. Metric bounds round outward to 10 hPa; Imperial bounds round
+Barometric pressure gauges in Sensorius and Caelus use the altitude entered in
+General Settings (`[Astral].ALTITUDE`, metres) to center raw/absolute pressure
+ranges on standard atmospheric pressure at that elevation, with at least 50 hPa
+of weather margin on either side. Metric bounds round outward to 10 hPa; Imperial bounds round
 outward to 0.1 inHg. Dashboard refreshes update the range after altitude changes. Blank or
 invalid altitude retains the broad default range for raw pressure.
 
