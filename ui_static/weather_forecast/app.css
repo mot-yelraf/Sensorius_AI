@@ -371,7 +371,6 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
 .forecast-card-heading .eyebrow { grid-column: 1 / -1; }
 .card-heading h2, .moon-card h2, .data-card h2 { margin: 0; font: 500 1.34rem Georgia, serif; letter-spacing: -0.02em; }
 .card-heading.compact h2 { font-size: 1.15rem; }
-.weather-badge { padding: 0.38rem 0.56rem; border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent); color: var(--accent); font-size: 0.63rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
 .card-icon { color: var(--accent-2); font-size: 1.5rem; }
 
 .temperature-stage { min-height: 22rem; display: grid; place-items: center; align-content: center; position: relative; }
@@ -426,7 +425,7 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
 .rain-total strong { color: var(--ink); }
 
 .map-card { display: flex; flex-direction: column; }
-.map-heading { padding: 1rem 1.2rem 0.9rem; }
+.map-heading { padding: 1rem 1.2rem 1.25rem; }
 .map-tools { display: flex; align-items: center; gap: 0.7rem; }
 .map-tools span { color: var(--accent-2); font-size: 0.7rem; }
 .map-tools button { padding: 0.42rem 0.65rem; border: 1px solid var(--line); background: rgba(7, 35, 39, 0.38); color: var(--ink); font: inherit; font-size: 0.62rem; cursor: pointer; }
@@ -472,7 +471,9 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
   padding: 1.25rem 1.5rem 5.5rem;
   background: linear-gradient(105deg, rgba(4, 16, 40, 0.94), rgba(7, 35, 51, 0.78));
 }
-.lunar-calendar-title { grid-column: 1 / -1; margin: 0; align-self: start; font: 700 1.4rem Georgia, serif; }
+.lunar-calendar-heading { grid-column: 1 / -1; align-self: start; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: baseline; gap: 0.5rem; }
+.lunar-calendar-title { margin: 0; font: 700 1.4rem Georgia, serif; }
+.lunar-calendar-heading time { font: 700 1.15rem Georgia, serif; }
 .lunar-side-left { grid-column: 1; grid-row: 3; }
 .lunar-side-right { grid-column: 2; grid-row: 3; }
 .lunar-current { grid-column: 1 / -1; grid-row: 2; }
@@ -539,8 +540,13 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
 .current-reading-list span, .current-reading-list strong { display: block; }
 .current-reading-list span { color: var(--muted); font-size: 0.62rem; }
 .current-reading-list strong { margin-top: 0.25rem; font-size: 0.86rem; }
-.readings-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; width: 100%; margin-top: auto; padding: 0.85rem 0 0.1rem; border-top: 1px solid var(--line); box-sizing: border-box; color: var(--muted); font-size: 0.78rem; }
+.readings-footer { display: flex; flex-wrap: wrap; align-items: start; gap: 0.55rem; width: 100%; margin-top: auto; padding: 0.85rem 0 0.1rem; border-top: 1px solid var(--line); box-sizing: border-box; color: var(--muted); font-size: 0.78rem; }
 .readings-footer:not(:has(> :not([hidden]))) { display: none; }
+.readings-observation { display: grid; gap: 0.25rem; }
+.readings-battery { display: grid; grid-template-columns: auto auto; align-items: center; gap: 0.25rem 0.4rem; margin-inline-start: auto; direction: ltr; }
+.readings-battery-label { grid-column: 1 / -1; justify-self: end; }
+.readings-battery [data-battery-state] { justify-self: end; }
+.readings-footer > [hidden] { display: none; }
 .readings-panel h2 { overflow-wrap: anywhere; }
 .provider-label { color: var(--accent-2); font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .forecast-summary { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: center; gap: 1rem; min-height: 8.4rem; border-bottom: 1px solid var(--line); }
@@ -550,8 +556,9 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
 .forecast-ranges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.3rem; }
 .forecast-ranges > span { color: var(--muted); font-size: 0.52rem; text-align: center; }
 .forecast-ranges strong { display: block; color: var(--ink); font-size: 0.68rem; }
-.forecast-history { margin-top: 0.3rem; text-align: center; }
-.forecast-history-label { display: block; margin-bottom: 0.15rem; color: var(--muted); font-size: 0.46rem; line-height: 1.25; text-decoration: none; }
+.forecast-history { margin-top: 0.3rem; }
+.forecast-section-label { display: block; margin: 0 0 0.15rem; color: var(--muted); font-size: 0.46rem; font-weight: 700; line-height: 1.25; text-align: center; }
+.forecast-history-label { text-decoration: none; }
 .forecast-history-label:hover { text-decoration: underline; }
 .forecast-history .forecast-ranges > span { color: var(--ink); font-size: 0.58rem; line-height: 1.4; }
 .forecast-history [data-history-value] > span { display: block; }
@@ -574,7 +581,7 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
 .forecast-hour small { margin-top: 0.22rem; color: #6dc8ff; font-size: 0.53rem; }
 .forecast-hour .hour-stat { color: var(--muted); margin-top: 0; font-size: 0.5rem; }
 .forecast-meta { margin: 0.65rem 0 0; color: var(--muted); font-size: 0.58rem; text-align: right; }
-.future-heading { display: flex; align-items: baseline; justify-content: space-between; margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+.future-heading { display: flex; align-items: baseline; justify-content: space-between; margin-top: 0.6rem; padding-top: 0.45rem; border-top: 1px solid var(--line); }
 .future-heading span { color: var(--warm); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
 .future-heading button { padding: 0.3rem 0.5rem; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); font-size: 0.52rem; cursor: pointer; }
 .future-heading button:hover { border-color: var(--accent-2); }
@@ -798,6 +805,11 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
   .daylight-card { min-height: auto; }
 }
 
+@media (max-width: 479px) {
+  .lunar-calendar-heading { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .lunar-arc { top: 5.25rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
@@ -813,6 +825,3 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
   max-height: 18rem;
   overflow-y: auto;
 }
-
-.readings-battery { display: inline-flex; align-items: center; gap: 0.4rem; margin-left: auto; }
-.readings-battery[hidden] { display: none; }

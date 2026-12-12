@@ -36,19 +36,26 @@ for (const station of [sid, 'weewx-station', 'custom-weather-station', 'acurite-
       await page.setViewportSize({ width, height: 1000 });
       let payload = {};
       await page.route('**/api/weather-forecast-app/current-readings', route => route.fulfill({ json: payload }));
-      for (const state of ['OK', 'LOW', 'UNKNOWN']) {
+      for (const [state, label] of [['OK', 'Ok'], ['LOW', 'Replace'], ['UNKNOWN', 'Unknown']]) {
         payload = { ok: true, is_ecowitt: station === sid, is_weewx: station !== sid && !station.startsWith('acurite-'), is_acurite: station.startsWith('acurite-'), sensor_id: station, location: 'Weather Station', battery_status: state, display_metrics: [{ name: 'Temperature', value: 9.89, unit: '°C' }] };
         await page.goto(`/weather-forecast?battery=${state}&station=${station}`);
         await expect(page.locator('[data-readings-battery]')).toBeVisible();
-        await expect(page.locator('[data-battery-icon]')).toHaveAttribute('alt', `Battery Status: ${state}`);
+        await expect(page.locator('[data-battery-state]')).toHaveText(label);
         await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
         await expect(page.locator("[data-readings-primary-value]")).toHaveText("9.89");
         const footer = page.locator('[data-readings-footer]');
         const battery = footer.locator('[data-readings-battery]');
         await expect(battery).toBeVisible();
-        await expect(battery.locator('img')).toHaveAttribute('alt', `Battery Status: ${state}`);
+        const status = battery.locator('[data-battery-state]');
+        const image = battery.locator('img');
+        await expect(status).toHaveText(label);
+        await expect(image).toHaveAttribute('src', `/ui_static/icons/battery-${state.toLowerCase()}.svg`);
         const bounds = await footer.boundingBox();
-        const icon = await battery.boundingBox();
+        const icon = await image.boundingBox();
+        const heading = await battery.getByText('Battery Status', {exact: true}).boundingBox();
+        const statusBounds = await status.boundingBox();
+        expect(heading.y + heading.height).toBeLessThanOrEqual(icon.y);
+        expect(statusBounds.x + statusBounds.width).toBeLessThanOrEqual(icon.x);
         expect(icon.x + icon.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
         await expect.poll(() => battery.locator('img').evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(`battery-${state.toLowerCase()}-${width}.png`), fullPage: true });

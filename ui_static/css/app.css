@@ -1243,7 +1243,14 @@ canvas{
   padding:.36rem .5rem;
   line-height:1.12;
 }
-.sensor-location-input{
+#sensorSettingsForm .sensor-primary-settings{
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) minmax(min(60%, 11.25rem), 1fr);
+  gap:.75rem;
+}
+#sensorSettingsForm .sensor-primary-settings .section-title{color:inherit;}
+.sensor-location-input,
+#sensorSettingsForm .sensor-primary-settings select{
   display:block;
   margin-inline:auto;
 }
@@ -1257,8 +1264,6 @@ canvas{
   padding-top:.75rem;
   padding-bottom:.85rem;
 }
-#sensorSettingsForm .metric-tile-style-slot{grid-column:2;}
-#sensorSettingsForm .metric-tile-style-row{column-gap:1rem;}
 #sensorSettingsForm .display-metrics-row{
   column-gap:1rem;
 }
@@ -1410,8 +1415,12 @@ canvas{
   background:#fff; font-size:.95rem; width:100%; box-sizing:border-box; height:28px;
 }
 #sensorSettingsForm .sensor-location-input{
+  min-height:32px;
   width:min(16rem, 100%);
   max-width:100%;
+}
+#sensorSettingsForm .sensor-primary-settings select{
+  width:min(16rem, 100%);
 }
 
 label{ font-size:.80rem; color:var(--muted); margin-bottom:.2rem; display:block } 

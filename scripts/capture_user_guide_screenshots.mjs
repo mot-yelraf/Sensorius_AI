@@ -326,6 +326,14 @@ try {
     await auditAndCapture(mobile, mobile.locator('#setupPiModal .system-settings-shell'), 'sai_mobile_settings_1.png');
     await mobile.close();
   }
+  if (shouldCapture('sensor-settings-display-metrics.png')) {
+    const page = await pageWithDashboard();
+    await page.evaluate(() => window.editSensorSettings('avpd-demo02'));
+    const modal = page.locator('#sensorSettingsModal');
+    await modal.getByLabel('Metric Tile Style').selectOption('Chrome');
+    await auditAndCapture(page, modal, 'sensor-settings-display-metrics.png');
+    await page.close();
+  }
   for (const [kind, id, filename] of [
     ['sensor', 'avpd-demo02', 'sensor-settings-device-info.png'],
     ['switch', 'switch-demo', 'switch-settings-device-info.png'],

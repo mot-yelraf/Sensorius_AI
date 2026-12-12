@@ -1,6 +1,20 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
+test('Caelus places a newly reported metric in its saved position', async ({ page }) => {
+  await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
+  await page.route('**/api/weather-forecast-app/current-readings', route => route.fulfill({status: 503, body: ''}));
+  await page.goto('/weather-forecast?metrics=true');
+  const cards = page.locator('#stationMetricGrid .metric-container');
+  await expect(cards.first()).toHaveAttribute('data-metric', 'Temperature');
+  const full = await page.locator('#caelus-metrics-config').evaluate(el => JSON.parse(el.textContent));
+  const partial = {...full, station_metrics: full.station_metrics.slice(1)};
+  await page.evaluate(detail => window.dispatchEvent(new CustomEvent('caelus-readings', {detail})), partial);
+  await expect(cards.first()).toHaveAttribute('data-metric', 'Rel-Humidity');
+  await page.evaluate(detail => window.dispatchEvent(new CustomEvent('caelus-readings', {detail})), full);
+  await expect(cards.first()).toHaveAttribute('data-metric', 'Temperature');
+});
+
 for (const finish of ['Theme', 'Chrome', 'Brass', 'Mahogany & Brass']) {
   test(`Caelus ${finish} metrics draw, expand, preserve units and cycle views`, async ({ page }) => {
     const errors = [];
@@ -35,21 +49,26 @@ for (const finish of ['Theme', 'Chrome', 'Brass', 'Mahogany & Brass']) {
     const cards = page.locator('#stationMetricGrid .metric-container');
     await toggle.scrollIntoViewIfNeeded();
     await expect(cards).toHaveCount(10);
+    await expect(page.locator('#stationMetricGrid [data-metric="Rain Rate"]')).toHaveCount(0);
+    await expect(page.locator('[data-current-readings]')).not.toContainText('Rain Rate');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(toggle).toHaveAttribute('data-tile-style', finish);
     const first = cards.first();
-    await expect(first).toHaveCSS('width', '260px');
+    expect((await first.boundingBox()).width).toBeLessThanOrEqual(260);
     await expect(first.locator('.metric-current-value')).toContainText('20 °C');
     await expect(first.locator('.metric-stats')).toContainText('Min');
     await expect(first.locator('.metric-stats')).toContainText('2026/09/09');
     await expect(first.locator('.metric-trend')).toHaveCount(1);
     const painted = canvas => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0);
     await expect.poll(() => first.locator('.gauge-view canvas').evaluate(painted)).toBe(true);
-    const collapsed = await cards.evaluateAll(nodes => nodes.filter(node => !node.hidden).length);
-    expect(collapsed).toBeGreaterThan(0);
-    expect(collapsed).toBeLessThan(10);
+    await expect(cards.filter({visible: true})).toHaveCount(6);
+    await expect(page.getByText('Select a tile to cycle', {exact: false})).toHaveCount(0);
     await toggle.click();
     await expect(cards.filter({visible: true})).toHaveCount(10);
+    const rows = await cards.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+    expect(rows.slice(0, 6)).toEqual(Array(6).fill(rows[0]));
+    expect(rows.slice(6)).toEqual(Array(4).fill(rows[6]));
+    expect(rows[6]).toBeGreaterThan(rows[0]);
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await first.click();
     await expect(first).toHaveAttribute('data-display-style', 'Graph24hr');

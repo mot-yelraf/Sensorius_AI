@@ -87,7 +87,7 @@ from .saiDisplayUnits import (
     apply_display_units_to_gauge_config,
     normalize_display_unit_system,
 )
-from .saiWeatherStation import station_health
+from .saiWeatherStation import is_weather_station_sensor, station_health
 from .saiEcowitt import EcowittError, EcowittGatewayIngest, ecowitt_sensor_health
 from .sensor_modules.station_ecowitt import DEFAULT_POLL_INTERVAL_SEC as ECOWITT_DEFAULT_POLL_INTERVAL_SEC
 from .saiRuntimePaths import resolve_runtime_base_dir
@@ -130,6 +130,7 @@ from .saiHtml import (
     normalize_dashboard_metric_set,
     render_dashboard,
     order_dashboard_sensor_rows,
+    weather_station_gauge_metrics,
 )
 from .sensor_modules.station_weewx import (
     DEFAULT_DB_PATH as WEEWX_DEFAULT_DB_PATH,
@@ -2881,68 +2882,76 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 configured_metrics = sensor_mgr.get_display_metrics(sid)
             except Exception:
                 configured_metrics = []
-            metrics = list(configured_metrics or [])
-            try:
-                stored_metrics = await asyncio.to_thread(services.data_logger.get_available_metrics, sid)
-                stored_metrics = stored_metrics or []
-            except Exception:
-                stored_metrics = []
-
-            known_metrics: list[str] = []
-            known_metrics.extend(stored_metrics)
             vals = all_values.get(sid) or {}
-            if vals:
-                known_metrics.extend(list(vals.keys()))
-            known_metrics.extend(list(services.mqtt_ingest.expected_gauge_map.get(sid) or []))
-            extend_gauge_config_for_metrics(gauge_config, known_metrics)
+            weather_station = is_weather_station_sensor(sid, configured_weewx_id)
+            if weather_station:
+                deduped, configured_slots = weather_station_gauge_metrics(
+                    gauge_config, configured_metrics or [], vals, all_stats.get(sid) or {},
+                )
+            else:
+                metrics = list(configured_metrics or [])
+                try:
+                    stored_metrics = await asyncio.to_thread(services.data_logger.get_available_metrics, sid)
+                    stored_metrics = stored_metrics or []
+                except Exception:
+                    stored_metrics = []
 
-            known_canonical = {
-                canonicalize_metric_name(metric, gauge_config)
-                for metric in known_metrics
-            }
-            ordered_all = [k for k in gauge_config.keys() if k in known_canonical]
-
-            if not all_metrics_mode and not metrics:
-                metrics = services.mqtt_ingest.expected_gauge_map.get(sid)
-            if not all_metrics_mode and not metrics:
-                # If display metrics are blank, prefer per-sensor stored metrics
-                # rather than rendering every gauge_config metric.
-                if stored_metrics:
-                    ordered = [k for k in gauge_config.keys() if k in stored_metrics]
-                    extras = [k for k in stored_metrics if k not in gauge_config]
-                    metrics = ordered + extras
-
-            if not metrics:
-                vals = all_values.get(sid) or {}
+                known_metrics: list[str] = []
+                known_metrics.extend(stored_metrics)
                 if vals:
-                    ordered = [k for k in gauge_config.keys() if k in vals]
-                    extras = [k for k in vals.keys() if k not in gauge_config]
-                    metrics = ordered + extras
-            sid_text = str(sid or "").strip()
-            if (not all_metrics_mode) and _is_weewx_dashboard_sensor(sid_text):
-                metrics = list(configured_metrics or WEEWX_DISPLAY_METRICS)
-            metrics.extend([metric for metric in ordered_all if metric not in metrics])
-            # Preserve the configured six-card summary order, followed by every
-            # additional known metric that the row can reveal on demand.
-            deduped: list[str] = []
-            seen = set()
-            for metric in (metrics or []):
-                m = canonicalize_metric_name(metric, gauge_config)
-                if not m or m in seen or m not in gauge_config:
-                    continue
-                seen.add(m)
-                deduped.append(m)
+                    known_metrics.extend(list(vals.keys()))
+                known_metrics.extend(list(services.mqtt_ingest.expected_gauge_map.get(sid) or []))
+                extend_gauge_config_for_metrics(gauge_config, known_metrics)
+
+                known_canonical = {
+                    canonicalize_metric_name(metric, gauge_config)
+                    for metric in known_metrics
+                }
+                ordered_all = [k for k in gauge_config.keys() if k in known_canonical]
+
+                if not all_metrics_mode and not metrics:
+                    metrics = services.mqtt_ingest.expected_gauge_map.get(sid)
+                if not all_metrics_mode and not metrics:
+                    # If display metrics are blank, prefer per-sensor stored metrics
+                    # rather than rendering every gauge_config metric.
+                    if stored_metrics:
+                        ordered = [k for k in gauge_config.keys() if k in stored_metrics]
+                        extras = [k for k in stored_metrics if k not in gauge_config]
+                        metrics = ordered + extras
+
+                if not metrics:
+                    if vals:
+                        ordered = [k for k in gauge_config.keys() if k in vals]
+                        extras = [k for k in vals.keys() if k not in gauge_config]
+                        metrics = ordered + extras
+                metrics.extend([metric for metric in ordered_all if metric not in metrics])
+                # Preserve the configured six-card summary order, followed by every
+                # additional known metric that the row can reveal on demand.
+                deduped: list[str] = []
+                seen = set()
+                for metric in (metrics or []):
+                    m = canonicalize_metric_name(metric, gauge_config)
+                    if not m or m in seen or m not in gauge_config:
+                        continue
+                    seen.add(m)
+                    deduped.append(m)
             expected_gauge_map[sid] = deduped
             try:
                 raw_styles = sensor_mgr.get_display_styles(sid, default_style="Gauge")
             except Exception:
                 raw_styles = ["Gauge"] * 6
-            style_map = {
-                f"METRIC_{idx + 1}": str(raw_styles[idx] or "Gauge")
-                for idx in range(6)
-            }
-            for idx in range(6, len(deduped)):
-                style_map[f"METRIC_{idx + 1}"] = displayStyle
+            if weather_station:
+                style_map = {}
+                for index, metric in enumerate(deduped, start=1):
+                    slot = configured_slots.get(metric, len(raw_styles))
+                    style_map[f"METRIC_{index}"] = str(raw_styles[slot] or "Gauge") if slot < len(raw_styles) else displayStyle
+            else:
+                style_map = {
+                    f"METRIC_{idx + 1}": str(raw_styles[idx] or "Gauge")
+                    for idx in range(6)
+                }
+                for idx in range(6, len(deduped)):
+                    style_map[f"METRIC_{idx + 1}"] = displayStyle
             expected_display_style_map[sid] = style_map
             metric_tile_style_map[sid] = sensor_mgr.get_metric_tile_style(sid) if sensor_mgr else "Theme"
         phase_ms["expected_metrics"] = (

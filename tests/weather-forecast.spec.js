@@ -17,6 +17,14 @@ for (const budget of cardBudgets) {
       await expect(caelusIcon).toHaveAttribute('title', /primordial god of the sky in Roman mythology[\s\S]*— Wikipedia, ‘Caelus’$/);
       const card = page.locator('.forecast-panel');
       await expect(card.locator('[data-forecast-heading-date]')).toHaveText('Forecast for Wednesday, September 9 2026');
+      await expect(card.getByRole('heading', { name: 'Partly cloudy' })).toBeVisible();
+      await expect(card.locator('.forecast-main-icon img')).toHaveAttribute('src', /\/partly-cloudy\.svg\?/);
+      const rangeHeading = card.getByRole('heading', { name: 'Forecast from Now until Midnight' });
+      const historyHeading = card.locator('.forecast-history-label');
+      await expect(rangeHeading).toBeVisible();
+      await expect(rangeHeading).toHaveCSS('font-weight', '700');
+      await expect(historyHeading).toHaveCSS('font-weight', '700');
+      await expect(rangeHeading).toHaveCSS('font-size', await historyHeading.evaluate(el => getComputedStyle(el).fontSize));
       await expect(card).not.toContainText('Updated from');
       await expect(card.getByRole('button', { name: '6-day details' })).toHaveCount(0);
       await expect(card.locator('.forecast-synopsis')).toContainText('then rain showers around 8 PM');
@@ -132,10 +140,13 @@ test('current readings show the station ID and measurement time through live upd
   const sensor = page.locator('[data-readings-sensor]');
   const footer = page.locator('[data-readings-footer]');
   const measurementTime = footer.locator('time[data-readings-time]');
+  const measurementLabel = footer.getByText('Last Reading', {exact: true});
   const current = page.locator('[data-readings-thermal]');
   await expect(page.locator('.station-intro')).not.toContainText('Last observation');
   await expect(sensor).toHaveText('ECOWITT-51804C');
   await expect(measurementTime).toHaveText('Sep 9, 2026 · 9:00 AM');
+  await expect(page.locator('.readings-panel').getByText('Live', {exact: true})).toHaveCount(0);
+  expect((await measurementLabel.boundingBox()).y).toBeLessThan((await measurementTime.boundingBox()).y);
   await page.clock.fastForward(61000);
   await expect(current).toHaveText('Feels Like37.3 °FWind Chill—');
   await expect(sensor).toHaveText('ECOWITT-51804C');
@@ -146,6 +157,40 @@ test('current readings show the station ID and measurement time through live upd
   await page.clock.fastForward(61000);
   await expect(sensor).toHaveText('aht-local');
   await expect(measurementTime).toBeHidden();
+  await expect(measurementLabel).toBeHidden();
   await expect(current).toBeHidden();
   await expect(current).toBeEmpty();
+});
+
+test('Windy reloads and Caelus headings follow the station-local date', async ({ page }) => {
+  let windyLoads = 0;
+  await page.route('https://embed.windy.com/**', route => {
+    windyLoads++;
+    return route.fulfill({ body: '<p>Radar</p>', contentType: 'text/html' });
+  });
+  await page.route('**/api/weather-forecast-app/astronomy', route => route.fulfill({
+    json: { updated_at: '2026-09-11T02:00:00Z' },
+  }));
+  await page.goto('/weather-forecast');
+  const map = page.locator('.map-card');
+  const reload = map.getByRole('button', { name: 'Reload', exact: true });
+  const calendarDate = page.locator('#lunarCalendarDate');
+  const readingsHeading = page.locator('.readings-panel .eyebrow');
+  const sunlightHeading = page.locator('.daylight-card .eyebrow');
+  await expect(map).not.toContainText('Regional radar');
+  await expect(calendarDate).toHaveText('September 9');
+  await expect(readingsHeading).toHaveText('Current readings - September 9');
+  await expect(sunlightHeading).toHaveText('Sunlight - September 9');
+  const dateBox = await calendarDate.boundingBox();
+  const calendarBox = await page.locator('#moon').boundingBox();
+  expect(Math.abs(dateBox.x + dateBox.width / 2 - calendarBox.x - calendarBox.width / 2)).toBeLessThan(1);
+  await map.locator('iframe').evaluate(frame => { frame.src = 'https://embed.windy.com/embed2.html'; });
+  await expect.poll(() => windyLoads).toBe(1);
+  await reload.click();
+  await expect.poll(() => windyLoads).toBe(2);
+  await expect(reload).toBeEnabled();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(calendarDate).toHaveText('September 10');
+  await expect(readingsHeading).toHaveText('Current readings - September 10');
+  await expect(sunlightHeading).toHaveText('Sunlight - September 10');
 });

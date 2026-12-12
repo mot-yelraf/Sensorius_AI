@@ -31,6 +31,7 @@ from .saiHtml import (
     dashboard_sensor_label,
     extend_gauge_config_for_metrics,
     get_gauge_config,
+    weather_station_gauge_metrics,
 )
 from .saiDisplayUnits import (
     apply_display_units_to_gauge_config,
@@ -44,10 +45,10 @@ from .saiStats import saiStats
 from .saiSensorSettingsManager import SensorSettingsManager
 from .saiWeatherThermal import calculate_feels_like, calculate_wind_chill
 from .saiWeatherAstronomy import astronomy_context
-from .saiWeatherForecast import forecast_condition, get_weather_forecast_payload
+from .saiWeatherForecast import _parse_datetime, forecast_condition, get_weather_forecast_payload
 from .saiThemeManager import ThemeManager, normalize_theme_selection
 from .saiEcowitt import ecowitt_sensor_health
-from .saiWeatherStation import station_health
+from .saiWeatherStation import is_weather_station_sensor, station_health
 from .sensor_modules.station_ecowitt import DEFAULT_POLL_INTERVAL_SEC as ECOWITT_DEFAULT_POLL_INTERVAL_SEC
 from .sensor_modules.station_weewx import (
     DEFAULT_UPDATE_PERIOD_SEC as WEEWX_DEFAULT_UPDATE_PERIOD_SEC,
@@ -488,13 +489,20 @@ def build_weather_display_forecast(
     unit_system: object = "Imperial",
     *,
     display_locale: DisplayLocale = DisplayLocale(),
+    forecast_at: datetime | None = None,
 ) -> dict[str, Any]:
-    """Adapt the canonical Sensorius forecast payload for the full-screen UI."""
+    """Adapt the canonical Sensorius forecast payload for the full-screen UI.
+
+    Supply a timezone-aware timestamp to use that hour's condition in the header.
+    """
     display_unit_system = normalize_display_unit_system(unit_system)
     current = payload.get("today") or payload.get("current_24h") or {}
     today_hours = payload.get("today_hourly") or payload.get("hourly") or []
     raw_hours = payload.get("hourly") if isinstance(payload.get("hourly"), list) else []
+    location = payload.get("location") if isinstance(payload.get("location"), dict) else {}
+    timezone_name = str(location.get("timezone") or "UTC")
     hours = []
+    current_hour = {}
     normalized_hours = [row for row in raw_hours[:24] if isinstance(row, dict)]
     for raw in normalized_hours:
         local_time = str(raw.get("local_time") or raw.get("time") or "")
@@ -520,7 +528,7 @@ def build_weather_display_forecast(
                 "wind_speed": round(wind) if (wind := _forecast_display_value(raw.get("wind_mps"), "Wind Speed", "m/s", display_unit_system)[0]) is not None else None,
                 "wind_unit": _forecast_display_value(None, "Wind Speed", "m/s", display_unit_system)[1],
                 "icon": _condition_icon(condition),
-                "icon_key": _hour_icon_key(raw, payload.get("location") or {}),
+                "icon_key": _hour_icon_key(raw, location),
                 "precip_label": _precipitation_chance_label(condition),
                 "temperature_f": round(temp_f) if temp_f is not None else None,
                 "temperature": round(temperature) if temperature is not None else None,
@@ -533,6 +541,10 @@ def build_weather_display_forecast(
                 ),
             }
         )
+        if forecast_at is not None:
+            start = _parse_datetime(raw.get("time")) or _parse_datetime(local_time, tz_name=timezone_name)
+            if start is not None and 0 <= (forecast_at - start).total_seconds() < 3600:
+                current_hour = hours[-1]
 
     days = []
     for raw in payload.get("days") or []:
@@ -595,13 +607,13 @@ def build_weather_display_forecast(
         ),
         "stale": bool(payload.get("stale", False)),
         "reason": str(payload.get("reason") or ""),
-        "condition": _localized_condition(condition, display_locale),
+        "condition": current_hour.get("condition") or _localized_condition(condition, display_locale),
         "synopsis": _forecast_synopsis(
             normalized_hours, display_unit_system, str(payload.get("provider") or ""), display_locale,
         ) or _localized_condition(condition, display_locale),
         "wind_range": _forecast_wind(current.get("wind"), display_unit_system, include_description=False),
-        "icon": _condition_icon(condition),
-        "icon_key": _condition_icon_key(condition),
+        "icon": current_hour.get("icon") or _condition_icon(condition),
+        "icon_key": current_hour.get("icon_key") or _condition_icon_key(condition),
         "precip_label": current.get("precip_label") or _precipitation_chance_label(condition),
         "high_f": round(max(temp_values)) if temp_values else None,
         "low_f": round(min(temp_values)) if temp_values else None,
@@ -618,7 +630,7 @@ def build_weather_display_forecast(
         "unit_system": display_unit_system,
         "hours": hours,
         "days": days,
-        "location": payload.get("location") if isinstance(payload.get("location"), dict) else {},
+        "location": location,
     }
 
 
@@ -765,9 +777,6 @@ class WeatherForecastAppService:
             ).strip()
         except Exception:
             sensor_location = ""
-        payload["display_metrics"] = build_display_metrics(
-            values, configured_metrics, self.settings.get_setting("Display", "unit_system", "Imperial")
-        )
         payload["station_metrics"], payload["statistics_available"] = self.station_metrics(
             sensor_id, values, configured_metrics
         )
@@ -790,6 +799,16 @@ class WeatherForecastAppService:
         payload["is_usb_weather"] = sensor_id.startswith(("davis-", "oregon-"))
         configured_weewx_id = str(self.settings.get_setting("WeeWX", "SENSOR_ID", "weewx-station") or "").strip().lower()
         payload["is_weewx"] = sensor_id.lower().startswith("weewx") or sensor_id.lower() == configured_weewx_id
+        unit_system = self.settings.get_setting("Display", "unit_system", "Imperial")
+        if is_weather_station_sensor(sensor_id, configured_weewx_id):
+            tile_config = {tile["metric"]: tile["config"] for tile in payload["station_metrics"]}
+            configured = (canonicalize_metric_name(metric, tile_config) for metric in configured_metrics) if tile_config else ()
+            summary_metrics = list(dict.fromkeys(metric for metric in configured if metric in tile_config)) or list(tile_config)
+            payload["display_metrics"] = build_display_metrics(
+                normalize_metric_keys(values, summary_metrics), summary_metrics, unit_system
+            )
+        else:
+            payload["display_metrics"] = build_display_metrics(values, configured_metrics, unit_system)
         payload["thermal_metrics"] = []
         if payload["is_ecowitt"] or payload["is_weewx"] or payload["is_acurite"] or payload["is_usb_weather"]:
             # Only outdoor aliases qualify; gateway/indoor temperatures are excluded.
@@ -799,7 +818,7 @@ class WeatherForecastAppService:
             if temperature_f is not None:
                 payload["thermal_metrics"] = _thermal_display_metrics(
                     temperature_f, payload["humidity"], payload["wind_speed_mph"],
-                    self.settings.get_setting("Display", "unit_system", "Imperial"),
+                    unit_system,
                 )
         if payload["is_ecowitt"]:
             payload.update(ecowitt_sensor_health(self.data_logger, sensor_id))
@@ -812,34 +831,42 @@ class WeatherForecastAppService:
         return payload
 
     def station_metrics(self, sensor_id: str, values: dict, configured_metrics: list[str]) -> tuple[list[dict], bool]:
-        """Return every known station metric with dashboard values, styles, and 24h statistics."""
-        now = time.monotonic()
-        cached = self._metric_inventory
-        if cached and cached[1] == sensor_id and cached[0] > now:
-            stored = cached[2]
-        else:
-            getter = getattr(self.data_logger, "get_available_metrics", None)
-            stored = list(getter(sensor_id) or []) if callable(getter) else []
-            self._metric_inventory = (now + 60, sensor_id, stored)
+        """Return station gauges with their current values, styles, and 24-hour statistics."""
+        try:
+            raw_stats = self.statter.get_24hr_stats(sensor_id) or {}
+            stats_available = True
+        except (sqlite3.Error, OSError):
+            raw_stats = {}
+            stats_available = False
+
         config = get_gauge_config()
-        known = list(dict.fromkeys(stored + list(values)))
-        extend_gauge_config_for_metrics(config, configured_metrics + known)
-        known_canonical = {canonicalize_metric_name(name, config) for name in known}
-        ordered = list(dict.fromkeys(
-            [canonicalize_metric_name(name, config) for name in configured_metrics]
-            + [name for name in config if name in known_canonical]
-        ))
-        ordered = [name for name in ordered if name in config]
+        weather_station = is_weather_station_sensor(
+            sensor_id, self.settings.get_setting("WeeWX", "SENSOR_ID", "weewx-station"),
+        )
+        if weather_station:
+            ordered, configured_slots = weather_station_gauge_metrics(config, configured_metrics, values, raw_stats)
+        else:
+            now = time.monotonic()
+            cached = self._metric_inventory
+            if cached and cached[1] == sensor_id and cached[0] > now:
+                stored = cached[2]
+            else:
+                getter = getattr(self.data_logger, "get_available_metrics", None)
+                stored = list(getter(sensor_id) or []) if callable(getter) else []
+                self._metric_inventory = (now + 60, sensor_id, stored)
+            known = list(dict.fromkeys(stored + list(values)))
+            extend_gauge_config_for_metrics(config, configured_metrics + known)
+            known_canonical = {canonicalize_metric_name(name, config) for name in known}
+            ordered = list(dict.fromkeys(
+                [canonicalize_metric_name(name, config) for name in configured_metrics]
+                + [name for name in config if name in known_canonical]
+            ))
+            ordered = [name for name in ordered if name in config]
         normalized_values = normalize_metric_keys(values, ordered)
         unit_system = self.settings.get_setting("Display", "unit_system", "Imperial")
         tiles = build_display_metrics(normalized_values, ordered, unit_system, include_config=True, limit=None)
         display_config = apply_display_units_to_gauge_config(config, unit_system)
-        try:
-            stats = normalize_metric_stats(self.statter.get_24hr_stats(sensor_id) or {}, ordered)
-            stats_available = True
-        except (sqlite3.Error, OSError):
-            stats = {}
-            stats_available = False
+        stats = normalize_metric_stats(raw_stats, ordered)
         style_getter = getattr(self.sensor_settings_manager, "get_display_styles", None)
         styles = style_getter(sensor_id, default_style="Gauge") if callable(style_getter) else []
         default_style = self.settings.get_setting("Display", "display_style", "Gauge") or "Gauge"
@@ -862,7 +889,8 @@ class WeatherForecastAppService:
             }
             tile["statistics"].update({key: stat.get(key) for key in ("min_ts", "max_ts", "trend")})
             tile["statistics_config"] = stat_config
-            tile["display_style"] = styles[index] if index < len(styles) else default_style
+            slot = configured_slots.get(metric, len(styles)) if weather_station else index
+            tile["display_style"] = styles[slot] if slot < len(styles) else default_style
         return tiles, stats_available
 
     def current_readings_refresh_interval(self, sensor_id: str) -> int:
@@ -904,6 +932,7 @@ class WeatherForecastAppService:
             payload,
             self.settings.get_setting("Display", "unit_system", "Imperial"),
             display_locale=display_locale,
+            forecast_at=datetime.now(timezone.utc),
         )
         alerts = getattr(self.data_logger, "weather_alert_service", None)
         forecast["severe_weather"] = alerts.snapshot() if alerts else {}

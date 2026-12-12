@@ -65,13 +65,16 @@ for (const screenWidth of [1, 600]) {
         await expect(root.locator('.mobile-settings-content')).toBeVisible();
         await expect(root.locator('#location')).toBeVisible();
         if (kind === 'Sensor') {
-          const finish = root.getByLabel('Style for all metrics on this sensor');
+          const finish = root.getByLabel('Metric Tile Style');
           await finish.scrollIntoViewIfNeeded();
           await expect(finish).toHaveValue('Theme');
           const finishBox = await finish.boundingBox();
-          const metricBox = await root.locator('#metric_2').boundingBox();
-          expect(Math.abs(finishBox.x - metricBox.x)).toBeLessThan(1);
-          expect(Math.abs(finishBox.width - metricBox.width)).toBeLessThan(1);
+          const locationBox = await root.getByLabel('Location', {exact: true}).boundingBox();
+          expect(finishBox.y).toBeCloseTo(locationBox.y, 0);
+          expect(finishBox.x).toBeGreaterThan(locationBox.x + locationBox.width);
+          expect(finishBox.width).toBeCloseTo(locationBox.width, 0);
+          const metricsBox = await root.locator('.display-metrics-section').boundingBox();
+          expect(finishBox.y + finishBox.height).toBeLessThan(metricsBox.y);
           await expect(finish.locator('option')).toHaveText(['Theme', 'Chrome', 'Brass', 'Mahogany & Brass']);
           await finish.selectOption('Mahogany & Brass');
           await expect(finish).toHaveValue('Mahogany & Brass');

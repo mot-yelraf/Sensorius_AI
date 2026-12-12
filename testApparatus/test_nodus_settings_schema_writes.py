@@ -4569,7 +4569,7 @@ async def test_dashboard_global_pick6_keeps_summary_then_appends_known_metrics(t
                     "METRIC_3": "Gauge",
                     "METRIC_4": "Gauge",
                     "METRIC_5": "Gauge",
-                    "METRIC_6": "Gauge",
+                    "METRIC_6": "Graph6hr",
                 },
             },
         },
@@ -4586,35 +4586,40 @@ async def test_dashboard_global_pick6_keeps_summary_then_appends_known_metrics(t
         WEEWX_RAIN_24H_METRIC: 0.17,
         "Baro-Pressure": 1012.4,
         "Wind Speed": 3.0,
+        "Wind Direction": None,
     }
-    monkeypatch.setattr(saiWebRoutes.data_logger, "get_available_sensors", lambda: ["weewx-station"])
+    readings = {"weewx-station": station_values, "ecowitt-test": {"Wind Direction": 180}}
+    monkeypatch.setattr(saiWebRoutes.data_logger, "get_available_sensors", lambda: list(readings))
     monkeypatch.setattr(saiWebRoutes.data_logger, "get_latest_timestamp", lambda sid: now_iso)
-    monkeypatch.setattr(saiWebRoutes.data_logger, "get_latest_values", lambda sid: dict(station_values))
+    monkeypatch.setattr(saiWebRoutes.data_logger, "get_latest_values", lambda sid: readings.get(sid, {}))
     monkeypatch.setattr(
         saiWebRoutes.data_logger,
         "get_latest_values_and_timestamps",
-        lambda ids: ({sid: dict(station_values) for sid in ids}, {sid: now_iso for sid in ids}),
+        lambda ids: ({sid: readings.get(sid, {}) for sid in ids}, {sid: now_iso for sid in ids}),
     )
-    monkeypatch.setattr(saiWebRoutes.data_logger, "get_available_metrics", lambda sid: list(station_values.keys()))
+    monkeypatch.setattr(saiWebRoutes.data_logger, "get_available_metrics", lambda sid: list(readings.get(sid, {})))
     monkeypatch.setattr(saiWebRoutes.data_logger, "get_switch_identities", lambda: [])
     monkeypatch.setattr(saiWebRoutes.statter, "get_all_stats_fast", lambda: {"weewx-station": {}})
     ingest.mqtt_clients = []
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         res = await client.get("/", params={"json_only": "true"})
+        dashboard = await client.get("/")
 
-    assert res.status_code == 200
+    assert res.status_code == dashboard.status_code == 200
     body = res.json()
     assert body["expected_gauge_map"]["weewx-station"] == [
         "Temperature_F",
         "Rel-Humidity",
         "Rain",
         WEEWX_RAIN_24H_METRIC,
-        "Wind Direction",
         "Baro-Pressure",
         "Wind Speed",
     ]
-    assert body["expected_display_style_map"]["weewx-station"]["METRIC_5"] == "Gauge"
+    assert body["expected_gauge_map"]["ecowitt-test"] == ["Wind Direction"]
+    assert body["expected_display_style_map"]["weewx-station"]["METRIC_5"] == "Graph6hr"
+    assert "id='weewx-station_Wind_Direction_container'" not in dashboard.text
+    assert "id='ecowitt-test_Wind_Direction_container'" in dashboard.text
 
 
 @pytest.mark.asyncio

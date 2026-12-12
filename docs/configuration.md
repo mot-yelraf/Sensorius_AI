@@ -344,8 +344,10 @@ Runtime notes:
   latest logged values populate Current Readings. The panel follows that
   sensor's ordered `[Display].METRIC_1` through `METRIC_6` settings. An empty
   value leaves the Current Readings panel unbound. The Weather Station tiles
-  below the Caelus map and Lunar Calendar show all known metrics for this sensor,
-  with the configured six first, and use the same 24-hour statistics as Sensorius.
+  below the Caelus map and Lunar Calendar show the selected sensor's metrics
+  and use the same 24-hour statistics as Sensorius. For weather stations, both
+  views use the station's current values and 24-hour readings to determine
+  which metrics to display, with supported configured metrics first.
 - `[Display].background_theme` selects the Sensorius dashboard background:
   `leaf` (the default repeating SVG), `root`, `leaf_crop`, `flower`, or `fruit`.
   The four crop themes use greenhouse photography and pair metric and switch

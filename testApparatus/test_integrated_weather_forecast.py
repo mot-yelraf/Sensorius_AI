@@ -947,6 +947,26 @@ def test_hourly_glyphs_use_provider_daylight(symbol, is_day, expected):
     assert display['days'][0]['icon_key'] == 'sunny'
 
 
+@pytest.mark.parametrize(("at", "expected_key"), [
+    ("2026-08-08T00:59:00Z", "cloudy"),
+    ("2026-08-08T01:00:00Z", "clear-night"),
+    ("2026-08-08T02:00:00Z", "sunny"),
+])
+def test_caelus_header_matches_the_hour_containing_the_view_time(at, expected_key):
+    payload = _forecast_payload()
+    payload["retrieved_utc"] = "2026-08-08T00:30:00Z"
+    payload["current_24h"]["condition"] = "Sunny"
+    payload["hourly"] = [
+        {"time": "2026-08-08T00:00:00Z", "symbol": "cloudy"},
+        {"local_time": "2026-08-07T19:00:00-06:00", "symbol": "clearsky_night"},
+    ]
+    display = weather_app.build_weather_display_forecast(payload, forecast_at=datetime.fromisoformat(at))
+
+    assert display["icon_key"] == expected_key
+    matching_hour = next((hour for hour in display["hours"] if hour["icon_key"] == expected_key), None)
+    assert display["condition"] == (matching_hour["condition"] if matching_hour else "Sunny")
+
+
 @pytest.mark.parametrize('timestamp,latitude,expected', [
     ('2026-09-15T00:00:00+00:00', 0, 'clear-night'),
     ('2026-09-15T12:00:00+00:00', 0, 'sunny'),
@@ -1099,7 +1119,7 @@ def test_usb_console_current_readings_expose_health_and_retrieval_interval(kind,
     assert payload["thermal_metrics"]
 
 
-def test_caelus_station_tiles_include_all_metrics_and_dashboard_statistics(tmp_path):
+def test_caelus_station_tiles_include_reported_metrics_and_dashboard_statistics(tmp_path):
     class Settings(_Settings):
         values = {("Display", "unit_system"): "Metric", ("Display", "display_style"): "Graph24hr"}
 
@@ -1109,7 +1129,7 @@ def test_caelus_station_tiles_include_all_metrics_and_dashboard_statistics(tmp_p
 
         def get_available_metrics(self, sensor_id):
             self.calls += 1
-            return ["Temperature", "Wind Direction", "Wind Speed", "UV Index", "Solar Radiation"]
+            return ["Temperature", "Wind Direction", "Wind Speed", "UV Index", "Solar Radiation", "Rain Rate"]
 
     class Sensors:
         def get_display_styles(self, sensor_id, default_style="Gauge"):
@@ -1119,22 +1139,25 @@ def test_caelus_station_tiles_include_all_metrics_and_dashboard_statistics(tmp_p
         def get_24hr_stats(self, sensor_id):
             return {"Wind Speed": {"min": 1, "avg": 3, "max": 5,
                                    "min_ts": "2026-11-02T01:00:00-07:00", "max_ts": "2026-11-02T02:00:00-07:00",
-                                   "trend": {"rate_per_hour": 2, "samples": 10}}}
+                                   "trend": {"rate_per_hour": 2, "samples": 10}},
+                    "Solar Radiation": {"min": 0, "avg": 250, "max": 500}}
 
     logger = Logger()
     service = weather_app.WeatherForecastAppService(settings=Settings(), data_logger=logger,
                                                     sensor_settings_manager=Sensors(), statter=Stats())
     service.theme_manager = weather_app.ThemeManager(tmp_path)
-    configured = ["Temperature", "Rel-Humidity", "Rain", "Rain Last 24h", "Wind Direction", "Gateway Baro-Pressure"]
+    configured = ["Rain Rate", "Temperature", "Rel-Humidity", "Rain", "Wind Direction", "Gateway Baro-Pressure"]
     values = {"Temperature": 20, "Rel-Humidity": 60, "Rain": 0, "Rain Last 24h": .5,
-              "Wind Direction": 250, "Gateway Baro-Pressure": 1012, "Wind Speed": 6, "Dew Point": 10, "UV Index": 3}
+              "Wind Direction": 250, "Gateway Baro-Pressure": 1012, "Wind Speed": 6, "Dew Point": 10, "UV Index": 3,
+              "Rain Rate": None}
     tiles, available = service.station_metrics("ecowitt-test", values, configured)
     by_metric = {tile["metric"]: tile for tile in tiles}
     assert available is True
-    assert [tile["metric"] for tile in tiles[:6]] == configured
-    assert {"Wind Speed", "Dew Point", "UV Index", "Solar Radiation"} <= by_metric.keys()
+    assert [tile["metric"] for tile in tiles[:5]] == configured[1:]
+    assert {"Rain Last 24h", "Wind Speed", "Dew Point", "UV Index", "Solar Radiation"} <= by_metric.keys()
+    assert "Rain Rate" not in by_metric
     assert by_metric["Solar Radiation"]["value"] is None
-    assert by_metric["Temperature"]["display_style"] == "Graph24hr"
+    assert by_metric["Temperature"]["display_style"] == "Graph6hr"
     assert by_metric["Dew Point"]["display_style"] == "Graph24hr"
     direction = by_metric["Wind Direction"]
     assert direction["gauge_value"] == 250
@@ -1144,4 +1167,4 @@ def test_caelus_station_tiles_include_all_metrics_and_dashboard_statistics(tmp_p
     assert direction["statistics"]["min_ts"] == "2026-11-02T01:00:00-07:00"
     assert direction["statistics"]["trend"]["rate_per_hour"] == 2
     service.station_metrics("ecowitt-test", values, configured)
-    assert logger.calls == 1
+    assert logger.calls == 0
