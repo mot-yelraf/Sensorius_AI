@@ -1,6 +1,93 @@
 // ui_static/js/sensor_settings_modal.js
 "use strict";
 
+function initSensorMetricLayout(form) {
+  const grid = form.querySelector("[data-metric-layout]");
+  if (!grid || grid.dataset.ready) return;
+  grid.dataset.ready = "1";
+  const status = form.querySelector("[data-metric-layout-status]");
+  let drag;
+
+  function move(card, target) {
+    if (!target || card === target) return;
+    const cards = Array.from(grid.children);
+    const from = cards.indexOf(card);
+    const to = cards.indexOf(target);
+    grid.insertBefore(card, from < to ? target.nextElementSibling : target);
+    card.querySelector("button").focus();
+    status.textContent = `${card.querySelector("label").textContent} moved to position ${to + 1}.`;
+  }
+
+  grid.addEventListener("keydown", (event) => {
+    const handle = event.target.closest(".metric-layout-handle");
+    if (!handle) return;
+    const style = getComputedStyle(grid);
+    const columns = style.gridTemplateColumns.split(" ").length;
+    const direction = style.direction === "rtl" ? -1 : 1;
+    const step = {ArrowLeft: -direction, ArrowRight: direction, ArrowUp: -columns, ArrowDown: columns}[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const card = handle.closest(".metric-layout-card");
+    const index = Array.from(grid.children).indexOf(card);
+    move(card, grid.children[index + step]);
+  });
+
+  function hit(x, y) {
+    const target = document.elementFromPoint(x, y)?.closest(".metric-layout-card");
+    return target?.parentElement === grid ? target : null;
+  }
+
+  function updateDrag() {
+    if (!grid.isConnected) {
+      drag = null;
+      return;
+    }
+    const {x, y, card, scroller} = drag;
+    const bounds = scroller.getBoundingClientRect();
+    if (x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom) {
+      if (y < bounds.top + 32) scroller.scrollTop -= 8;
+      if (y > bounds.bottom - 32) scroller.scrollTop += 8;
+    }
+    const target = hit(x, y);
+    drag.target?.classList.remove("metric-layout-drop-target");
+    drag.target = target === card ? null : target;
+    drag.target?.classList.add("metric-layout-drop-target");
+    drag.frame = requestAnimationFrame(updateDrag);
+  }
+
+  function finishDrag(event) {
+    if (drag?.pointer !== event.pointerId) return;
+    const {card, target, frame} = drag;
+    cancelAnimationFrame(frame);
+    card.classList.remove("metric-layout-dragging");
+    target?.classList.remove("metric-layout-drop-target");
+    drag = null;
+    if (event.type === "pointerup") move(card, hit(event.clientX, event.clientY));
+  }
+
+  grid.addEventListener("pointerdown", (event) => {
+    const handle = event.target.closest(".metric-layout-handle");
+    if (!handle || event.button !== 0 || drag) return;
+    const card = handle.closest(".metric-layout-card");
+    handle.setPointerCapture(event.pointerId);
+    card.classList.add("metric-layout-dragging");
+    const scroller = grid.closest(".mobile-settings") ? grid.closest(".modal-body") : grid.closest(".sensor-pane-scroll");
+    drag = {card, scroller, pointer: event.pointerId, x: event.clientX, y: event.clientY};
+    drag.frame = requestAnimationFrame(updateDrag);
+  });
+  grid.addEventListener("pointermove", (event) => {
+    if (drag?.pointer !== event.pointerId) return;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(type => grid.addEventListener(type, finishDrag));
+
+  form.addEventListener("formdata", (event) => {
+    const layout = Array.from(grid.children, card => [card.dataset.layoutMetric, card.querySelector("select").value]);
+    event.formData.set("metric_layout", JSON.stringify(layout));
+  });
+}
+
 window.initSensorSettingsModal = function initSensorSettingsModal(modalEl) {
   if (!modalEl) return false;
   window.initMobileSettings?.(modalEl);
@@ -282,6 +369,8 @@ window.initSensorSettingsModal = function initSensorSettingsModal(modalEl) {
   initStatsPanels();
 
   const form = modalEl.querySelector("#sensorSettingsForm");
+  if (form) initSensorMetricLayout(form);
+  const layoutGrid = form?.querySelector("[data-metric-layout]");
   const saveBtn = modalEl.querySelector("#saveBtn");
   const spinner = modalEl.querySelector("#saveSpinner");
   const statusEl = modalEl.querySelector("#sensorSettingsStatus");
@@ -293,6 +382,7 @@ window.initSensorSettingsModal = function initSensorSettingsModal(modalEl) {
 
     function setBusy(isBusy) {
       saveBtn.disabled = !!isBusy;
+      if (layoutGrid) layoutGrid.inert = !!isBusy;
       if (restartBtn && restartBtn.dataset.pending !== "1") restartBtn.disabled = !!isBusy;
       spinner.style.display = isBusy ? "inline-block" : "none";
     }
@@ -335,8 +425,32 @@ window.initSensorSettingsModal = function initSensorSettingsModal(modalEl) {
 
     form.addEventListener("submit", async function (ev) {
       ev.preventDefault();
+      if (saveBtn.disabled) return;
       setBusy(true);
-      setStatus("Saving...");
+      const initialMessage = "Preparing sensor settings…";
+      setStatus(initialMessage);
+      const progressToast = window.showToast?.(initialMessage, "sensor-save-progress-toast", modalEl, 0);
+      const saveId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+      let polling = true;
+      let progressTimer;
+      async function pollProgress() {
+        try {
+          const response = await fetch(`/sensor-settings/save-progress?save_id=${saveId}`, {cache: "no-store"});
+          if (response.ok) {
+            const {message} = await response.json();
+            if (polling && message && message !== statusEl.textContent) {
+              setStatus(message);
+              progressToast?.update?.(message);
+            }
+          }
+        } finally {
+          if (polling && modalEl.isConnected) progressTimer = setTimeout(pollSafely, 700);
+        }
+      }
+      function pollSafely() {
+        void pollProgress().catch(() => {});
+      }
+      progressTimer = setTimeout(pollSafely, 300);
       try {
         const body = new URLSearchParams(new FormData(form));
         const resp = await fetch(form.action, {
@@ -344,6 +458,7 @@ window.initSensorSettingsModal = function initSensorSettingsModal(modalEl) {
           headers: {
             Accept: "application/json",
             "X-Requested-With": "XMLHttpRequest",
+            "X-Sensor-Save-Id": saveId,
             "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
           },
           body: body.toString(),
@@ -364,6 +479,9 @@ window.initSensorSettingsModal = function initSensorSettingsModal(modalEl) {
         setStatus(msg);
         if (typeof window.showToast === "function") window.showToast(msg, "error");
       } finally {
+        polling = false;
+        clearTimeout(progressTimer);
+        progressToast?.dismiss?.();
         setBusy(false);
       }
     });

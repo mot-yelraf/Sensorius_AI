@@ -111,65 +111,27 @@
 
                 <div class="section display-metrics-section">
                   <h4 class="section-title">Display Metrics</h4>
-                  <div class="row three display-metrics-row">
-                    {% for i in range(1, 4) %}
-                    <div class="metric-slot">
-                      <label for="metric_{{ i }}">Metric {{ i }}</label>
-                      <select name="metric_{{ i }}" id="metric_{{ i }}" class="sensor-metric-select">
-                        {% for opt in metric_options %}
-                        {% set val = opt or '' %}
-                        {% set label = 'Station Pressure' if opt == 'Console Absolute Baro-Pressure' else (opt if opt else 'Empty') %}
-                        <option
-                          value="{{ val | e }}"
-                          {% if val == current_metrics[i-1] %}selected{% endif %}
-                        >
-                          {{ label | e }}
-                        </option>
-                        {% endfor %}
-                      </select>
-                      <select name="display_style_{{ i }}" id="display_style_{{ i }}" class="sensor-metric-style-select" aria-label="Metric {{ i }} display style">
+                  {% if metric_cards %}
+                  <p class="muted metric-layout-hint" id="metricLayoutHint">Drag the handles or use the arrow keys to reorder tiles. Pick 6 shows the first six.</p>
+                  <div class="metric-layout-grid" data-metric-layout>
+                    {% for card in metric_cards %}
+                    <div class="metric-layout-card" data-layout-metric="{{ card.metric | e }}">
+                      <div class="metric-layout-heading">
+                        <label for="metric-layout-style-{{ loop.index }}" title="{{ card.label | e }}">{{ card.label | e }}</label>
+                        <button type="button" class="metric-layout-handle" aria-label="Move {{ card.label | e }}" aria-describedby="metricLayoutHint">✥</button>
+                      </div>
+                      <select id="metric-layout-style-{{ loop.index }}" aria-label="{{ card.label | e }} display style">
                         {% for style in display_style_options %}
-                        <option
-                          value="{{ style }}"
-                          {% if style == current_metric_styles[i-1] %}selected{% endif %}
-                        >
-                          {{ style }}
-                        </option>
+                        <option value="{{ style }}" {% if style == card.style %}selected{% endif %}>{{ {'Graph24hr': '24Hr Graph', 'Graph6hr': '6Hr Graph'}.get(style, style) }}</option>
                         {% endfor %}
                       </select>
                     </div>
                     {% endfor %}
                   </div>
-
-                  <div class="row three display-metrics-row">
-                    {% for i in range(4, 7) %}
-                    <div class="metric-slot">
-                      <label for="metric_{{ i }}">Metric {{ i }}</label>
-                      <select name="metric_{{ i }}" id="metric_{{ i }}" class="sensor-metric-select">
-                        {% for opt in metric_options %}
-                        {% set val = opt or '' %}
-                        {% set label = 'Station Pressure' if opt == 'Console Absolute Baro-Pressure' else (opt if opt else 'Empty') %}
-                        <option
-                          value="{{ val | e }}"
-                          {% if val == current_metrics[i-1] %}selected{% endif %}
-                        >
-                          {{ label | e }}
-                        </option>
-                        {% endfor %}
-                      </select>
-                      <select name="display_style_{{ i }}" id="display_style_{{ i }}" class="sensor-metric-style-select" aria-label="Metric {{ i }} display style">
-                        {% for style in display_style_options %}
-                        <option
-                          value="{{ style }}"
-                          {% if style == current_metric_styles[i-1] %}selected{% endif %}
-                        >
-                          {{ style }}
-                        </option>
-                        {% endfor %}
-                      </select>
-                    </div>
-                    {% endfor %}
-                  </div>
+                  <span class="metric-layout-announcement" data-metric-layout-status role="status"></span>
+                  {% else %}
+                  <p class="muted">No metrics are available for this sensor yet.</p>
+                  {% endif %}
                 </div>
               </div>
 

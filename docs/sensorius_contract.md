@@ -569,6 +569,17 @@ Implemented behavior:
 - Nodus does not clear `nodus/<device_id>/config/set`; Sensorius owns retained
   command cleanup for commands it publishes retained.
 
+### Sensor display layout
+
+The sensor file's `[Display]` and `[Display.Style]` sections own the
+`METRIC_1` through `METRIC_6` names and styles used for Pick 6. Sensorius
+sends each changed key in its own ordinary `config/set` message and waits for
+acceptance and the correlated apply result before sending the next key.
+Display slot writes allow at least 30 seconds for the acknowledgment. If a
+write stops partway through, reopen Sensor Settings to check the slots
+confirmed by Nodus.
+Additional metric order and styles are stored on Sensorius.
+
 ### Coordinated Wi-Fi credential rotation
 
 Sensorius stages fleet Wi-Fi changes while the existing network is still

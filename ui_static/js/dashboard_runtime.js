@@ -2766,11 +2766,6 @@ function _asStringSet(items) {
   });
   return out;
 }
-function _sameStringSet(a, b) {
-  if (a.size !== b.size) return false;
-  for (const v of a) { if (!b.has(v)) return false; }
-  return true;
-}
 function _renderedMetricsForSensor(sid) {
   const row = document.getElementById(`row_${sid}`);
   if (!row) return [];
@@ -2793,7 +2788,7 @@ function _renderedSwitchIds() {
 function _layoutSignature(available, nextExpMap, renderableSwitches) {
   const sensors = (available || []).map(sid => ({
     sid: String(sid || ''),
-    metrics: (Array.isArray(nextExpMap?.[sid]) ? nextExpMap[sid] : []).map(m => String(m || '').trim()).filter(Boolean).sort()
+    metrics: (Array.isArray(nextExpMap?.[sid]) ? nextExpMap[sid] : []).map(m => String(m || '').trim()).filter(Boolean)
   })).sort((a,b) => a.sid.localeCompare(b.sid));
   const switches = (renderableSwitches || []).map(_normSwitchId).filter(Boolean).sort();
   return JSON.stringify({ sensors, switches });
@@ -2853,8 +2848,10 @@ function shouldRefreshForLayoutDrift(available, nextExpMap, renderableSwitches, 
     if (!expected.size) continue;
     const row = document.getElementById(`row_${sid}`);
     if (!row) return { reason: `sensor:${sid}` };
-    const rendered = _asStringSet(_renderedMetricsForSensor(sid));
-    if (!_sameStringSet(expected, rendered)) return { reason: `metrics:${sid}` };
+    const rendered = _renderedMetricsForSensor(sid);
+    if (expected.size !== rendered.length || Array.from(expected).some((metric, index) => metric !== rendered[index])) {
+      return { reason: `metrics:${sid}` };
+    }
   }
   const expectedSwitches = new Set((renderableSwitches || []).map(_normSwitchId).filter(Boolean));
   if (expectedSwitches.size) {
@@ -4220,11 +4217,17 @@ if (typeof window.getToastContainer !== 'function') {
   };
 }
 if (typeof window.showToast !== 'function') {
-  window.showToast = function(text, type, context){
+  window.showToast = function(text, type, context, duration = 2500){
     const c = window.getToastContainer ? window.getToastContainer(context) : null;
     if (!c) return;
     const t = document.createElement('div'); t.className = `toast ${type||''}`; t.textContent = text||'';
-    c.appendChild(t); setTimeout(()=>{ t.remove(); if(!c.children.length) c.remove(); }, 2500);
+    c.appendChild(t);
+    function dismiss() {
+      t.remove();
+      if (!c.children.length) c.remove();
+    }
+    if (duration > 0) setTimeout(dismiss, duration);
+    return { dismiss, update(message) { t.textContent = message; } };
   };
 }
 window.updateSensorOrderButtons = function(){

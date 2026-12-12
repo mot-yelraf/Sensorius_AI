@@ -1264,20 +1264,72 @@ canvas{
   padding-top:.75rem;
   padding-bottom:.85rem;
 }
-#sensorSettingsForm .display-metrics-row{
-  column-gap:1rem;
+.metric-layout-grid{
+  display:grid;
+  grid-template-columns:repeat(6, minmax(0, 1fr));
+  gap:.5rem;
 }
-#sensorSettingsForm .display-metrics-row + .display-metrics-row{
-  margin-top:.55rem;
-}
-#sensorSettingsForm .metric-slot{
-  display:flex;
-  flex-direction:column;
+.metric-layout-card{
+  display:grid;
+  grid-template-rows:1fr auto;
+  gap:.35rem;
   min-width:0;
+  padding:.3rem;
+  border:1px solid var(--line);
+  border-radius:8px;
 }
-#sensorSettingsForm .metric-slot label{
-  margin-bottom:.25rem;
-  text-align:center;
+.metric-layout-heading{
+  display:flex;
+  align-items:start;
+  justify-content:space-between;
+  gap:.12rem;
+}
+.metric-layout-heading label{
+  display:-webkit-box;
+  flex:1;
+  min-width:0;
+  color:inherit;
+  font-size:.66rem;
+  font-weight:700;
+  line-height:1.2;
+  overflow-wrap:anywhere;
+  overflow:hidden;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+}
+.metric-layout-handle{
+  flex:none;
+  display:grid;
+  place-items:center;
+  width:1.125rem;
+  height:1.35rem;
+  padding:0;
+  background:transparent;
+  color:inherit;
+  border:1px solid var(--line);
+  border-radius:6px;
+  font-size:1.1rem;
+  line-height:1;
+  cursor:grab;
+  touch-action:none;
+  user-select:none;
+}
+.metric-layout-dragging{opacity:.55;}
+.metric-layout-drop-target,.metric-layout-handle:focus-visible{outline:2px solid currentColor;}
+.metric-layout-hint{margin:0 0 .6rem;}
+.metric-layout-announcement{
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+}
+@media (max-width:1070px){
+  .metric-layout-grid{grid-template-columns:repeat(3, minmax(0, 1fr));}
+}
+@media (max-width:540px){
+  .metric-layout-grid{grid-template-columns:repeat(2, minmax(0, 1fr));}
+  .metric-layout-handle{width:2.25rem;height:2.25rem;}
 }
 #sensorSettingsForm .display-metrics-section select,
 #sensorSettingsForm #metric_tile_style,
@@ -1298,8 +1350,14 @@ canvas{
   background-size:4px 4px;
   background-repeat:no-repeat;
 }
-#sensorSettingsForm .sensor-metric-style-select{
-  margin-top:.28rem;
+#sensorSettingsForm .metric-layout-card select{
+  font-size:.72rem;
+  padding-inline-start:.3rem;
+  padding-inline-end:1rem;
+  background-position:calc(100% - 10px) center, calc(100% - 6px) center;
+}
+@media (max-width:700px){
+  #sensorSettingsForm .metric-layout-card select{font-size:16px;}
 }
 [data-soil-derived-group]{
   margin-block:.5rem;

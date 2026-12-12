@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 from collections.abc import Awaitable, Callable, Coroutine, Iterable
+from dataclasses import dataclass
 from os import PathLike
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
 
@@ -137,6 +138,17 @@ class RestartDevice(Protocol):
                  restart_mode: str = "soft") -> Awaitable[tuple[bool, str]]: ...
 
 
+@dataclass(frozen=True)
+class NodusSettingsProgress:
+    """Describe the current field and stage of an ordered Nodus write."""
+
+    stage: str
+    index: int
+    total: int
+    section: str = ""
+    key: str = ""
+
+
 class PushSettingsBatch(Protocol):
     """Apply an ordered batch under the physical host's shared lock."""
 
@@ -144,7 +156,8 @@ class PushSettingsBatch(Protocol):
                  updates: list[tuple[str, str, Any]], sensor_file_name: str | None,
                  system_mgr: SystemSettingsReader | None = None,
                  system_root: str | None = None, ip_hint: str | None = None,
-                 sys_host_index: dict[str, str] | None = None) -> Awaitable[bool]: ...
+                 sys_host_index: dict[str, str] | None = None,
+                 progress: Callable[[NodusSettingsProgress], None] | None = None) -> Awaitable[bool]: ...
 
 
 class ModalError(Protocol):
