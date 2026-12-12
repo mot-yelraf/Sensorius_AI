@@ -32,6 +32,7 @@ from .saiAutomationActivation import AutomationActivationError, activate_with_ba
 import subprocess
 import time
 import threading
+from weakref import WeakValueDictionary
 import os
 import sys
 import platform
@@ -102,6 +103,7 @@ except Exception:
 from .saiRuntimeServices import RuntimeServices
 from .saiUtils import json_safe as _dashboard_json_safe
 from .saiWebRouteState import RouteState
+from .saiWebContracts import NodusSettingsProgress
 from .saiWebDevices import DeviceRouteDependencies, register_device_routes
 from .saiWebOnboarding import register_onboarding_routes
 from .saiWebGraphs import GRAPH_MAX_POINTS_PER_SERIES, _downsample_graph_points, register_graph_routes
@@ -143,7 +145,10 @@ from .sensor_modules.station_weewx import (
     weewx_battery_status,
 )
 from .saiFastStats import FastStats
-from .saiSensorSettingsManager import METRIC_TILE_STYLES, SensorSettingsManager, infer_direct_local_device, is_direct_local_sensor_id
+from .saiSensorSettingsManager import (
+    METRIC_DISPLAY_STYLES, METRIC_TILE_STYLES, SensorSettingsManager, display_metric_tail,
+    infer_direct_local_device, is_direct_local_sensor_id,
+)
 from .saiSwitchSettingsManager import SwitchSettingsManager
 from .saiBiodynamics import get_biodynamic_payload, get_biodynamic_local_now, get_skyfield_runtime_if_installed
 from .saiBiodynamicCalendarApp import BIODYNAMIC_CALENDAR_THEMES, normalize_biodynamic_calendar_theme
@@ -392,6 +397,24 @@ def _nodus_display_defaults_for_device(device: str, hardware: str = "") -> list[
         "soil": ["Soil Moisture", "Soil Moisture Deficit", "Soil Stress Index", "Soil Temp_C", "Soil pH", "Soil EC"],
     }
     return list(mapping.get(base_device, ["", "", "", "", "", ""]))
+
+
+def _nodus_layout_capabilities(device: str, hardware: str) -> list[str]:
+    """Include the known metrics of a Nodus sensor type before its first packet."""
+    metrics = _nodus_display_defaults_for_device(device, hardware)
+    device = str(device or "").strip().lower()
+    environmental = {"aht", "aht10", "ahtx0", "aqi", "avpd", "apvpd", "apvpd_aht", "co2"}
+    if device in environmental:
+        metrics.extend(("Temperature", "Rel-Humidity", "Humidity", "Ambient VPD", "Dew Point", "Dew Point Deficit", "DewVPD Risk"))
+    if device in {"aqi", "avpd", "apvpd"}:
+        metrics.append("Baro-Pressure")
+    if device == "aqi":
+        metrics.append("Gas")
+    if device in {"apvpd", "apvpd_aht"}:
+        metrics.extend(("Plant Humidity", "Plant Dew Point", "Plant Dew Point Deficit", "Plant DewVPD Risk"))
+    if device == "apvpd":
+        metrics.append("Plant Baro-Pressure")
+    return metrics
 
 
 def _normalize_six_display_metrics(metrics: list[str] | tuple[str, ...] | None) -> list[str]:
@@ -2868,6 +2891,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         switch_tile_style_map = await asyncio.to_thread(switch_style_mgr.get_tile_styles_by_location, switch_settings_ids) if switch_style_mgr else {}
         pressure_sensor_context = {}
         for sid in all_values:
+            pressure_doc = {}
             if sensor_mgr is not None:
                 try:
                     pressure_doc = await asyncio.to_thread(sensor_mgr.load, sid)
@@ -2882,11 +2906,12 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 configured_metrics = sensor_mgr.get_display_metrics(sid)
             except Exception:
                 configured_metrics = []
+            extra_layout = display_metric_tail(pressure_doc.get("Display") or {})
             vals = all_values.get(sid) or {}
             weather_station = is_weather_station_sensor(sid, configured_weewx_id)
             if weather_station:
-                deduped, configured_slots = weather_station_gauge_metrics(
-                    gauge_config, configured_metrics or [], vals, all_stats.get(sid) or {},
+                deduped, _ = weather_station_gauge_metrics(
+                    gauge_config, [*(configured_metrics or []), *extra_layout], vals, all_stats.get(sid) or {},
                 )
             else:
                 metrics = list(configured_metrics or [])
@@ -2924,7 +2949,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                         ordered = [k for k in gauge_config.keys() if k in vals]
                         extras = [k for k in vals.keys() if k not in gauge_config]
                         metrics = ordered + extras
-                metrics.extend([metric for metric in ordered_all if metric not in metrics])
+                metrics = [*(metrics or []), *(metric for metric in extra_layout if metric in known_canonical), *ordered_all]
                 # Preserve the configured six-card summary order, followed by every
                 # additional known metric that the row can reveal on demand.
                 deduped: list[str] = []
@@ -2940,11 +2965,20 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 raw_styles = sensor_mgr.get_display_styles(sid, default_style="Gauge")
             except Exception:
                 raw_styles = ["Gauge"] * 6
-            if weather_station:
+            if weather_station or extra_layout:
+                display = pressure_doc.get("Display") or {}
+                slots = [
+                    display.get(f"METRIC_{index}") or display.get(f"metric_{index}") or ""
+                    for index in range(1, 7)
+                ]
+                saved_styles = {
+                    canonicalize_metric_name(metric, gauge_config): style
+                    for metric, style in zip(slots if any(slots) else configured_metrics or [], raw_styles)
+                    if metric
+                }
                 style_map = {}
                 for index, metric in enumerate(deduped, start=1):
-                    slot = configured_slots.get(metric, len(raw_styles))
-                    style_map[f"METRIC_{index}"] = str(raw_styles[slot] or "Gauge") if slot < len(raw_styles) else displayStyle
+                    style_map[f"METRIC_{index}"] = saved_styles.get(metric) or extra_layout.get(metric, displayStyle)
             else:
                 style_map = {
                     f"METRIC_{idx + 1}": str(raw_styles[idx] or "Gauge")
@@ -5562,6 +5596,62 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         candidates = await asyncio.to_thread(calibration.get_calibratable_sensors)
         return JSONResponse({"ok": True, "sensor_ids": candidates or []})
 
+    def _uses_weather_layout(sensor_id, doc):
+        sensor = doc.get("Sensor") or {}
+        device = str(sensor.get("DEVICE") or "").strip().lower()
+        weewx_id = settings.get_setting("WeeWX", "SENSOR_ID", WEEWX_DEFAULT_SENSOR_ID)
+        return device in {"ecowitt", "acurite_usb", "davis_vue", "wmr100_usb", "weewx"} or is_weather_station_sensor(sensor_id, weewx_id)
+
+    async def _sensor_display_cards(sensor_id, doc):
+        """Resolve editable metrics from sensor-specific capabilities, telemetry, and preferences."""
+        display = doc.get("Display") or {}
+        sensor = doc.get("Sensor") or {}
+        config = get_gauge_config()
+        values = await asyncio.to_thread(services.data_logger.get_latest_values, sensor_id) or {}
+        configured = [
+            display.get(f"METRIC_{i}") or display.get(f"metric_{i}") or ""
+            for i in range(1, 7)
+        ]
+        extra = display_metric_tail(display)
+        if _uses_weather_layout(sensor_id, doc):
+            try:
+                stats = await asyncio.to_thread(services.statter.get_24hr_stats, sensor_id) or {}
+            except (OSError, sqlite3.Error):
+                stats = {}
+            ordered, _ = weather_station_gauge_metrics(config, [*configured, *extra], values, stats)
+        else:
+            sensor_map = _get_dashboard_sensor_map()
+            if isinstance(sensor_map, dict):
+                controller = sensor_map.get(sensor_id)
+            else:
+                controller = next((item for item in (sensor_map or ()) if getattr(item, "sensor_id", "") == sensor_id), None)
+            declared = list(getattr(controller, "meas_types", ()) or ())
+            defaults = _nodus_layout_capabilities(sensor.get("DEVICE"), sensor.get("HARDWARE")) if not declared else []
+            stored = await asyncio.to_thread(services.data_logger.get_available_metrics, sensor_id) or []
+            expected = _nodus_expected_metrics_for_sensor(sensor_id, services.mqtt_ingest)
+            candidates = [*configured, *extra, *declared, *expected, *defaults, *stored, *values]
+            extend_gauge_config_for_metrics(config, candidates)
+            ordered = list(dict.fromkeys(
+                metric for raw in candidates
+                if (metric := canonicalize_metric_name(raw, config)) in config
+            ))
+        fallback_style = _get_cached_display_settings().get("display_style") or "Gauge"
+        styles = dict(extra)
+        slot_styles = display.get("Style") or display.get("style") or {}
+        for index, raw in enumerate(configured, start=1):
+            if raw:
+                metric = canonicalize_metric_name(raw, config)
+                style = slot_styles.get(f"METRIC_{index}") or slot_styles.get(f"metric_{index}") or "Gauge"
+                styles[metric] = style
+        return [
+            {
+                "metric": metric,
+                "label": config[metric].get("display_label") or ("Station Pressure" if metric == "Console Absolute Baro-Pressure" else metric),
+                "style": styles.get(metric, fallback_style) if styles.get(metric, fallback_style) in METRIC_DISPLAY_STYLES else "Gauge",
+            }
+            for metric in ordered
+        ]
+
     @router.get("/edit-sensor", response_class=HTMLResponse)
     async def edit_sensor_page(
         request: Request,
@@ -5669,45 +5759,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                     if DEBUG:
                         printDM(f"WeeWX sensor metadata refresh failed for {normalized_id}: {exc}", location=MODULE)
 
-            # --- Build metric options (from DB, fallback to Display block) ---
-            gauge_config = get_gauge_config()
-            available_metrics = [
-                canonicalize_metric_name(metric, gauge_config)
-                for metric in await asyncio.to_thread(services.data_logger.get_available_metrics, normalized_id)
-            ]
-
-            display_block = settings_dict.get("Display", {}) or {}
-            current_metrics_any_case: list[str] = []
-            for i in range(1, 7):
-                current = (
-                    display_block.get(f"METRIC_{i}")
-                    or display_block.get(f"metric_{i}")
-                    or ""
-                )
-                current = canonicalize_metric_name(current, gauge_config)
-                if current and current not in current_metrics_any_case:
-                    current_metrics_any_case.append(current)
-            if not available_metrics and current_metrics_any_case:
-                available_metrics = sorted(set(current_metrics_any_case))
-
-            metric_options = [""]
-            if available_metrics:
-                for m in sorted(set(available_metrics)):
-                    metric_options.append(m)
-
-            # current metrics array aligned with indices 1..6
-            current_metrics: list[str] = []
-            for i in range(1, 7):
-                val = (
-                    display_block.get(f"METRIC_{i}")
-                    or display_block.get(f"metric_{i}")
-                    or ""
-                )
-                val = canonicalize_metric_name(val, gauge_config)
-                current_metrics.append(val)
-
-            display_style_options = ["Gauge", "Graph6hr", "Graph24hr"]
-            current_metric_styles = manager.get_display_styles(normalized_id, default_style="Gauge")
+            metric_cards = await _sensor_display_cards(normalized_id, settings_dict)
 
             # location
             sensor_section = settings_dict.get("Sensor", {}) or {}
@@ -5717,12 +5769,6 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             is_acurite = device_kind == "acurite_usb" or normalized_id.lower().startswith("acurite-")
             is_usb_weather = device_kind in {"davis_vue", "wmr100_usb"}
             is_weewx = sensor_type == "weewx" or device_kind == "weewx" or normalized_id.lower().startswith("weewx")
-            if is_weewx:
-                for metric in WEEWX_DISPLAY_METRICS:
-                    canonical = canonicalize_metric_name(metric, gauge_config)
-                    if canonical and canonical not in metric_options:
-                        metric_options.append(canonical)
-
             location = (
                 sensor_section.get("LOCATION")
                 or sensor_section.get("location")
@@ -5843,10 +5889,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             modal_html = template.render(
                 sensor_id=normalized_id,
                 settings=settings_dict,
-                metric_options=metric_options,
-                current_metrics=current_metrics,
-                display_style_options=display_style_options,
-                current_metric_styles=current_metric_styles,
+                metric_cards=metric_cards,
+                display_style_options=METRIC_DISPLAY_STYLES,
                 metric_tile_style_options=METRIC_TILE_STYLES,
                 current_metric_tile_style=manager.get_metric_tile_style(normalized_id),
                 location=location,
@@ -5922,10 +5966,36 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
 
 
     # --- Save Local or Remote Sensor (modal) ---
+    sensor_settings_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+    sensor_save_progress: dict[str, str] = {}
+
+    @router.get("/sensor-settings/save-progress")
+    async def get_sensor_save_progress(save_id: str):
+        return JSONResponse({"message": sensor_save_progress.get(save_id)}, headers={"Cache-Control": "no-store"})
+
     @router.post("/submit-sensor-settings")
     async def submit_sensor_settings(request: Request):
-
         form = await request.form()
+        sensor_id = normalize_sensor_id(form.get("sensor_id") or "")
+        lock = sensor_settings_locks.setdefault(sensor_id, asyncio.Lock())
+        token = request.headers.get("X-Sensor-Save-Id", "")
+        save_id = token if re.fullmatch(r"[0-9a-f]{32}", token) and token not in sensor_save_progress else ""
+
+        def report(message: str) -> None:
+            if save_id:
+                sensor_save_progress[save_id] = message
+
+        try:
+            if lock.locked():
+                report("Waiting for the previous save for this sensor…")
+            async with lock:
+                report("Preparing sensor settings…")
+                return await _save_sensor_settings(request, form, report)
+        finally:
+            if save_id:
+                sensor_save_progress.pop(save_id, None)
+
+    async def _save_sensor_settings(request: Request, form, report):
 
         # ---------- helpers ----------
         def deep_merge_ordered(base: OrderedDict, update: dict | OrderedDict) -> OrderedDict:
@@ -6021,6 +6091,25 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                         updates.append(("Display.Style", key, merged_value))
             return updates
 
+        def report_nodus(event: NodusSettingsProgress) -> None:
+            if event.stage == "queued":
+                report(f"Waiting to send settings to Nodus ({event.total} total)…")
+                return
+            field = event.key
+            if event.section in {"Display", "Display.Style"}:
+                field = f"Metric {event.key.removeprefix('METRIC_')}"
+                if event.section == "Display.Style":
+                    field += " style"
+            elif event.key == "LOCATION":
+                field = "Location"
+            messages = {
+                "sending": f"Sending {field} to Nodus",
+                "acknowledgment": f"Waiting for Nodus to acknowledge {field}",
+                "application": f"Waiting for Nodus to apply {field}",
+                "confirmed": f"Nodus confirmed {field}",
+            }
+            report(f"{messages[event.stage]} ({event.index} of {event.total}).")
+
         async def push_updates_to_picow(base_dir: Path, sensor_id_norm: str, device_file: str,
                                         merged_doc: OrderedDict, metric_list: list[str], metric_style_list: list[str],
                                         *,
@@ -6028,13 +6117,13 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                                         lookup_device_id: str,
                                         system_mgr=None,
                                         system_root: str | None = None,
-                                        sys_host_index: dict[str, str] | None = None) -> None:
+                                        sys_host_index: dict[str, str] | None = None) -> bool:
             mgr = SensorSettingsManager(str(base_dir))
             live_doc = mgr.load(sensor_id_norm) or {}
             prior_doc = previous_doc if isinstance(previous_doc, dict) else live_doc
             updates = _sensor_updates_for_nodus(prior_doc, merged_doc, metric_list, metric_style_list)
             if not updates:
-                return
+                return True
 
             try:
                 ok = await push_nodus_settings_batch(
@@ -6046,11 +6135,12 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                     system_mgr=system_mgr,
                     system_root=system_root,
                     sys_host_index=sys_host_index,
+                    progress=report_nodus,
                 )
                 if not ok:
                     printDM(f"[{MODULE}] Failed to push one or more sensor updates for {sensor_id_norm}",
                             location="saiWebRoutes")
-                    return
+                    return False
                 try:
                     host = resolve_hostname(sensor_id_norm, live_doc)
                     services.mqtt_ingest.add_client(host)   # marks 'pending' and forces an expedited check
@@ -6058,9 +6148,11 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                     pass
                 printDM(f"[{MODULE}] Pushed sensor updates to {device_file} for Nodus {lookup_device_id}",
                         location="saiWebRoutes")
+                return True
             except Exception as e:
                 printDM(f"[{MODULE}] Failed to push {device_file} to Nodus ({lookup_device_id}): {e}",
                         location="saiWebRoutes")
+                return False
 
         # ---------- validate form ----------
         sensor_id_in_form = form.get("sensor_id")
@@ -6118,6 +6210,37 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             display_updates["Display"]["Style"] = {
                 f"METRIC_{i}": metric_style_list[i - 1] for i in range(1, 7)
             }
+        layout_submitted = "metric_layout" in form
+        if layout_submitted:
+            raw_layout = form.get("metric_layout")
+            try:
+                if not isinstance(raw_layout, str) or len(raw_layout) > 65536:
+                    raise ValueError
+                layout = json.loads(raw_layout)
+                if not isinstance(layout, list) or not layout or len(layout) > 256:
+                    raise ValueError
+                available = {card["metric"] for card in await _sensor_display_cards(old_id, existing_doc)}
+                seen = set()
+                for item in layout:
+                    if (
+                        not isinstance(item, list) or len(item) != 2
+                        or not isinstance(item[0], str) or item[0] not in available or item[0] in seen
+                        or item[1] not in METRIC_DISPLAY_STYLES
+                    ):
+                        raise ValueError
+                    seen.add(item[0])
+            except ValueError:
+                return _modal_error_response(request, "Invalid metric layout. Reopen Sensor Settings and try again.", status_code=400)
+            metric_list = [item[0] for item in layout[:6]]
+            metric_style_list = [item[1] for item in layout[:6]]
+            metric_list.extend([""] * (6 - len(metric_list)))
+            metric_style_list.extend(["Gauge"] * (6 - len(metric_style_list)))
+            display_updates = {"Display": {
+                **{f"METRIC_{index}": metric for index, metric in enumerate(metric_list, start=1)},
+                "Style": {f"METRIC_{index}": style for index, style in enumerate(metric_style_list, start=1)},
+                "EXTRA_METRICS": [item[0] for item in layout[6:]],
+                "EXTRA_METRIC_STYLES": [item[1] for item in layout[6:]],
+            }}
         if "metric_tile_style" in form:
             display_updates.setdefault("Display", {})["METRIC_TILE_STYLE"] = manager.normalize_metric_tile_style(form.get("metric_tile_style"))
         # Deep-merge the changes into the existing doc
@@ -6125,21 +6248,28 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         if display_updates:
             merged_doc = deep_merge_ordered(merged_doc, display_updates)
 
-        # ---------- Persist FULL merged doc ----------
-        # Important: write the entire merged doc so we never truncate the file.
-        try:
-            manager.save(old_id, merged_doc)   # assumes save can accept a full doc
-        except TypeError:
-            # Fallback if manager.save expects only partials: try 'save_full' if provided.
-            if hasattr(manager, "save_full"):
-                manager.save_full(old_id, merged_doc)
-            else:
-                # Last resort: re-save section-by-section in a deterministic order
-                # (still preserves everything in merged_doc)
-                for section_name, section_map in merged_doc.items():
-                    manager.save(old_id, OrderedDict([(section_name, section_map)]))
-        _invalidate_dashboard_caches()
-        route_state.sensor_locations.pop(old_id, None)
+        weather_layout = _uses_weather_layout(old_id, existing_doc)
+        remote_layout = layout_submitted and not weather_layout and str(
+            existing_doc["Sensor"].get("TYPE") or existing_doc["Sensor"].get("type") or ""
+        ).strip().lower() in {"picow", "pico2w", "nodus"}
+
+        if not remote_layout:
+            # ---------- Persist FULL merged doc ----------
+            # Important: write the entire merged doc so we never truncate the file.
+            report("Saving sensor settings on Sensorius…")
+            try:
+                await asyncio.to_thread(manager.save, old_id, merged_doc)
+            except TypeError:
+                # Fallback if manager.save expects only partials: try 'save_full' if provided.
+                if hasattr(manager, "save_full"):
+                    await asyncio.to_thread(manager.save_full, old_id, merged_doc)
+                else:
+                    # Last resort: re-save section-by-section in a deterministic order
+                    # (still preserves everything in merged_doc)
+                    for section_name, section_map in merged_doc.items():
+                        await asyncio.to_thread(manager.save, old_id, OrderedDict([(section_name, section_map)]))
+            _invalidate_dashboard_caches()
+            route_state.sensor_locations.pop(old_id, None)
 
         base_dir = Path(getattr(manager, "base_dir", "sensor_settings"))
         old_dir = base_dir / old_id
@@ -6152,7 +6282,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         except Exception:
             sensor_type = None
 
-        if sensor_type in ("picow", "pico2w", "nodus"):
+        if not weather_layout and (remote_layout or sensor_type in ("picow", "pico2w", "nodus")):
             sensor_device = str((merged_doc.get("Sensor", {}) or {}).get("DEVICE", "") or "")
             nodus_block = (
                 merged_doc.get("Nodus")
@@ -6168,7 +6298,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                     device_toml = str(target_info.get("config_file") or "").strip()
             if not device_toml:
                 device_toml = guess_device_toml(sensor_device)
-            await push_updates_to_picow(
+            confirmed = await push_updates_to_picow(
                 base_dir,
                 new_id,
                 device_toml,
@@ -6181,6 +6311,19 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 system_root=system_root,
                 sys_host_index=sys_host_index,
             )
+
+            if remote_layout:
+                if not confirmed:
+                    _invalidate_dashboard_caches()
+                    return _modal_error_response(
+                        request,
+                        "Nodus did not confirm all settings. Reopen Sensor Settings to check the device's current layout.",
+                        status_code=502,
+                    )
+                report("Saving the confirmed layout on Sensorius…")
+                await asyncio.to_thread(manager.save, old_id, deep_merge_ordered(OrderedDict(sensor_updates), display_updates))
+                _invalidate_dashboard_caches()
+                route_state.sensor_locations.pop(old_id, None)
 
         if _wants_modal_json(request):
             return JSONResponse({"ok": True, "message": "Sensor settings saved.", "sensor_id": new_id})

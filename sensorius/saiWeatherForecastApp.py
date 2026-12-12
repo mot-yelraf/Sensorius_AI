@@ -843,8 +843,12 @@ class WeatherForecastAppService:
         weather_station = is_weather_station_sensor(
             sensor_id, self.settings.get_setting("WeeWX", "SENSOR_ID", "weewx-station"),
         )
+        get_extra_layout = getattr(self.sensor_settings_manager, "get_extra_metric_layout", None)
+        extra_layout = get_extra_layout(sensor_id) if callable(get_extra_layout) else {}
         if weather_station:
-            ordered, configured_slots = weather_station_gauge_metrics(config, configured_metrics, values, raw_stats)
+            ordered, configured_slots = weather_station_gauge_metrics(
+                config, [*configured_metrics, *extra_layout], values, raw_stats,
+            )
         else:
             now = time.monotonic()
             cached = self._metric_inventory
@@ -859,6 +863,7 @@ class WeatherForecastAppService:
             known_canonical = {canonicalize_metric_name(name, config) for name in known}
             ordered = list(dict.fromkeys(
                 [canonicalize_metric_name(name, config) for name in configured_metrics]
+                + [name for name in extra_layout if name in known_canonical]
                 + [name for name in config if name in known_canonical]
             ))
             ordered = [name for name in ordered if name in config]
@@ -870,6 +875,8 @@ class WeatherForecastAppService:
         style_getter = getattr(self.sensor_settings_manager, "get_display_styles", None)
         styles = style_getter(sensor_id, default_style="Gauge") if callable(style_getter) else []
         default_style = self.settings.get_setting("Display", "display_style", "Gauge") or "Gauge"
+        if extra_layout:
+            saved_styles = dict(zip((canonicalize_metric_name(name, config) for name in configured_metrics), styles))
         for index, tile in enumerate(tiles):
             metric = tile["metric"]
             metric_config = tile["config"]
@@ -889,8 +896,11 @@ class WeatherForecastAppService:
             }
             tile["statistics"].update({key: stat.get(key) for key in ("min_ts", "max_ts", "trend")})
             tile["statistics_config"] = stat_config
-            slot = configured_slots.get(metric, len(styles)) if weather_station else index
-            tile["display_style"] = styles[slot] if slot < len(styles) else default_style
+            if extra_layout:
+                tile["display_style"] = saved_styles.get(metric) or extra_layout.get(metric, default_style)
+            else:
+                slot = configured_slots.get(metric, len(styles)) if weather_station else index
+                tile["display_style"] = styles[slot] if slot < len(styles) else default_style
         return tiles, stats_available
 
     def current_readings_refresh_interval(self, sensor_id: str) -> int:

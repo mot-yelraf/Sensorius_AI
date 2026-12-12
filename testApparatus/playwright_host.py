@@ -239,10 +239,11 @@ def sensor_settings(sensor_id: str = "aht-pr-check", documentation: bool = False
         soil_channels["CH1"]["groups"]["NPK"] = {
             "N_TARGET": 20, "P_TARGET": 30, "K_TARGET": 70, "SFI_MIN_WEIGHT_PCT": 50,
         }
-    metrics = (
-        ["Temperature", "Rel-Humidity", "Ambient VPD", "Baro-Pressure", "Dew Point", "Dew Point Deficit"]
-        if documentation else ["Temperature"]
-    )
+    metrics = ["Temperature", "Rel-Humidity", "Ambient VPD", "Baro-Pressure", "Dew Point", "Dew Point Deficit", "DewVPD Risk"]
+    metric_cards = [
+        {"metric": name, "label": name, "style": "Graph24hr" if index < 3 else "Gauge"}
+        for index, name in enumerate(metrics)
+    ]
     return HTMLResponse(templates.get_template("modals/sensor_settings.html").render(
         device_kind="soil" if is_soil else ("acurite_usb" if is_acurite else "aht"),
         device_offsets=offsets, is_soil=is_soil, remote_soil=is_soil, **presentation,
@@ -254,10 +255,8 @@ def sensor_settings(sensor_id: str = "aht-pr-check", documentation: bool = False
         sensor_id=sensor_id, is_ecowitt=sensor_id.startswith("ecowitt-"),
         is_usb_console=is_acurite, tracks_reporting_uptime=is_acurite or sensor_id.startswith("ecowitt-"),
         battery_status="OK", network_info={"ip_address": "192.0.2.20", "broker": "mqtt.example.com", "broker_status": "Connected"}
-        if documentation else {"ip_address": "192.0.2.10"}, current_metrics=metrics + [""] * (6 - len(metrics)),
-        metric_options=["", *metrics], settings={}, location="Greenhouse",
-        display_style_options=("Gauge", "Graph6hr", "Graph24hr") if documentation else (),
-        current_metric_styles=["Graph24hr", "Graph24hr", "Graph24hr", "Gauge", "Graph6hr", "Gauge"],
+        if documentation else {"ip_address": "192.0.2.10"}, metric_cards=metric_cards,
+        settings={}, location="Greenhouse", display_style_options=("Gauge", "Graph6hr", "Graph24hr"),
         metric_tile_style_options=("Theme", "Chrome", "Brass", "Mahogany & Brass"),
         current_metric_tile_style="Theme",
         details_deferred=defer_details,

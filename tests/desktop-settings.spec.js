@@ -1,5 +1,46 @@
 import { test, expect } from '@playwright/test';
 
+test('sensor metric cards reorder with their styles and submit the whole layout', async ({ page }) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({body: ''}));
+  let saved;
+  await page.route('**/submit-sensor-settings', route => {
+    saved = JSON.parse(new URLSearchParams(route.request().postData()).get('metric_layout'));
+    return route.fulfill({json: {ok: true}});
+  });
+  await page.goto('/');
+  await page.evaluate(() => window.editSensorSettings('aht-pr-check'));
+  const modal = page.locator('#sensorSettingsModal');
+  const cards = modal.locator('[data-layout-metric]');
+  await expect(cards).toHaveCount(7);
+  const titles = cards.locator('.metric-layout-heading label');
+  await expect(titles.first()).toHaveCSS('-webkit-line-clamp', '2');
+  expect(await titles.evaluateAll(labels => labels.every(label =>
+    label.clientHeight <= 2 * parseFloat(getComputedStyle(label).lineHeight) + 1
+  ))).toBe(true);
+  expect(await cards.nth(5).evaluate(el => el.offsetTop)).toBe(await cards.first().evaluate(el => el.offsetTop));
+  expect(await cards.nth(6).evaluate(el => el.offsetTop)).toBeGreaterThan(await cards.first().evaluate(el => el.offsetTop));
+
+  const risk = modal.locator('[data-layout-metric="DewVPD Risk"]');
+  await risk.getByRole('combobox').selectOption('Graph6hr');
+  await risk.getByRole('button').press('ArrowUp');
+  await expect(cards.first()).toHaveAttribute('data-layout-metric', 'DewVPD Risk');
+  await expect(risk.getByRole('combobox')).toHaveValue('Graph6hr');
+
+  const handle = risk.getByRole('button');
+  await handle.scrollIntoViewIfNeeded();
+  const from = await handle.boundingBox();
+  const to = await cards.nth(2).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {steps: 8});
+  await page.mouse.up();
+  await expect(cards.nth(2)).toHaveAttribute('data-layout-metric', 'DewVPD Risk');
+  await modal.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect.poll(() => saved?.[2]).toEqual(['DewVPD Risk', 'Graph6hr']);
+  expect(saved).toHaveLength(7);
+});
+
 // Screen geometry can disagree with the available desktop window geometry.
 for (const screenWidth of [1, 600]) {
   test(`wide desktop settings ignore a ${screenWidth}px screen report`, async ({ browser, baseURL }, testInfo) => {
@@ -78,10 +119,7 @@ for (const screenWidth of [1, 600]) {
           await expect(finish.locator('option')).toHaveText(['Theme', 'Chrome', 'Brass', 'Mahogany & Brass']);
           await finish.selectOption('Mahogany & Brass');
           await expect(finish).toHaveValue('Mahogany & Brass');
-          const selectProperties = ['appearance', 'minHeight', 'lineHeight', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderRadius', 'backgroundSize', 'backgroundPosition'];
-          const finishStyle = await finish.evaluate((el, properties) => properties.map(key => getComputedStyle(el)[key]), selectProperties);
-          const metricStyle = await root.locator('#metric_2').evaluate((el, properties) => properties.map(key => getComputedStyle(el)[key]), selectProperties);
-          expect(finishStyle).toEqual(metricStyle);
+          await expect(finish).toHaveCSS('appearance', 'none');
           expect(await finish.evaluate(el => {
             const style = getComputedStyle(el);
             const context = document.createElement("canvas").getContext("2d");

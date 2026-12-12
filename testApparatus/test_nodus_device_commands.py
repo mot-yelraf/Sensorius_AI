@@ -98,6 +98,56 @@ async def test_batches_share_physical_host_lock_until_each_result_is_applied():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("fifth_ack_delay", [16.0, 31.0])
+async def test_display_batch_waits_for_late_acknowledgments_before_advancing(fifth_ack_delay):
+    transport = Transport()
+    applied = []
+    progress = []
+    ack_delays = (5.0, 9.0, 12.0, 6.0, fifth_ack_delay, 6.0)
+
+    async def wait_for_ack(message_id, timeout):
+        index = int(message_id.split("-")[-1])
+        assert len(transport.sent) == index + 1
+        assert len(applied) == index
+        assert timeout == 30.0
+        return {"accepted": True} if timeout >= ack_delays[index] else None
+
+    async def wait_for_result(message_id, timeout):
+        assert timeout == 20.0
+        applied.append(message_id)
+        return {"applied": True}
+
+    transport.wait_for_config_ack = wait_for_ack
+    transport.wait_for_config_result = wait_for_result
+    service = commands(transport)
+    service.ack_timeout = 5.0
+    service.result_timeout = 20.0
+    confirmed = await service.push_settings_batch(**batch(device_id="aht-child", updates=[
+        ("Display", "METRIC_1", "Humidity"),
+        ("Display", "METRIC_2", "Temperature"),
+        ("Display", "METRIC_3", "Rel-Humidity"),
+        ("Display", "METRIC_4", "Ambient VPD"),
+        ("Display", "METRIC_5", "DewVPD Risk"),
+        ("Display.Style", "METRIC_1", "Graph24hr"),
+    ]), progress=progress.append)
+    assert confirmed is (fifth_ack_delay < 30.0)
+    assert applied == [f"cfg-{index}" for index in range(6 if confirmed else 4)]
+    assert len(transport.sent) == (6 if confirmed else 5)
+    assert all(len(payload["updates"]) == 1 for _, payload, _ in transport.sent)
+    assert all(target == "physical-host" and payload["updates"][0]["sensor_id"] == "aht-child"
+               for target, payload, _ in transport.sent)
+    assert [(event.stage, event.index, event.total) for event in progress[:5]] == [
+        ("queued", 0, 6),
+        ("sending", 1, 6),
+        ("acknowledgment", 1, 6),
+        ("application", 1, 6),
+        ("confirmed", 1, 6),
+    ]
+    assert progress[-1].stage == ("confirmed" if confirmed else "acknowledgment")
+    assert progress[-1].key == ("METRIC_1" if confirmed else "METRIC_5")
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("failure", ["publish", "ack", "result", "timeout"])
 async def test_batch_stops_on_failure_and_releases_host_lock(failure):
     transport = Transport()

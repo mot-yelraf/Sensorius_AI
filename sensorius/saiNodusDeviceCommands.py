@@ -13,9 +13,11 @@ from typing import Any, Protocol
 from uuid import uuid4
 
 from .saiUtils import printDM
-from .saiWebContracts import HostLock, HostnameResolver, SystemSettingsReader
+from .saiWebContracts import HostLock, HostnameResolver, NodusSettingsProgress, SystemSettingsReader
 
 MODULE = "saiWebRoutes"
+_DISPLAY_CONFIG_ACK_TIMEOUT_SEC = 30.0
+_DISPLAY_SLOT_KEYS = frozenset(f"METRIC_{index}" for index in range(1, 7))
 
 
 class NodusCommandTransport(Protocol):
@@ -79,6 +81,7 @@ class NodusDeviceCommands:
         device_id: str,
         device_type: str,
         update_payload: dict[str, Any],
+        report: Callable[[str], None] | None = None,
     ) -> bool:
         """Wait for acceptance and completed application before sending the next key."""
         def _config_result_applied(result_payload: dict[str, Any] | None) -> bool:
@@ -120,15 +123,32 @@ class NodusDeviceCommands:
             return False
 
         message_id = str(publish_result.get("message_id") or "").strip()
-        ack = await ingest.wait_for_config_ack(message_id, timeout=self.ack_timeout)
+        display_slot = (
+            device_type == "sensor"
+            and update_payload.get("section") in ("Display", "Display.Style")
+            and update_payload.get("key") in _DISPLAY_SLOT_KEYS
+        )
+        ack_timeout = max(self.ack_timeout, _DISPLAY_CONFIG_ACK_TIMEOUT_SEC) if display_slot else self.ack_timeout
+        if report:
+            report("acknowledgment")
+        ack = await ingest.wait_for_config_ack(message_id, timeout=ack_timeout)
         if not ack or not bool(ack.get("accepted", False)):
-            if self.debug:
+            if display_slot and ack is None:
+                printDM(
+                    f"Nodus did not acknowledge {update_payload['section']}.{update_payload['key']} "
+                    f"for {device_id} on {target_device} within {ack_timeout:g}s "
+                    f"(message_id={message_id}).",
+                    location=MODULE, level="warning",
+                )
+            elif self.debug:
                 printDM(
                     f"[push_nodus_setting:{device_type}:{device_id}] config ack failed for nodus/{target_device}/config/set message_id={message_id}: {ack}",
                     location=MODULE,
                 )
             return False
 
+        if report:
+            report("application")
         result = await ingest.wait_for_config_result(message_id, timeout=self.result_timeout)
         if result is None:
             if self.debug:
@@ -253,6 +273,7 @@ class NodusDeviceCommands:
         system_root: str | None = None,
         ip_hint: str | None = None,
         sys_host_index: dict[str, str] | None = None,
+        progress: Callable[[NodusSettingsProgress], None] | None = None,
     ) -> bool:
         """Serialize settings updates per physical host and stop on the first failure."""
         hostname = self._resolve_hostname(
@@ -283,14 +304,24 @@ class NodusDeviceCommands:
         # Serialize config writes per physical Nodus host. This preserves the
         # one-key-at-a-time behavior even when multiple routes/tasks target the
         # same device concurrently (for example paired sensor + switch updates).
+        total = len(updates_payload)
+        if progress:
+            progress(NodusSettingsProgress("queued", 0, total))
         async with self._get_host_lock(target_device):
-            for update_payload in updates_payload:
+            for index, update_payload in enumerate(updates_payload, start=1):
+                def report(stage: str) -> None:
+                    if progress:
+                        progress(NodusSettingsProgress(stage, index, total, update_payload["section"], update_payload["key"]))
+
+                report("sending")
                 ok = await self._publish_config_update(
                     target_device=target_device,
                     device_id=device_id,
                     device_type=device_type,
                     update_payload=update_payload,
+                    report=report if progress else None,
                 )
                 if not ok:
                     return False
+                report("confirmed")
         return True

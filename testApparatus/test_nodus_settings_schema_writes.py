@@ -1809,6 +1809,90 @@ async def test_submit_sensor_settings_pushes_sensor_and_display_updates_for_nodu
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("station,confirmed", [
+    ("ecowitt-test", True), ("aht-test123", True), ("aht-test123", False),
+])
+async def test_ordered_sensor_layout_saves_with_the_correct_authority(tmp_path, monkeypatch, station, confirmed):
+    app, ingest, system_root, sensor_root, _switch_root = await _build_app(tmp_path, monkeypatch)
+    manager = _REAL_SENSOR_SETTINGS_MANAGER(str(sensor_root))
+    weather = station.startswith("ecowitt")
+    manager.save(station, {
+        "Sensor": {"TYPE": "station" if weather else "nodus", "DEVICE": "ecowitt" if weather else "aht", "LOCATION": "Greenhouse"},
+        "Display": {"METRIC_1": "Temperature", "Style": {"METRIC_1": "Gauge"}},
+    })
+    _write_system_settings(system_root, station, station)
+    metrics = ["Rel-Humidity", "Temperature", "Humidity", "Dew Point", "Ambient VPD", "DewVPD Risk", "Dew Point Deficit"]
+    values = dict.fromkeys(metrics, 1)
+    monkeypatch.setattr(saiWebRoutes.data_logger, "get_latest_values", lambda sid: values if sid == station else {})
+    monkeypatch.setattr(saiWebRoutes.data_logger, "get_available_metrics", lambda sid: metrics if sid == station else [])
+    monkeypatch.setattr(saiWebRoutes.data_logger, "get_latest_values_and_timestamps",
+                        lambda ids: ({station: values}, {station: datetime.now().isoformat()}))
+    monkeypatch.setattr(saiWebRoutes.data_logger, "get_available_sensors", lambda: [station])
+    monkeypatch.setattr(saiWebRoutes.data_logger, "get_latest_timestamp", lambda sid: datetime.now().isoformat())
+    monkeypatch.setattr(saiWebRoutes.statter, "get_24hr_stats", lambda sid: {})
+    monkeypatch.setattr(saiWebRoutes.statter, "get_all_stats_fast", lambda: {})
+    monkeypatch.setattr(saiWebRoutes.data_logger, "get_switch_identities", lambda: [])
+
+    waiting_for_nodus = asyncio.Event()
+    allow_confirmation = asyncio.Event()
+
+    async def result(message_id, timeout=0):
+        assert manager.get_display_metrics(station) == ["Temperature"]
+        waiting_for_nodus.set()
+        await allow_confirmation.wait()
+        return {"applied": confirmed}
+
+    if not weather:
+        monkeypatch.setattr(ingest, "wait_for_config_result", result)
+    layout = [[name, "Graph6hr" if index in (0, 6) else "Gauge"] for index, name in enumerate(metrics)]
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        request = {"sensor_id": station, "metric_layout": json.dumps(layout)}
+        save_id = "a" * 32
+        save = asyncio.create_task(client.post(
+            "/submit-sensor-settings", data=request,
+            headers={"Accept": "application/json", "X-Sensor-Save-Id": save_id},
+        ))
+        try:
+            if not weather:
+                await asyncio.wait_for(waiting_for_nodus.wait(), timeout=2)
+                progress = await client.get("/sensor-settings/save-progress", params={"save_id": save_id})
+                assert progress.json() == {"message": "Waiting for Nodus to apply Metric 1 (1 of 12)."}
+                assert progress.headers["cache-control"] == "no-store"
+        finally:
+            allow_confirmation.set()
+            response = await save
+        assert (await client.get("/sensor-settings/save-progress", params={"save_id": save_id})).json() == {"message": None}
+        if confirmed:
+            dashboard = (await client.get("/", params={"json_only": "true"})).json()
+            assert dashboard["expected_gauge_map"][station] == metrics
+            assert dashboard["expected_display_style_map"][station]["METRIC_7"] == "Graph6hr"
+            invalid = {"sensor_id": station, "metric_layout": json.dumps([["Solar Radiation", "Gauge"]])}
+            assert (await client.post("/submit-sensor-settings", data=invalid, headers={"Accept": "application/json"})).status_code == 400
+
+    assert response.status_code == (200 if confirmed else 502), response.text
+    if confirmed:
+        assert manager.get_display_metrics(station) == metrics[:6]
+        assert manager.get_display_styles(station)[0] == "Graph6hr"
+        assert manager.get_extra_metric_layout(station) == {metrics[6]: "Graph6hr"}
+    else:
+        assert manager.get_display_metrics(station) == ["Temperature"]
+        assert manager.get_extra_metric_layout(station) == {}
+
+    updates = [row["payload"]["payload"]["updates"] for row in ingest.published_json]
+    if weather:
+        assert not updates
+    elif not confirmed:
+        assert len(updates) == 1
+    else:
+        assert len(updates) == 12
+        assert all(len(message) == 1 for message in updates)
+        assert [(message[0]["section"], message[0]["key"]) for message in updates] == [
+            (section, f"METRIC_{index}") for section in ("Display", "Display.Style") for index in range(1, 7)
+        ]
+        assert [message[0]["value"] for message in updates[:6]] == metrics[:6]
+
+
+@pytest.mark.asyncio
 async def test_submit_second_sensor_settings_targets_physical_host_and_second_file(
     tmp_path,
     monkeypatch,
@@ -2076,10 +2160,8 @@ async def test_sensor_settings_modal_shows_nodus_firmware_version_in_settings_pa
     html = template.render(
         sensor_id="apvpd-test123",
         settings={"Sensor": {"TYPE": "nodus", "DEVICE": "aqi", "SENSOR_ID": "apvpd-test123", "LOCATION": "Veg Tent"}},
-        metric_options=["", "Temperature", "Rel-Humidity", "Ambient VPD"],
-        current_metrics=["Temperature", "Rel-Humidity", "Ambient VPD", "", "", ""],
+        metric_cards=[{"metric": "Temperature", "label": "Temperature", "style": "Gauge"}],
         display_style_options=["Gauge", "Graph6hr", "Graph24hr"],
-        current_metric_styles=["Gauge", "Graph6hr", "Graph24hr", "Gauge", "Gauge", "Gauge"],
         location="Veg Tent",
         device_kind="aqi",
         device_label="aqi",
@@ -2134,8 +2216,8 @@ async def test_sensor_settings_modal_shows_nodus_firmware_version_in_settings_pa
     assert html.index("Restart Device") < html.index("Save")
     assert 'aria-label="Close Sensor Settings"' in html
     assert 'name="metric_display_mode"' not in html
-    assert 'name="display_style_1"' in html
-    assert 'name="display_style_3"' in html
+    assert 'data-layout-metric="Temperature"' in html
+    assert 'aria-label="Temperature display style"' in html
 
 
 @pytest.mark.asyncio

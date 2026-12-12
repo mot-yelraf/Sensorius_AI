@@ -373,8 +373,11 @@ Runtime notes:
   locations are retained after the visible cards. Alphabetical sensor ordering
   preserves the saved position of the combined Switches row.
 - `[Display].metric_set` controls the initial dashboard row state globally.
-  Both modes preserve each sensor's saved `METRIC_1` through `METRIC_6` slots
-  and append every other known, renderable metric. `Pick 6` initially hides the
+  Both modes follow the order saved in **Sensor Settings > Display Metrics**.
+  The first six cards use `[Display].METRIC_1` through `METRIC_6` and their
+  corresponding `[Display.Style]` slots. Additional cards use
+  `[Display].EXTRA_METRICS` and `EXTRA_METRIC_STYLES` on the hub.
+  `Pick 6` initially hides the
   additional cards behind the sensor-row triangle without allocating their
   gauge or graph canvases. Expanding the row creates those visuals, and
   collapsing it releases them again. `All` initially expands them. The default
@@ -481,7 +484,7 @@ treated as independent truth when a Nodus device publishes a newer retained
 
 ### Per-sensor metric tile finish
 
-Sensor Settings > Metric Tile Style (below Display Metrics) selects **Theme**,
+Sensor Settings > Metric Tile Style (beside Location) selects **Theme**,
 **Chrome**, **Brass**, or **Mahogany & Brass** for every metric tile belonging to
 that sensor. Theme preserves the active dashboard theme. The other finishes add
 round raised metal bezels and matching metal faces for gauges, and recessed

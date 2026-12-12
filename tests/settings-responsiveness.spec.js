@@ -6,6 +6,37 @@ async function prepare(page) {
   await page.route('**/switch-status-update', route => route.fulfill({ json: {} }));
 }
 
+test('sensor save keeps one toast updated until the device responds', async ({ page }) => {
+  await prepare(page);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let saveId;
+  let stage = 'Waiting for Nodus to acknowledge Metric 1 (1 of 2).';
+  await page.route('**/submit-sensor-settings', async route => {
+    saveId = route.request().headers()['x-sensor-save-id'];
+    await pending;
+    return route.fulfill({json: {ok: true}});
+  });
+  await page.route('**/sensor-settings/save-progress?*', route => {
+    const token = new URL(route.request().url()).searchParams.get('save_id');
+    return route.fulfill({json: {message: token === saveId ? stage : null}});
+  });
+  await page.goto('/');
+  await page.evaluate(() => window.editSensorSettings('aht-pr-check'));
+  const modal = page.locator('#sensorSettingsModal');
+  await modal.getByRole('button', {name: 'Save', exact: true}).click();
+  const progress = modal.locator('.sensor-save-progress-toast');
+  await expect(progress).toHaveText(stage);
+  expect(saveId).toMatch(/^[0-9a-f]{32}$/);
+  const toast = await progress.elementHandle();
+  stage = 'Waiting for Nodus to apply Metric 2 style (2 of 2).';
+  await expect(progress).toHaveText(stage);
+  expect(await toast.evaluate(node => node.isConnected && node.textContent.includes('2 of 2'))).toBe(true);
+  release();
+  await expect(progress).toHaveCount(0);
+  await expect(modal.locator('.toast.ok')).toHaveText('Sensor settings saved');
+});
+
 test('sensor details wait for their panes, recover from failure, and preserve calibration selection', async ({ page }) => {
   await prepare(page);
   const errors = [];

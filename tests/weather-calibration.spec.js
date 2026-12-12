@@ -38,7 +38,7 @@ test('newly discovered weather rows use short labels and Station Pressure while 
   } }));
   await page.addInitScript(sid => {
     sessionStorage.setItem('layoutRefreshDoneSig', JSON.stringify({
-      sensors: [{ sid, metrics: ['Console Absolute Baro-Pressure', 'Temperature'] }], switches: [],
+      sensors: [{ sid, metrics: ['Temperature', 'Console Absolute Baro-Pressure'] }], switches: [],
     }));
   }, sid);
   await page.goto(`/?station=${sid}`);

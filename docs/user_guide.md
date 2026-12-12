@@ -334,9 +334,13 @@ refresh failure, otherwise the existing default limits apply.
 
 #### Metric Ordering
 
-The system-wide **Metric Set** in **General Settings > Display** controls the initial Sensor Group state. In **Pick 6** mode, the dashboard follows **Metric 1** through **Metric 6** exactly from left to right and initially collapses each Sensor Group after those six Sensor Tiles. Use the disclosure triangle beside the connection indicator to reveal or hide the Sensor Group's remaining known metrics. Sensor Groups with six or fewer Sensor Tiles do not show the triangle. You can therefore establish the operational summary order in **Sensor Settings**. Factory defaults are selected by sensor type and generally put the device's primary measurement first: for example, CO2 is first for a CO2 sensor and Air Quality is first for an AQI sensor. The remaining positions favor closely related temperature, humidity, VPD, dew-risk, pressure, plant, light, or soil measurements for that device.
-
-In **All** mode, Sensorius uses the same ordering but initially expands every Sensor Group. The disclosure triangle can still collapse the group back to its summary of six Sensor Tiles. Collapsed extra tiles release their gauge and graph canvases to keep long-running browser tabs within practical memory limits; they are recreated when the row is expanded. Sensorius does not apply a universal rule that moves CO2, AQI, and every other specialized metric farther right. Nor does it guarantee that barometric pressure is always fifth or that dew point fills the fifth position when pressure is unavailable. Assign **Metric 1-6** when an exact summary convention is important.
+The system-wide **Metric Set** in **General Settings > Display** controls the
+initial Sensor Group state. **Pick 6** shows the first six cards in the order
+saved in **Sensor Settings > Display Metrics**. Use the disclosure triangle
+beside the connection indicator to reveal the rest. **All** starts the same
+layout expanded. Collapsing a row releases the extra gauge and graph canvases.
+Factory defaults depend on the sensor type and typically put its primary
+measurement first, such as CO2 on a CO2 sensor.
 
 Weather station tiles are based on each station's current values and its own
 24-hour readings. Supported selections keep their configured order and display
@@ -1755,14 +1759,16 @@ Fields and selectors:
 
 - **Location**: the practical place where the sensor is installed, such as Greenhouse, Seed Rack, Bed 2, Propagation Tent, or North Field. This is saved in that sensor's `sensor.toml` and is also used by the dashboard, location editor, and automation selector labels.
 - **Metric Tile Style**: to the right of Location, choose **Theme**, **Chrome**, **Brass**, or **Mahogany & Brass** for all tiles on this sensor. Theme keeps the current appearance; the other finishes add round metal gauge bezels with matching metal faces and inset graph panels, with a wood panel for Mahogany & Brass. Gauge zones, graph data colors, and the **24Hr Graph → 6Hr Graph → Gauge** click cycle stay the same. The sensor row title uses the same finish. Click **Save** to keep the choice.
-- **Metric 1-6**: dashboard metric slots. Options come from the sensor's available metric list. That list is built from device metadata, known database metrics, and Sensorius gauge configuration.
-- **Display Style 1-6**: display style for each selected metric. Options are **Gauge**, **6Hr Graph**, and **24Hr Graph**.
+- **Display Metrics**: drag a card by its handle, or focus the handle and use the arrow keys. Its **Gauge**, **6Hr Graph**, or **24Hr Graph** style moves with it. Desktop shows six cards per row. The first six cards form the Pick 6 summary.
 - **Circled ×**: closes Sensor Settings and returns to the dashboard.
 - **Restart Device**: appears for devices that support remote restart, such as supported Nodus devices. It sends a restart request to the device.
-- **Save**: writes only the Sensor Settings pane values to
-  `sensor_settings/<sensor_id>/sensor.toml`. Calibration and Sensor Info pane
-  state are not submitted. For remote Nodus devices, Sensorius also pushes a
-  correlated settings update over MQTT when needed.
+- **Save**: saves the layout in the sensor's `sensor.toml`. For Nodus sensors,
+  Sensorius sends changed values for the first six metrics and styles one at a
+  time and waits for each confirmation. A toast follows the current stage of
+  any Sensor Settings save and shows the field and total during Nodus writes.
+  Nodus owns those six slots. Any
+  additional cards use the hub's saved order and styles. Weather stations keep
+  their entire layout on Sensorius.
 
 Use clear location names. They are visible to nontechnical users and make later automation rules easier to understand.
 
@@ -2588,7 +2594,7 @@ If readings look wrong:
 - Confirm the sensor is in the intended location.
 - Compare against a trusted reference before calibrating.
 - Use **Sensor Calibration** for one device and **System Calibration** for groups of similar temperature/RH sensors.
-- Check whether the metric shown is the one you intended in **Sensor Settings > Metric 1-6**.
+- Check the first six cards in **Sensor Settings > Display Metrics**.
 
 If switch control does not work:
 

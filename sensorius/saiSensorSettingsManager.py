@@ -30,7 +30,20 @@ DISPLAY_METRIC_MODE_PICK6 = "Pick 6"
 DISPLAY_METRIC_MODE_ALL = "All"
 DISPLAY_METRIC_MODE_KEY = "METRIC_DISPLAY_MODE"
 METRIC_TILE_STYLES = ("Theme", "Chrome", "Brass", "Mahogany & Brass")
+METRIC_DISPLAY_STYLES = ("Gauge", "Graph6hr", "Graph24hr")
 _DIRECT_LOCAL_BUS_TOKENS = ("i2c", "spi", "uart", "rs485")
+
+
+def display_metric_tail(display: dict) -> dict[str, str]:
+    """Read the ordered hub-local cards beyond the six device-compatible slots."""
+    metrics = display.get("EXTRA_METRICS")
+    styles = display.get("EXTRA_METRIC_STYLES")
+    if not isinstance(metrics, list) or not isinstance(styles, list):
+        return {}
+    return {
+        metric: style for metric, style in zip(metrics, styles)
+        if isinstance(metric, str) and metric.strip() and style in METRIC_DISPLAY_STYLES
+    }
 
 
 def is_direct_local_sensor_id(sensor_id: str | None) -> bool:
@@ -329,6 +342,13 @@ class SensorSettingsManager:
             raw_str = str(raw_val or "").strip() or default_style
             ordered_styles.append(raw_str)
         return ordered_styles
+
+    def get_extra_metric_layout(self, sensor_id: str) -> dict[str, str]:
+        """Read the hub-local display order and styles after Pick 6."""
+        try:
+            return display_metric_tail(self.load(sensor_id).get("Display") or {})
+        except FileNotFoundError:
+            return {}
 
     @staticmethod
     def normalize_display_metric_mode(value) -> str:
