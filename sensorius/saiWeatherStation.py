@@ -11,6 +11,15 @@ import time
 from .saiSensorSettingsManager import SensorSettingsManager
 
 
+def is_weather_station_sensor(sensor_id: str, weewx_sensor_id: str) -> bool:
+    """Recognize built-in station adapters and a custom WeeWX station ID."""
+    normalized_id = str(sensor_id or "").strip().lower()
+    return bool(normalized_id) and (
+        normalized_id.startswith(("ecowitt-", "acurite-", "davis-", "oregon-", "weewx"))
+        or normalized_id == str(weewx_sensor_id or "").strip().lower()
+    )
+
+
 class StationReportingHealth:
     """Track observed reporting sessions and confirm sustained station outages.
 

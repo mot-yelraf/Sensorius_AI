@@ -239,6 +239,10 @@ def sensor_settings(sensor_id: str = "aht-pr-check", documentation: bool = False
         soil_channels["CH1"]["groups"]["NPK"] = {
             "N_TARGET": 20, "P_TARGET": 30, "K_TARGET": 70, "SFI_MIN_WEIGHT_PCT": 50,
         }
+    metrics = (
+        ["Temperature", "Rel-Humidity", "Ambient VPD", "Baro-Pressure", "Dew Point", "Dew Point Deficit"]
+        if documentation else ["Temperature"]
+    )
     return HTMLResponse(templates.get_template("modals/sensor_settings.html").render(
         device_kind="soil" if is_soil else ("acurite_usb" if is_acurite else "aht"),
         device_offsets=offsets, is_soil=is_soil, remote_soil=is_soil, **presentation,
@@ -250,8 +254,10 @@ def sensor_settings(sensor_id: str = "aht-pr-check", documentation: bool = False
         sensor_id=sensor_id, is_ecowitt=sensor_id.startswith("ecowitt-"),
         is_usb_console=is_acurite, tracks_reporting_uptime=is_acurite or sensor_id.startswith("ecowitt-"),
         battery_status="OK", network_info={"ip_address": "192.0.2.20", "broker": "mqtt.example.com", "broker_status": "Connected"}
-        if documentation else {"ip_address": "192.0.2.10"}, current_metrics=["Temperature"] + [""] * 5,
-        metric_options=["", "Temperature"], settings={}, location="Greenhouse",
+        if documentation else {"ip_address": "192.0.2.10"}, current_metrics=metrics + [""] * (6 - len(metrics)),
+        metric_options=["", *metrics], settings={}, location="Greenhouse",
+        display_style_options=("Gauge", "Graph6hr", "Graph24hr") if documentation else (),
+        current_metric_styles=["Graph24hr", "Graph24hr", "Graph24hr", "Gauge", "Graph6hr", "Gauge"],
         metric_tile_style_options=("Theme", "Chrome", "Brass", "Mahogany & Brass"),
         current_metric_tile_style="Theme",
         details_deferred=defer_details,
@@ -317,7 +323,7 @@ def weather_forecast(request: Request, units: str = "Metric", native: bool = Fal
             "rh_range": "35-85%", "wind": "Mostly light\n1-8 m/s / 2-18 mph",
             "precip_probability": 59,
         } for day in range(1, 7)],
-    }, units, display_locale=locale)
+    }, units, display_locale=locale, forecast_at=start + timedelta(minutes=20))
     latest = {"is_ecowitt": station.startswith("ecowitt-"), "is_acurite": station.startswith("acurite-"), "is_weewx": station in {"weewx-station", "custom-weather-station"}, "battery_status": battery if battery in {"OK", "LOW"} else "UNKNOWN", "sensor_id": station, "location": "Weather Station", "ok": True} if battery else {}
     if thermal or metrics:
         from sensorius.saiWeatherForecastApp import WeatherForecastAppService
@@ -326,7 +332,8 @@ def weather_forecast(request: Request, units: str = "Metric", native: bool = Fal
         if metrics:
             values = {"Temperature": 20, "Rel-Humidity": 60, "Rain": .2, "Rain Last 24h": .6,
                       "Wind Direction": 250, "Gateway Baro-Pressure": 1012,
-                      "Wind Speed": 6, "Dew Point": 10, "UV Index": 3, "Solar Radiation": 500}
+                      "Wind Speed": 6, "Dew Point": 10, "UV Index": 3, "Solar Radiation": 500, "Rain Rate": None}
+        configured_metrics = [*list(values)[:5], "Rain Rate"] if metrics else list(values)[:6]
         fixture_settings = {
             ("WeatherForecast", "CURRENT_SENSOR_ID"): station,
             ("WeeWX", "SENSOR_ID"): "custom-weather-station",
@@ -337,12 +344,12 @@ def weather_forecast(request: Request, units: str = "Metric", native: bool = Fal
         latest = WeatherForecastAppService(
             settings=SimpleNamespace(get_setting=lambda section, key, default=None: fixture_settings.get((section, key), default)),
             data_logger=SimpleNamespace(get_latest_values=lambda sid: values, get_latest_timestamp=lambda sid: start.isoformat()),
-            sensor_settings_manager=SimpleNamespace(get_display_metrics=lambda sid: list(values)[:6], get_setting=lambda *args: ""),
+            sensor_settings_manager=SimpleNamespace(get_display_metrics=lambda sid: configured_metrics, get_setting=lambda *args: ""),
             statter=SimpleNamespace(get_24hr_stats=lambda sid: {
                 name: {"min": value - 1, "avg": value, "max": value + 1,
                        "min_ts": start.isoformat(), "max_ts": (start + timedelta(hours=1)).isoformat(),
                        "trend": {"rate_per_hour": .5, "samples": 12}}
-                for name, value in values.items()
+                for name, value in values.items() if value is not None
             }),
         ).current_readings()
     return templates.TemplateResponse(request, "weather_forecast/index.html", {

@@ -338,6 +338,10 @@ The system-wide **Metric Set** in **General Settings > Display** controls the in
 
 In **All** mode, Sensorius uses the same ordering but initially expands every Sensor Group. The disclosure triangle can still collapse the group back to its summary of six Sensor Tiles. Collapsed extra tiles release their gauge and graph canvases to keep long-running browser tabs within practical memory limits; they are recreated when the row is expanded. Sensorius does not apply a universal rule that moves CO2, AQI, and every other specialized metric farther right. Nor does it guarantee that barometric pressure is always fifth or that dew point fills the fifth position when pressure is unavailable. Assign **Metric 1-6** when an exact summary convention is important.
 
+Weather station tiles are based on each station's current values and its own
+24-hour readings. Supported selections keep their configured order and display
+styles. The same rule applies to the Weather Station tiles in Caelus.
+
 #### Sensor Names, Raspberry Pi Buses, And Locations
 
 A directly connected Raspberry Pi sensor ID has the form `<kind>-<bus>-<hostname>`, for example `avpd-i2c-1-sensorius-demo`. The kind identifies the sensor family, the bus segment identifies the Linux I2C interface used during discovery, and the final segment identifies the hub. `i2c-1` is the normal sensor bus on GPIO2/GPIO3. `i2c-0` is the secondary bus on GPIO0/GPIO1 used for supported plant-probe arrangements. A dual-bus APVPD device is represented by one sensor ID using its primary `i2c-1` descriptor even though its plant probe also uses `i2c-0`.
@@ -517,9 +521,11 @@ cards. Available arrows are blue; unavailable directions are dimmed and disabled
   Mountain Garden uses lighter teal tiles. Its **Custom Theme** button adds custom forecast
   backgrounds through the same creator. **Caelus Metric Tile Style** selects
   **Theme**, **Chrome**, **Brass**, or **Brass & Mahogany** for the Weather Station
-  tiles below Caelus’s map and Lunar Calendar. These tiles show every known
-  metric for the Current Readings sensor, with the configured Display Metrics
-  first. They include units, trend arrows, and 24-hour Min/Avg/Max values with
+  tiles below Caelus’s map and Lunar Calendar. These tiles show metrics for the
+  Current Readings sensor, with supported Display Metrics first.
+  Caelus shows six tiles per row on desktop and fewer on narrower
+  screens. Select the station heading to expand beyond the first row.
+  The tiles include units, trend arrows, and 24-hour Min/Avg/Max values with
   extrema timestamps, matching the Sensorius Dashboard. Graphs use the same
   metric color bands and average line; Wind Direction graphs use the same
   wind rose and show wind-speed values and statistics. Initial views follow
@@ -1743,14 +1749,14 @@ readings, or check device health.
 
 ### Sensor Settings Pane
 
-![Sensor Settings with Display Metrics and the Chrome Metric Tile Style selected](<../assets/screenshots/sensor-settings-display-metrics.png>)
+![Sensor Settings with Location and Metric Tile Style above Display Metrics](<../assets/screenshots/sensor-settings-display-metrics.png>)
 
 Fields and selectors:
 
 - **Location**: the practical place where the sensor is installed, such as Greenhouse, Seed Rack, Bed 2, Propagation Tent, or North Field. This is saved in that sensor's `sensor.toml` and is also used by the dashboard, location editor, and automation selector labels.
+- **Metric Tile Style**: to the right of Location, choose **Theme**, **Chrome**, **Brass**, or **Mahogany & Brass** for all tiles on this sensor. Theme keeps the current appearance; the other finishes add round metal gauge bezels with matching metal faces and inset graph panels, with a wood panel for Mahogany & Brass. Gauge zones, graph data colors, and the **24Hr Graph → 6Hr Graph → Gauge** click cycle stay the same. The sensor row title uses the same finish. Click **Save** to keep the choice.
 - **Metric 1-6**: dashboard metric slots. Options come from the sensor's available metric list. That list is built from device metadata, known database metrics, and Sensorius gauge configuration.
 - **Display Style 1-6**: display style for each selected metric. Options are **Gauge**, **6Hr Graph**, and **24Hr Graph**.
-- **Metric Tile Style**: below Display Metrics, choose **Theme**, **Chrome**, **Brass**, or **Mahogany & Brass** for all tiles on this sensor. Theme keeps the current appearance; the other finishes add round metal gauge bezels with matching metal faces and inset graph panels, with a wood panel for Mahogany & Brass. Gauge zones, graph data colors, and the **24Hr Graph → 6Hr Graph → Gauge** click cycle stay the same. The sensor row title uses the same finish. Click **Save** to keep the choice.
 - **Circled ×**: closes Sensor Settings and returns to the dashboard.
 - **Restart Device**: appears for devices that support remote restart, such as supported Nodus devices. It sends a restart request to the device.
 - **Save**: writes only the Sensor Settings pane values to
@@ -2092,8 +2098,10 @@ show **—**. Gateway and indoor temperature readings do not qualify. These
 estimates are calculated for the Caelus display without adding stored readings.
 
 The forecast tile is headed **Forecast for Wednesday, September 9 2026**, for
-example, using the forecast's local date. It includes a compact **Historical Min, Max, Avg** section
-beneath its expected ranges, with temperature, RH, wind, and rain in the same
+example, using the forecast's local date. The condition and large icon use
+the hourly forecast for the current hour when it is available. The expected
+ranges appear under **Forecast from Now until Midnight**. The **Historical Min, Max, Avg** section
+appears beneath them, with temperature, RH, wind, and rain in the same
 column order. These are statistics for the same calendar date at the hub's
 Astral location, using Open-Meteo/ERA5 historical data independently of the
 selected forecast provider. Temperature, RH, and wind are averages of daily
@@ -2130,11 +2138,12 @@ future portion is a movement-based radar nowcast for approximately the next
 hour; move the timeline back to review the observed radar history.
 
 The Windy map is an embedded service, and its selected timeline position may
-be temporary. Closing Caelus, reloading the page, or selecting **× Close
-forecast** can return the map to Windy's default current/history view. If that
+be temporary. Closing Caelus, reloading the page, or selecting **Reload**
+on the map can return it to Windy's default current/history view. If that
 happens, activate the map and select the future portion of the timeline again.
 
-The lunar panel shows the live Moon and its current illumination, lunar age,
+The Lunar Calendar header shows the current month and day in the station's
+timezone. The panel shows the live Moon and its current illumination, lunar age,
 altitude, and local orientation above the phase milestones. Below it, the four
 most recent phase milestones appear chronologically on the left, and the next
 four appear on the right, with each phase's local date below its name. The
@@ -2147,19 +2156,22 @@ moonset are chronologically interlaced on the Moon row using the same scale.
 At high latitudes, unavailable twilight or solar events are shown individually
 and do not suppress the remaining lunar, seasonal, eclipse, or solar details.
 
-Current Readings displays the selected sensor's configured **Display Metrics**
-in their saved order, including their standard Sensorius units, and identifies
-the source by its sensor ID. Ecowitt IDs use the same short form as the
-Sensorius dashboard. This allows a
+The **Current Readings** and **Sunlight** headings show the current month and
+day in the station's timezone. Current Readings displays the selected sensor's
+configured **Display Metrics** in their saved order, including their standard
+Sensorius units, and identifies the source by its sensor ID. For weather
+stations, Current Readings uses up to six reported metrics when none of the
+saved selections have reported data. Ecowitt IDs use the same short form as
+the Sensorius dashboard. This allows a
 weather station, a Nodus environmental sensor, or a WeeWX station with fewer
 metrics to use the same full-screen view without requiring weather-only metric
-names. The bottom-left footer shows the date and time of the latest measurement
-in the station's timezone. For Ecowitt and WeeWX stations, the bottom-right footer shows Battery
-Status using the same OK, low, or unknown indicator as the dashboard.
+names. **Last Reading** shows the latest measurement date and time in the
+station's timezone. For Ecowitt, WeeWX, AcuRite, and USB weather stations,
+**Battery Status** shows **Ok**, **Replace**, or **Unknown** beside the battery icon.
 While Caelus remains open, Current Readings follows the selected sensor's
 collection interval (normally 60 seconds for Nodus and the configured polling
 interval, 300 seconds by default, for Ecowitt). Today's Forecast refreshes at
-the top of each hour, while Sunlight Today continues to refresh every 300 seconds.
+the top of each hour, while Sunlight refreshes every 300 seconds.
 
 The hourly strip presents the next 24 hours as one-hour forecasts, with eight
 hours visible at a time. Use the narrow left and right controls to move the

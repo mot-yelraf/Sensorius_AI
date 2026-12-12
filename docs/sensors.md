@@ -87,8 +87,8 @@ See the Ecowitt section in the [user guide](user_guide.md#ecowitt-gateway).
 - Displays battery status in Sensor Info Statistics, beside the dashboard
   Online indicator, and on the right of the Caelus Current Readings footer
   when that station is selected. Battery SVGs are green (OK), red (LOW), and
-  gray (UNKNOWN), with accessible status labels. Battery health is runtime
-  metadata and is not stored as a weather measurement.
+  gray (UNKNOWN). Caelus shows **Ok**, **Replace**, or **Unknown** beside the icon.
+  Battery health is runtime metadata and is not stored as a weather measurement.
 - Sensor Info uses the gateway IP address, including the reported Wi-Fi IP
   when the gateway is configured by hostname.
 - Reports dashboard connection state from the supervised Ecowitt poller, with

@@ -201,11 +201,12 @@
   }
 
   function renderObservationTime(panel, timestamp) {
-    const time = panel.querySelector("[data-readings-time]");
+    const observation = panel.querySelector("[data-readings-observation]");
+    const time = observation.querySelector("[data-readings-time]");
     const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp || "");
     const observed = new Date(timestamp && !hasOffset ? `${timestamp}Z` : timestamp || "");
-    time.hidden = !Number.isFinite(observed.getTime());
-    if (time.hidden) {
+    observation.hidden = !Number.isFinite(observed.getTime());
+    if (observation.hidden) {
       time.removeAttribute("datetime");
       time.textContent = "";
       return;
@@ -224,7 +225,6 @@
     const metrics = Array.isArray(payload.display_metrics) ? payload.display_metrics : [];
     const primary = metrics[0];
     panel.querySelector("[data-readings-sensor]").textContent = payload.sensor_label || payload.sensor_id || t("Sensor not selected");
-    panel.querySelector("[data-readings-badge]").textContent = payload.ok ? "Live" : "Waiting";
     panel.querySelector("[data-readings-primary-value]").textContent = displayReading(primary?.value);
     panel.querySelector("[data-readings-primary-unit]").textContent = primary?.unit || "";
     panel.querySelector("[data-readings-primary-name]").textContent = t(primary?.name || "No Display Metrics configured");
@@ -258,7 +258,7 @@
     const batteryStatus = ['OK', 'LOW'].includes(payload.battery_status) ? payload.battery_status : 'UNKNOWN';
     const batteryIcon = battery.querySelector('[data-battery-icon]');
     batteryIcon.src = `/ui_static/icons/battery-${batteryStatus.toLowerCase()}.svg`;
-    batteryIcon.alt = batteryIcon.title = `Battery Status: ${batteryStatus}`;
+    battery.querySelector('[data-battery-state]').textContent = t({ OK: 'Ok', LOW: 'Replace', UNKNOWN: 'Unknown' }[batteryStatus]);
     panel.dataset.refreshIntervalSec = String(payload.refresh_interval_sec || 60);
   }
 
@@ -480,10 +480,10 @@
       const mapUrl = windyFrame.getAttribute("src");
       if (!mapUrl) return;
       windyResetButton.disabled = true;
-      windyResetButton.textContent = "Resetting…";
+      windyResetButton.textContent = t("Reloading…");
       windyFrame.addEventListener("load", () => {
         windyResetButton.disabled = false;
-        windyResetButton.textContent = "× Close forecast";
+        windyResetButton.textContent = t("Reload");
       }, {once: true});
       windyFrame.setAttribute("src", mapUrl);
     });
@@ -528,12 +528,30 @@
     positionLunarEventMarker("forecastMoonsetMarker", moonsetAt, startAt, endAt);
   }
 
+  const lunarCalendarDate = document.getElementById("lunarCalendarDate");
+  const stationHeadingDates = document.querySelectorAll("[data-station-heading-date]");
+
+  function renderStationDate(timestamp) {
+    const observed = new Date(timestamp);
+    if (!Number.isFinite(observed.getTime())) return;
+    const date = localeDate(observed, {
+      timeZone: lunarCalendarDate.dataset.stationTimezone, month: "long", day: "numeric",
+    });
+    lunarCalendarDate.dateTime = timestamp;
+    lunarCalendarDate.textContent = date;
+    stationHeadingDates.forEach((headingDate) => {
+      headingDate.dateTime = timestamp;
+      headingDate.textContent = ` - ${date}`;
+    });
+  }
+
   async function refreshAstronomy() {
     if (document.hidden) return;
     try {
       const response = await fetch("/api/weather-forecast-app/astronomy", {cache: "no-store"});
       if (!response.ok) return;
       const moon = await response.json();
+      renderStationDate(moon.updated_at);
       const currentMoonDisk = document.getElementById("currentMoonDisk");
       if (currentMoonDisk) currentMoonDisk.dataset.moonAltitude = moon.moon_altitude == null ? "" : String(moon.moon_altitude);
       renderMoonDisk(currentMoonDisk, moon);
@@ -580,6 +598,7 @@
     }
   }
 
+  renderStationDate(lunarCalendarDate.dateTime);
   renderLunarEventTimeline(document.getElementById("lunarEventTimeline")?.dataset || {});
   window.addEventListener("sensorius:moon-view-change", () => {
     updateMoonViewLabel({moon_altitude: document.getElementById("currentMoonDisk")?.dataset.moonAltitude});

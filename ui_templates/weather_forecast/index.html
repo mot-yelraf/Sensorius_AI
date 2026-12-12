@@ -47,7 +47,7 @@
 
     <section class="conditions-row" id="conditions" aria-label="{{ forecast_text('Weather overview') }}">
       <article class="glass-card readings-panel" data-current-readings data-refresh-interval-sec="{{ latest.refresh_interval_sec | default(60) }}" data-station-timezone="{{ location.timezone | default('UTC') }}">
-        <div class="card-heading"><div><p class="eyebrow">{{ forecast_text('Current readings') }}</p><h2 data-readings-sensor>{{ latest.sensor_label or latest.sensor_id or forecast_text('Sensor not selected') }}</h2></div><span class="weather-badge" data-readings-badge>{{ 'Live' if latest.ok else 'Waiting' }}</span></div>
+        <div class="card-heading"><div><p class="eyebrow">{{ forecast_text('Current readings') }}<time data-station-heading-date></time></p><h2 data-readings-sensor>{{ latest.sensor_label or latest.sensor_id or forecast_text('Sensor not selected') }}</h2></div></div>
         {% set display_metrics = latest.display_metrics | default([]) %}
         {% set primary_metric = display_metrics[0] if display_metrics else none %}
         <div class="reading-hero"><div class="weather-symbol compact-symbol" aria-hidden="true"><span class="symbol-sun"></span><span class="symbol-cloud"></span></div><div class="reading-primary"><span class="temperature-number" data-readings-primary-value>{{ reading(primary_metric.value if primary_metric else none) }}</span><span class="temperature-unit" data-readings-primary-unit>{{ primary_metric.unit if primary_metric else '' }}</span><p data-readings-primary-name>{{ forecast_text(primary_metric.name if primary_metric else 'No Display Metrics configured') }}</p><div class="current-thermal" data-readings-thermal{% if not latest.thermal_metrics %} hidden{% endif %}>{% for metric in latest.thermal_metrics | default([]) %}<div><span>{{ forecast_text(metric.name) }}</span><strong>{{ reading(metric.value, ' ' ~ metric.unit) }}</strong></div>{% endfor %}</div></div></div>
@@ -55,8 +55,16 @@
           {% for metric in display_metrics[1:] %}<div><span>{{ forecast_text(metric.name) }}</span><strong>{{ reading(metric.value, (' ' ~ metric.unit) if metric.unit else '') }}</strong></div>{% endfor %}
         </div>
         <footer class="readings-footer" data-readings-footer>
-          <time data-readings-time{% if latest.timestamp %} datetime="{{ latest.timestamp }}"{% endif %}{% if not latest_observation_time %} hidden{% endif %}>{{ latest_observation_time | default('') }}</time>
-          <span class="readings-battery" data-readings-battery{% if not (latest.is_ecowitt or latest.is_weewx or latest.is_acurite or latest.is_usb_weather) %} hidden{% endif %}>Battery Status <img data-battery-icon src="/ui_static/icons/battery-{{ (latest.battery_status | default('UNKNOWN')).lower() }}.svg" alt="Battery Status: {{ latest.battery_status | default('UNKNOWN') }}" title="Battery Status: {{ latest.battery_status | default('UNKNOWN') }}" width="26" height="18"></span>
+          <div class="readings-observation" data-readings-observation{% if not latest_observation_time %} hidden{% endif %}>
+            <span>{{ forecast_text('Last Reading') }}</span>
+            <time data-readings-time{% if latest.timestamp %} datetime="{{ latest.timestamp }}"{% endif %}>{{ latest_observation_time | default('') }}</time>
+          </div>
+          {% set battery_status = latest.battery_status if latest.battery_status in ('OK', 'LOW') else 'UNKNOWN' %}
+          <div class="readings-battery" data-readings-battery{% if not (latest.is_ecowitt or latest.is_weewx or latest.is_acurite or latest.is_usb_weather) %} hidden{% endif %}>
+            <span class="readings-battery-label">{{ forecast_text('Battery Status') }}</span>
+            <span data-battery-state>{{ forecast_text({'OK': 'Ok', 'LOW': 'Replace', 'UNKNOWN': 'Unknown'}[battery_status]) }}</span>
+            <img data-battery-icon src="/ui_static/icons/battery-{{ battery_status.lower() }}.svg" alt="" width="26" height="18">
+          </div>
         </footer>
       </article>
 
@@ -71,9 +79,10 @@
           <div class="forecast-summary">
             <span class="forecast-main-icon">{{ weather_icon(forecast.icon_key, forecast.condition) }}</span>
             <div class="forecast-summary-content">
+              <h3 class="forecast-section-label">{{ forecast_text('Forecast from Now until Midnight') }}</h3>
               <div class="forecast-ranges"><span><strong>{{ reading(forecast.low, forecast.temperature_unit) }}–{{ reading(forecast.high, forecast.temperature_unit) }}</strong>{{ forecast_text('Temperature') }}</span><span><strong>{{ forecast.rh_range }}</strong>{{ forecast_text('RH') }}</span><span><strong>{{ forecast.wind_range }}</strong>{{ forecast_text('Wind') }}</span><span><strong>{{ reading(forecast.precip_probability, '%') }}</strong> {{ forecast_text(forecast.precip_label) }}</span></div>
               <div class="forecast-history" data-weather-history data-unit-system="{{ forecast.unit_system }}" aria-label="Historical minima, maxima and averages">
-                <a class="forecast-history-label" href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener noreferrer">{{ forecast_text('Historical Min, Max, Avg since 1991') }}</a>
+                <a class="forecast-section-label forecast-history-label" href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener noreferrer">{{ forecast_text('Historical Min, Max, Avg since 1991') }}</a>
                 <div class="forecast-ranges"><span data-history-value="temperature_c" aria-label="Historical minimum, maximum and average temperature"><span>Min —</span><span>Max —</span><span>Avg —</span></span><span data-history-value="humidity_pct" aria-label="Historical minimum, maximum and average relative humidity"><span>Min —</span><span>Max —</span><span>Avg —</span></span><span data-history-value="wind_kmh" aria-label="Historical minimum, maximum and average wind speed"><span>Min —</span><span>Max —</span><span>Avg —</span></span><span data-history-value="rain_mm" aria-label="Historical minimum, maximum and average rainfall amount"><span>Min —</span><span>Max —</span><span>Avg —</span></span></div>
               </div>
               <p class="forecast-synopsis" tabindex="0" aria-live="polite" aria-label="{{ forecast_text('Forecast synopsis') }}" data-normal-synopsis="{{ forecast.synopsis }}">{{ severe.message if severe.active else forecast.synopsis }}</p>
@@ -107,7 +116,7 @@
       </article>
 
       <article class="glass-card daylight-card">
-        <div class="card-heading compact"><div><p class="eyebrow">{{ forecast_text('Sunlight today') }}</p><h2 id="daylightDuration">{{ moon.get('daylight_duration', '—') }}</h2></div><span class="sun-state" id="sunState">{{ forecast_text('Sun above horizon' if moon.get('sun_is_up', false) else 'Sun below horizon') }}</span></div>
+        <div class="card-heading compact"><div><p class="eyebrow">{{ forecast_text('Sunlight') }}<time data-station-heading-date></time></p><h2 id="daylightDuration">{{ moon.get('daylight_duration', '—') }}</h2></div><span class="sun-state" id="sunState">{{ forecast_text('Sun above horizon' if moon.get('sun_is_up', false) else 'Sun below horizon') }}</span></div>
         <div class="daylight-orbit" aria-hidden="true"><span class="daylight-sun" id="daylightSun" data-daylight-progress="{{ moon.get('daylight_progress', 0) }}">☀</span></div>
         <dl class="daylight-times"><div><dt>{{ forecast_text('Sunrise') }}</dt><dd id="mapSunriseTime">{{ moon.get('sunrise_display', moon.sunrise) }}</dd></div><div><dt>{{ forecast_text('Solar noon') }}</dt><dd id="solarNoonTime">{{ moon.get('solar_noon_display', moon.get('solar_noon', '—')) }}</dd></div><div><dt>{{ forecast_text('Sunset') }}</dt><dd id="mapSunsetTime">{{ moon.get('sunset_display', moon.sunset) }}</dd></div></dl>
         <section class="daylight-detail-section" aria-labelledby="nextSeasonHeading">
@@ -125,7 +134,7 @@
 
     <section class="map-row" id="map">
       <article class="glass-card map-card">
-        <div class="card-heading compact map-heading"><div><p class="eyebrow">{{ forecast_text('Weather in motion') }}</p><h2>{{ forecast_text('Regional radar') }}</h2></div><div class="map-tools"><button type="button" data-reset-windy title="Close Windy's forecast panel and return to the station map">× Close forecast</button><span>Windy</span></div></div>
+        <div class="card-heading compact map-heading"><p class="eyebrow">{{ forecast_text('Weather in motion') }}</p><div class="map-tools"><button type="button" data-reset-windy>{{ forecast_text('Reload') }}</button><span>Windy</span></div></div>
         <div class="windy-map-interaction" data-windy-interaction>
           <iframe data-windy-map src="{{ windy_iframe_url }}" title="Regional Windy weather map" loading="lazy" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" tabindex="-1"></iframe>
           <button class="windy-map-guard" type="button" data-windy-guard aria-label="Activate the Windy weather map">
@@ -137,7 +146,10 @@
       <section class="glass-card lunar-header" id="moon" data-lunar-header>
         {% set moon_altitude = moon.get('moon_altitude') %}
         {% set phase_illuminations = (0, 15, 50, 85, 100, 85, 50, 15) %}
-        <h2 class="lunar-calendar-title">{{ forecast_text('Lunar Calendar') }}</h2>
+        <header class="lunar-calendar-heading">
+          <h2 class="lunar-calendar-title">{{ forecast_text('Lunar Calendar') }}</h2>
+          <time id="lunarCalendarDate" data-station-timezone="{{ location.timezone | default('UTC') }}" datetime="{{ moon.get('updated_at', '') }}"></time>
+        </header>
         <div class="lunar-arc" aria-hidden="true"></div>
         <div class="lunar-side lunar-side-left" data-lunar-period="previous" aria-label="{{ forecast_text('Previous four moon phases') }}">
           <p class="lunar-side-title">{{ forecast_text('Previous phases') }}</p>
@@ -176,7 +188,6 @@
           <span id="stationMetricsLabel">{{ forecast_text('Weather Station metrics') }}</span>
         </button>
       </h2>
-      <p class="station-metrics-hint">Select a tile to cycle Gauge → 24Hr Graph → 6Hr Graph.</p>
       <div class="station-metric-grid" id="stationMetricGrid"></div>
       <p id="stationMetricsEmpty" hidden>Choose a Current Readings sensor to show its available station metrics here.</p>
     </section>

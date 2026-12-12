@@ -140,6 +140,21 @@ for (const kind of ['Sensor', 'Switch']) {
     await expect(root.locator('.mobile-settings-content')).toBeHidden();
     await root.getByRole('button', { name: `${kind} Settings`, exact: true }).tap();
     await root.locator('#location').fill('South Greenhouse');
+    if (kind === 'Sensor') {
+      const finish = root.getByLabel('Metric Tile Style');
+      await finish.selectOption('Mahogany & Brass');
+      const finishBox = await finish.boundingBox();
+      const locationBox = await root.getByLabel('Location', {exact: true}).boundingBox();
+      expect(finishBox.y).toBeCloseTo(locationBox.y, 0);
+      expect(finishBox.x).toBeGreaterThan(locationBox.x + locationBox.width);
+      expect(await finish.evaluate(el => {
+        const style = getComputedStyle(el);
+        const context = document.createElement('canvas').getContext('2d');
+        context.font = style.font;
+        return context.measureText(el.selectedOptions[0].textContent.trim()).width <=
+          el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      })).toBe(true);
+    }
     await assertFits(root);
     await page.screenshot({ path: testInfo.outputPath(`mobile-${kind.toLowerCase()}-settings.png`) });
     await root.getByRole('button', { name: '< Back', exact: true }).tap();
@@ -148,5 +163,6 @@ for (const kind of ['Sensor', 'Switch']) {
     await root.getByRole('button', { name: '< Back', exact: true }).tap();
     await root.getByRole('button', { name: `${kind} Settings`, exact: true }).tap();
     await expect(root.locator('#location')).toHaveValue('South Greenhouse');
+    if (kind === 'Sensor') await expect(root.getByLabel('Metric Tile Style')).toHaveValue('Mahogany & Brass');
   });
 }

@@ -88,15 +88,25 @@
               <input type="hidden" name="sensor_id" value="{{ sensor_id }}" />
 
               <div class="form sensor-pane-scroll">
-                <div class="section">
-                  <h4 class="section-title">Location</h4>
-                  <input
-                    type="text"
-                    id="location"
-                    name="location"
-                    class="sensor-location-input"
-                    value="{{ location or 'Unknown' }}"
-                  />
+                <div class="section sensor-primary-settings">
+                  <div>
+                    <label for="location" class="section-title">Location</label>
+                    <input
+                      type="text"
+                      id="location"
+                      name="location"
+                      class="sensor-location-input"
+                      value="{{ location or 'Unknown' }}"
+                    />
+                  </div>
+                  <div>
+                    <label for="metric_tile_style" class="section-title">Metric Tile Style</label>
+                    <select name="metric_tile_style" id="metric_tile_style">
+                      {% for style in metric_tile_style_options %}
+                      <option value="{{ style | e }}" {% if style == current_metric_tile_style %}selected{% endif %}>{{ style | e }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
                 </div>
 
                 <div class="section display-metrics-section">
@@ -159,19 +169,6 @@
                       </select>
                     </div>
                     {% endfor %}
-                  </div>
-                </div>
-                <div class="section">
-                  <h4 class="section-title">Metric Tile Style</h4>
-                  <label for="metric_tile_style">Style for all metrics on this sensor</label>
-                  <div class="row three metric-tile-style-row">
-                    <div class="metric-slot metric-tile-style-slot">
-                      <select name="metric_tile_style" id="metric_tile_style">
-                        {% for style in metric_tile_style_options %}
-                        <option value="{{ style | e }}" {% if style == current_metric_tile_style %}selected{% endif %}>{{ style | e }}</option>
-                        {% endfor %}
-                      </select>
-                    </div>
                   </div>
                 </div>
               </div>

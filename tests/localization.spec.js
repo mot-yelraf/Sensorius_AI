@@ -308,12 +308,15 @@ test.describe('French integrated views', () => {
     } }));
     await page.goto('/weather-forecast?metrics=true');
     await expect(page).toHaveTitle('Prévisions météo playwright');
-    await expect(page.locator('.readings-panel .eyebrow')).toHaveText('Relevés actuels');
+    await expect(page.locator('.readings-panel .eyebrow')).toHaveText('Relevés actuels - 9 septembre');
     await expect(page.locator('.forecast-panel .eyebrow')).toHaveText('Prévisions pour le mercredi 9 septembre 2026');
-    await expect(page.locator('.daylight-card .eyebrow')).toHaveText('Ensoleillement aujourd’hui');
+    await expect(page.locator('.forecast-panel h3')).toHaveText('Prévisions de maintenant à minuit');
+    await expect(page.locator('.daylight-card .eyebrow')).toHaveText('Ensoleillement - 9 septembre');
     await expect(page.locator('#nextSeasonHeading')).toHaveText('Prochain changement de saison');
-    await expect(page.locator('.map-card h2')).toHaveText('Radar régional');
+    await expect(page.locator('.map-card .eyebrow')).toHaveText('La météo en mouvement');
+    await expect(page.locator('[data-reset-windy]')).toHaveText('Recharger');
     await expect(page.locator('.lunar-calendar-title')).toHaveText('Calendrier lunaire');
+    await expect(page.locator('#lunarCalendarDate')).toHaveText('9 septembre');
     await expect(page.locator('#forecastMoonriseMarker > span')).toHaveText('Lever');
     await expect(page.locator('#forecastMoonsetMarker > span')).toHaveText('Coucher');
     await expect(page.locator('#forecastDialogTitle')).toHaveText('Prévisions sur 6 jours');
@@ -321,5 +324,8 @@ test.describe('French integrated views', () => {
     await expect(page.locator('.forecast-day time').first()).toContainText('sept.');
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect(page.locator('#currentMoonName')).toHaveText('Pleine lune');
+    await expect(page.locator('#lunarCalendarDate')).toHaveText('28 novembre');
+    await expect(page.locator('.readings-panel .eyebrow')).toHaveText('Relevés actuels - 28 novembre');
+    await expect(page.locator('.daylight-card .eyebrow')).toHaveText('Ensoleillement - 28 novembre');
   });
 });

@@ -22,7 +22,7 @@ from .sensor_modules.station_ecowitt import ECOWITT_GAUGE_CONFIG, ecowitt_gauge_
 from .weather_adapters.metrics import ACURITE_GAUGE_CONFIG
 from .saiRainClimate import style_rain_gauges
 from .saiDisplayUnits import convert_display_value
-from .saiMetricNames import METRIC_FAMILIES, native_metric_name, normalize_metric_keys, normalize_metric_stats
+from .saiMetricNames import METRIC_FAMILIES, metric_query_names, native_metric_name, normalize_metric_keys, normalize_metric_stats
 from collections import defaultdict
 from pathlib import Path
 from . import __version__ as APP_VERSION
@@ -221,6 +221,22 @@ def extend_gauge_config_for_metrics(gauge_config: dict, metric_names) -> dict:
         if config:
             gauge_config[name] = config
     return gauge_config
+
+
+def weather_station_gauge_metrics(gauge_config: dict, configured_metrics: list[str], values: dict, stats: dict) -> tuple[list[str], dict[str, int]]:
+    """Order reported weather gauges and retain the original slots of saved preferences."""
+    reported = [metric for metric, value in values.items() if value is not None] + list(stats)
+    extend_gauge_config_for_metrics(gauge_config, reported)
+    reported_keys = {canonicalize_metric_name(metric, gauge_config) for metric in reported}
+    reported_aliases = {name for metric in reported_keys for name in metric_query_names(metric)}
+    configured_slots: dict[str, int] = {}
+    for index, configured in enumerate(configured_metrics):
+        metric = canonicalize_metric_name(configured, gauge_config)
+        if metric in gauge_config and reported_aliases.intersection(metric_query_names(metric)):
+            configured_slots.setdefault(metric, index)
+    ordered = list(configured_slots)
+    ordered.extend(metric for metric in gauge_config if metric in reported_keys and metric not in configured_slots)
+    return ordered, configured_slots
 
 
 def _trend_arrow_html(metric: str, trend: dict | None) -> str:

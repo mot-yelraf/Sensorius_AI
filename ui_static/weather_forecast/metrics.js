@@ -24,15 +24,12 @@ function expansionKey() {
 function applyStationExpansion() {
   if (!grid || !stationToggle) return;
   const allCards = Array.from(grid.children);
-  const first = allCards[0];
-  if (!first) {
+  if (!allCards.length) {
     stationToggle.disabled = true;
     stationToggle.setAttribute('aria-expanded', 'false');
     return;
   }
-  const gap = Number.parseFloat(getComputedStyle(grid).columnGap) || 10;
-  const width = first.getBoundingClientRect().width;
-  const capacity = Math.max(1, Math.floor((grid.clientWidth + gap) / (width + gap)));
+  const capacity = Number(getComputedStyle(grid).getPropertyValue('--metric-columns'));
   const hasOverflow = allCards.length > capacity;
   allCards.forEach((node, index) => {
     node.hidden = !stationExpanded && index >= capacity;
@@ -327,15 +324,16 @@ function update(payload) {
     card.node.remove();
     cards.delete(name);
   }
-  for (const metric of metrics) {
+  for (const [index, metric] of metrics.entries()) {
     let card = cards.get(metric.metric);
     if (!card) {
       card = createCard(metric);
       card.sensorId = payload.sensor_id;
       cards.set(metric.metric, card);
-      grid.append(card.node);
       observer.observe(card.node);
     }
+    const currentNode = grid.children[index];
+    if (currentNode !== card.node) grid.insertBefore(card.node, currentNode || null);
     card.metric = metric;
     card.node.dataset.tileStyle = payload.metric_tile_style || 'Theme';
     updateTitle(card);
