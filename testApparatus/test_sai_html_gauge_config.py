@@ -724,7 +724,7 @@ def test_pick_six_lazily_materializes_overflow_metric_canvases():
     assert "existingGauge.__sensoriusCanvas === canvas" in html
 
 
-def test_moon_position_footer_falls_back_to_nearest_moon_event():
+def test_moon_phase_tile_falls_back_to_nearest_moon_event():
     astro_payload = {
         "ok": True,
         "lat": 40.0,
@@ -764,8 +764,6 @@ def test_moon_position_footer_falls_back_to_nearest_moon_event():
     )
 
     assert "function pickMoonEventRaw(sameDay, nearest){" in html
-    assert "const mrRaw = pickMoonEventRaw(data && data.moon_rise_today, data && data.moon_rise);" in html
-    assert "moonRiseEl.textContent = fmtSun(mrRaw);" in html
     assert "const moonPhaseRiseRaw = pickMoonEventRaw(data && data.moon_rise_today, data && data.moon_rise);" in html
     assert "riseEl.textContent = fmtMoonTime(moonPhaseRiseRaw);" in html
     assert "const setMoonNextPhaseLabel = (rawLabel) => {" in html
@@ -774,7 +772,7 @@ def test_moon_position_footer_falls_back_to_nearest_moon_event():
     assert '"moon_rise": "00:30"' in html
 
 
-def test_sun_position_card_renders_29_day_overlay():
+def test_lunar_calendar_contains_29_day_graph():
     astro_payload = {
         "ok": True,
         "lat": 40.0,
@@ -833,13 +831,10 @@ def test_sun_position_card_renders_29_day_overlay():
         )
     )
 
-    assert "id='sunBox' aria-live='polite' role='button'" in html
     assert "id='moonBox' aria-live='polite'" in html
     assert "id='moonBox' aria-live='polite' role='button'" not in html
-    assert "#sunBox{cursor:pointer;background:#ffb45f;border-color:#b96510;}" in html
     assert ".astro-box.card-loading .dashboard-card-spinner{display:inline-block;}" in html
     assert "function setAstroCardsLoading(isLoading){" in html
-    assert "['moonBox','sunBox','sunMoon29Card'].forEach((id) => setDashboardCardLoading(id, isLoading));" in html
     assert "const keepExistingAstro = warming && astroData && astroData.ok;" in html
     assert "new URLSearchParams(window.location.search).has('dashboard_return')" in html
     assert "setAstroCardsLoading(warming && !keepExistingAstro);" in html
@@ -848,13 +843,8 @@ def test_sun_position_card_renders_29_day_overlay():
     assert "if (typeof setAstroCardsLoading === 'function') setAstroCardsLoading(isDashboardWarmingPayload(data));" in html
     assert "target.closest('#moonCalendarBtn')" in html
     assert "target.closest('#moonBox') && !target.closest('[data-moon-view]')" not in html
-    assert "target.closest('#sunBox')" in html
     assert "if (!row) return { reason: `sensor:${sid}` };" in html
     assert "openCaelusMoonPhases();" in html
-    assert "id='sunMoon29Btn' aria-label='Open 29 Day Sun/Moon Position'" in html
-    assert "<span class='bio-open-btn-label'>29 Day Graph</span>" in html
-    assert "#sunPathCanvas{display:block;width:204px;height:86.4px;" in html
-    assert "#sunBox .astro-card{width:100%;min-width:0;height:100%;" in html
     assert "id='moonCalendarBtn' aria-label='Open Lunar Calendar'" in html
     assert "<span class='bio-open-btn-label'>Lunar Calendar</span>" in html
     assert "id='moonEclipse24h' hidden" in html
@@ -888,7 +878,6 @@ def test_sun_position_card_renders_29_day_overlay():
     assert "grid-template-columns:minmax(0,1fr) auto" in html
     assert ".moon-layout{width:100%;max-width:100%;margin:-.18rem auto -.08rem;" in html
     assert ".moon-card-actions{margin-top:auto;}" in html
-    assert "openSunMoon29Day();" in html
     assert "id='caelusMoonOverlay'" in html
     assert "align-items:flex-start;justify-content:center;padding:clamp(.75rem,5vh,3rem) 1rem 1rem" in html
     assert "id='caelusCurrentMoonDisk'" in html
@@ -901,41 +890,12 @@ def test_sun_position_card_renders_29_day_overlay():
     assert "document.querySelectorAll('[data-moon-view]').forEach" in html
     assert "Reference orientation · lunar north up" in html
     assert "id='sunMoon29Canvas'" in html
-    assert "29 Day Sun/Moon Position" in html
-    assert "id='sunMoon29Close' aria-label='Close 29 Day Sun/Moon Position'" in html
-    assert ".sun-moon-29-close{position:absolute;top:.2rem;right:.35rem;z-index:4;width:1.2rem;height:1.2rem;" in html
-    assert ".sun-moon-29-card .dashboard-card-spinner{right:2.85rem;}" in html
-    assert "function drawSunMoon29Day(data)" in html
-    assert "function makeSmoothSkyYMapper(yBase, topY, bottomY, maxElev, minElev)" in html
-    assert "const buildSunCurveKeys = () => {" in html
-    assert "const buildMoonRiseSetDisplayPoints = () => {" in html
-    assert "const buildMoonDisplayPoints = () => {" in html
-    assert "const softenMoonLowerExtrema = (pts) => {" in html
-    assert "const riseMin = mr;" in html
-    assert "const setMin = ms > riseMin ? ms : ms + 1440;" in html
-    assert "if (!Number.isFinite(mr) || !Number.isFinite(ms) || mr === ms) return [];" in html
-    rise_set_idx = html.index("const riseSet = buildMoonRiseSetDisplayPoints();")
-    sampled_idx = html.index("const sampled = smoothSampledElevationPath(moonPoints, 2);", rise_set_idx)
-    assert rise_set_idx < sampled_idx
-    assert "if (riseSet.length >= 2) return riseSet;" in html
-    assert "if (sampled.length >= 2) return sampled;" in html
-    assert "const wave = Math.sin(Math.PI * (minute - riseMin) / visibleMinutes);" in html
-    assert "const amplitude = Math.min(abovePx * 0.94, belowPx * 0.9);" in html
-    assert "return yBase - (amplitude * wave);" in html
-    assert "Math.tanh(blendStrength * wave)" not in html
-    assert "built.push({m, y: sunYForMin(m)});" in html
-    assert "built.push({m, y: yAt(m)});" in html
-    assert "const moonDisplayPoints = buildMoonDisplayPoints();" in html
-    assert "const yVals = sorted.map((p) => yForElev(p.e));" in html
-    assert "yForMoonElev" not in html
-    assert "const yForElev = makeSmoothSkyYMapper(yBase, padY + 2, c.height - padY - 2, maxElev, minElev);" in html
-    assert "const yForElev = makeSmoothSkyYMapper(yBase, padT + 2, padT + graphH - 2, maxElev, minElev);" in html
-    assert "const drawTinyMoonPhase = (day, cx, cy) => {" in html
-    assert "const r = (moonPhaseCardSize * 0.15) / 2;" in html
-    assert "ctx.rotate((rotationDeg * Math.PI) / 180);" in html
-    assert "const days = Array.isArray(data && data.position_29d)" in html
-    assert "window.openSunMoon29Day = openSunMoon29Day;" in html
-    assert "window.closeSunMoon29Day = closeSunMoon29Day;" in html
+    assert "id='sunBox'" not in html
+    assert "id='sunMoon29Overlay'" not in html
+    assert "/ui_static/weather_forecast/sky_positions.js" in html
+    assert html.index("id='caelusMoonUpdated'") < html.index("id='sunMoon29Canvas'")
+    assert "29 Day Sun &amp; Moon Graph</h3>" in html
+    assert "window.SensoriusSkyPositions?.drawMonth(" in html
     assert "window.openCaelusMoonPhases = openCaelusMoonPhases;" in html
     assert "window.closeCaelusMoonPhases = closeCaelusMoonPhases;" in html
     assert '"label": "Jun10"' in html

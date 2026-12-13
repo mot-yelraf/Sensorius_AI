@@ -52,6 +52,7 @@ const html = `<!doctype html>
     th, td { border: 1px solid #b8c8c5; padding: 5pt; text-align: left; vertical-align: top; }
     th { background: #e4efec; }
     img { display: block; height: auto; margin: 8pt auto; max-height: 8.15in; max-width: 100%; object-fit: contain; }
+    li > img[width="16"] { display: inline-block; margin: 0; vertical-align: text-bottom; }
     blockquote { border-left: 3px solid #7aa99f; color: #40514e; margin-left: 0; padding-left: 10pt; }
     hr { border: 0; border-top: 1px solid #aac9c2; }
     .pdf-keep-together { break-inside: avoid-page; page-break-inside: avoid; }

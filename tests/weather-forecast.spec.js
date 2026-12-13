@@ -59,6 +59,7 @@ for (const budget of cardBudgets) {
       await page.goto(`/weather-forecast?units=${units}&native=true`);
       const synopsis = card.locator('.forecast-synopsis');
       await expect(synopsis).toContainText('This Afternoon (NWS · original units)');
+      await expect(history).toHaveAttribute('data-status', 'ready');
       expect((await card.boundingBox()).height).toBe(originalHeight);
       await synopsis.focus();
       await page.keyboard.press('End');
@@ -162,7 +163,7 @@ test('current readings show the station ID and measurement time through live upd
   await expect(current).toBeEmpty();
 });
 
-test('Windy reloads and Caelus headings follow the station-local date', async ({ page }) => {
+test('the full-width Windy map reloads and Caelus headings use the station-local date', async ({ page }) => {
   let windyLoads = 0;
   await page.route('https://embed.windy.com/**', route => {
     windyLoads++;
@@ -174,23 +175,95 @@ test('Windy reloads and Caelus headings follow the station-local date', async ({
   await page.goto('/weather-forecast');
   const map = page.locator('.map-card');
   const reload = map.getByRole('button', { name: 'Reload', exact: true });
-  const calendarDate = page.locator('#lunarCalendarDate');
   const readingsHeading = page.locator('.readings-panel .eyebrow');
-  const sunlightHeading = page.locator('.daylight-card .eyebrow');
+  const sunMoonHeading = page.locator('.daylight-card .eyebrow');
   await expect(map).not.toContainText('Regional radar');
-  await expect(calendarDate).toHaveText('September 9');
+  await expect(page.getByRole('heading', { name: 'Lunar Calendar', exact: true })).toHaveCount(0);
   await expect(readingsHeading).toHaveText('Current readings - September 9');
-  await expect(sunlightHeading).toHaveText('Sunlight - September 9');
-  const dateBox = await calendarDate.boundingBox();
-  const calendarBox = await page.locator('#moon').boundingBox();
-  expect(Math.abs(dateBox.x + dateBox.width / 2 - calendarBox.x - calendarBox.width / 2)).toBeLessThan(1);
+  await expect(sunMoonHeading).toHaveText('Sun & Moon - September 9');
+  const styles = await page.locator('.readings-panel .eyebrow, .forecast-panel [data-forecast-heading-date], .daylight-card .eyebrow, .map-card .eyebrow')
+    .evaluateAll(headings => headings.map(heading => {
+      const { fontFamily, fontSize, fontWeight, letterSpacing, textTransform } = getComputedStyle(heading);
+      return { fontFamily, fontSize, fontWeight, letterSpacing, textTransform };
+    }));
+  expect(styles).toEqual(Array(4).fill(styles[0]));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [row, card, iframe] = await page.locator('#map').evaluate(element => {
+      return [element, element.querySelector('.map-card'), element.querySelector('iframe')]
+        .map(part => part.getBoundingClientRect().toJSON());
+    });
+    expect(card.x).toBeCloseTo(row.x, 0);
+    expect(card.width).toBeCloseTo(row.width, 0);
+    expect(card.width - iframe.width).toBeLessThanOrEqual(2);
+  }
   await map.locator('iframe').evaluate(frame => { frame.src = 'https://embed.windy.com/embed2.html'; });
   await expect.poll(() => windyLoads).toBe(1);
   await reload.click();
   await expect.poll(() => windyLoads).toBe(2);
   await expect(reload).toBeEnabled();
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(calendarDate).toHaveText('September 10');
   await expect(readingsHeading).toHaveText('Current readings - September 10');
-  await expect(sunlightHeading).toHaveText('Sunlight - September 10');
+  await expect(sunMoonHeading).toHaveText('Sun & Moon - September 10');
+});
+
+test('Caelus draws a day and night chart with aligned event times', async ({ page }) => {
+  const sun = [[0, -40], [360, 0], [720, 53], [1080, 0], [1440, -40]];
+  const moon = [[0, 40], [250, 0], [720, -30], [1050, 0], [1440, 40]];
+  await page.addInitScript(() => {
+    const bezier = CanvasRenderingContext2D.prototype.bezierCurveTo;
+    window.daySkySegments = [];
+    CanvasRenderingContext2D.prototype.bezierCurveTo = function (...args) {
+      if (this.canvas.id === 'daySkyCanvas') window.daySkySegments.push(args);
+      return bezier.apply(this, args);
+    };
+  });
+  await page.route('**/api/sky-positions', route => route.fulfill({ json: {
+    ok: true, tz: 'America/Denver', sunrise: '06:00', sun_noon: '12:00', sunset: '18:00',
+    moon_rise_today: '17:30', moon_set_today: '04:10',
+    sun_points: sun.map(([m, e]) => ({ m, e })), moon_points: moon.map(([m, e]) => ({ m, e })),
+  } }));
+  await page.route('**/api/weather-forecast-app/astronomy', route => route.fulfill({ json: {
+    updated_at: '2026-09-09T16:24:00Z', sunrise: '06:00', solar_noon: '12:00', sunset: '18:00',
+    moonrise: '17:30', moonset: '04:10', daylight_duration: '12h 00m',
+  } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/weather-forecast');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const chart = page.getByRole('img', { name: '24 hour Sun and Moon position chart' });
+  await expect(page.locator('#solarNoonTime')).toHaveText('12:00 PM');
+  await expect(page.locator('#mapMoonriseTime')).toHaveText('5:30 PM');
+  await expect(page.locator('#mapMoonsetTime')).toHaveText('4:10 AM');
+  const graph = await chart.boundingBox();
+  expect((await page.locator('#mapSunsetTime').boundingBox()).y).toBeLessThan(graph.y);
+  expect((await page.locator('#mapMoonriseTime').boundingBox()).y).toBeGreaterThan(graph.y + graph.height);
+  await expect.poll(() => chart.evaluate(canvas => {
+    const context = canvas.getContext('2d');
+    return [[100, 40], [300, 40], [500, 40], [300, 195]].map(([x, y]) => Array.from(context.getImageData(x, y, 1, 1).data));
+  })).toEqual([[223, 241, 255, 255], [223, 241, 255, 255], [223, 241, 255, 255], [8, 15, 28, 255]]);
+  const sunriseJoins = await chart.evaluate(canvas => {
+    const crossing = window.SensoriusSkyPositions.dayX(canvas, 360);
+    const segments = window.daySkySegments;
+    const index = segments.findIndex(segment => segment[4] === crossing);
+    const incoming = segments[index];
+    const outgoing = segments[index + 1];
+    const [x, y] = incoming.slice(4);
+    return [(y - incoming[3]) / (x - incoming[2]), (outgoing[1] - y) / (outgoing[0] - x)];
+  });
+  expect(sunriseJoins[0]).toBeCloseTo(sunriseJoins[1], 8);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(async () => {
+      const alignment = await chart.evaluate(canvas => [
+        ['mapSunriseTime', 360], ['solarNoonTime', 720], ['mapSunsetTime', 1080],
+        ['mapMoonriseTime', 1050], ['mapMoonsetTime', 250],
+      ].map(([id, minute]) => {
+        const label = document.getElementById(id).parentElement.getBoundingClientRect();
+        const graph = canvas.getBoundingClientRect();
+        const x = graph.left + canvas.clientLeft + window.SensoriusSkyPositions.dayX(canvas, minute) / canvas.width * canvas.clientWidth;
+        return Math.abs(label.left + label.width / 2 - x);
+      }));
+      return Math.max(...alignment);
+    }).toBeLessThan(1.5);
+  }
 });

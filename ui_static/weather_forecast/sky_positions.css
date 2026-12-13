@@ -1,0 +1,12 @@
+.sky-month {
+  min-width: 0;
+  margin: 0.5rem 1.35rem 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(126, 196, 193, 0.35);
+  text-align: center;
+}
+.sky-month h3 { margin: 0 0 0.55rem; font: 500 1rem Georgia, serif; }
+.sky-month-scroll { overflow-x: auto; border-radius: 8px; }
+.sky-month-scroll:focus-visible { outline: 2px solid #efbd65; outline-offset: 2px; }
+.sky-month canvas { display: block; width: 100%; min-width: 860px; height: 150px; }
+.sky-month p { margin: 0.35rem 0 0; color: #aec3c3; font-size: 0.7rem; }

@@ -2,8 +2,8 @@ import { replaceDashboardConfig } from './helpers/dashboard-config.js';
 // @ts-check
 import { test, expect } from '@playwright/test';
 
-const defaultOrder = ['bioBox', 'moonBox', 'displayDeviceBox', 'sunBox', 'weatherForecastBox'];
-const tileSelector = '.dash-top-row > :is(#bioBox, #moonBox, #displayDeviceBox, #sunBox, #weatherForecastBox)';
+const defaultOrder = ['bioBox', 'moonBox', 'weatherForecastBox'];
+const tileSelector = '.dash-top-row > .astro-box';
 const order = page => page.locator(tileSelector).evaluateAll(tiles => tiles.map(tile => tile.id));
 
 test.beforeEach(async ({ page }) => {
@@ -15,34 +15,32 @@ test.beforeEach(async ({ page }) => {
 test('moves tiles both ways, preserves order on reload, and isolates tile actions', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/', { waitUntil: 'load' });
-  await expect(page.locator('.at-a-glance-order-controls')).toHaveCount(5);
+  await expect(page.locator('.at-a-glance-order-controls')).toHaveCount(3);
   expect(await order(page)).toEqual(defaultOrder);
   await expect(page.getByRole('button', { name: 'Move Biodynamic Calendar left', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Move Weather Forecast right', exact: true })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Move Sun Position left', exact: true })).toHaveCSS('color', 'rgb(39, 49, 58)');
-  await expect(page.getByRole('button', { name: 'Move Sun Position left', exact: true })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(page.getByRole('button', { name: 'Move Sun Position left', exact: true })).toHaveCSS('margin', '0px');
-  const arrowBoxes = await page.locator('#sunBox .at-a-glance-order-controls button').evaluateAll(buttons =>
+  await expect(page.getByRole('button', { name: 'Move Moon Phase left', exact: true })).toHaveCSS('color', 'rgb(39, 49, 58)');
+  await expect(page.getByRole('button', { name: 'Move Moon Phase left', exact: true })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.getByRole('button', { name: 'Move Moon Phase left', exact: true })).toHaveCSS('margin', '0px');
+  const arrowBoxes = await page.locator('#moonBox .at-a-glance-order-controls button').evaluateAll(buttons =>
     buttons.map(button => ({ top: button.getBoundingClientRect().top, bottom: button.getBoundingClientRect().bottom })),
   );
   expect(arrowBoxes[0].bottom - arrowBoxes[0].top).toBe(7);
   expect(arrowBoxes[1].top - arrowBoxes[0].bottom).toBe(1);
-  const titleBefore = await page.locator('#sunBox .astro-title').first().boundingBox();
-  await page.getByRole('button', { name: 'Move Sun Position left', exact: true }).click();
-  expect(await order(page)).toEqual(['bioBox', 'moonBox', 'sunBox', 'displayDeviceBox', 'weatherForecastBox']);
-  await expect(page.locator('#sunMoon29Overlay')).toHaveAttribute('aria-hidden', 'true');
-  const titleAfter = await page.locator('#sunBox .astro-title').first().boundingBox();
+  const titleBefore = await page.locator('#moonBox .astro-title').first().boundingBox();
+  await page.getByRole('button', { name: 'Move Moon Phase left', exact: true }).click();
+  expect(await order(page)).toEqual(['moonBox', 'bioBox', 'weatherForecastBox']);
+  await expect(page.locator('#caelusMoonOverlay')).toHaveAttribute('aria-hidden', 'true');
+  const titleAfter = await page.locator('#moonBox .astro-title').first().boundingBox();
   expect(titleAfter?.y).toBe(titleBefore?.y);
-  await page.getByRole('button', { name: 'Move Sun Position right', exact: true }).focus();
+  await page.getByRole('button', { name: 'Move Moon Phase right', exact: true }).focus();
   await page.keyboard.press('Enter');
   expect(await order(page)).toEqual(defaultOrder);
-  await expect(page.locator('#sunMoon29Overlay')).toHaveAttribute('aria-hidden', 'true');
-  await page.getByRole('button', { name: 'Move Display Device By right', exact: true }).click();
-  expect(await order(page)).toEqual(['bioBox', 'moonBox', 'sunBox', 'displayDeviceBox', 'weatherForecastBox']);
+  await expect(page.locator('#caelusMoonOverlay')).toHaveAttribute('aria-hidden', 'true');
+  await page.getByRole('button', { name: 'Move Moon Phase left', exact: true }).click();
   await page.reload({ waitUntil: 'load' });
-  expect(await order(page)).toEqual(['bioBox', 'moonBox', 'sunBox', 'displayDeviceBox', 'weatherForecastBox']);
+  expect(await order(page)).toEqual(['moonBox', 'bioBox', 'weatherForecastBox']);
   await expect(page.locator('.dashboard-brand-refresh #refresh_link')).toBeVisible();
-  await expect(page.locator('#displayDeviceBox #refresh_link')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/at-a-glance-desktop.png', fullPage: false });
   await page.setViewportSize({ width: 390, height: 844 });
   const boxes = await page.locator(tileSelector).evaluateAll(tiles => tiles.map(tile => {
@@ -63,7 +61,37 @@ test('ignores invalid storage and tolerates unavailable browser storage', async 
   expect(await order(page)).toEqual(defaultOrder);
   await page.evaluate(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
   await page.getByRole('button', { name: 'Move Biodynamic Calendar right', exact: true }).click();
-  expect(await order(page)).toEqual(['moonBox', 'bioBox', 'displayDeviceBox', 'sunBox', 'weatherForecastBox']);
+  expect(await order(page)).toEqual(['moonBox', 'bioBox', 'weatherForecastBox']);
+});
+
+test('restores saved tile order after removing locations and Sun Position', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sensorius.atAGlanceOrder', JSON.stringify([
+    'weatherForecastBox', 'displayDeviceBox', 'bioBox', 'moonBox', 'sunBox',
+  ])));
+  await page.goto('/');
+  expect(await order(page)).toEqual(['weatherForecastBox', 'bioBox', 'moonBox']);
+});
+
+test('shows the observer-local sunrise and sunset below the Biodynamic date', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-16T02:00:00Z'));
+  const biodynamicData = {
+    ok: true, tz: 'America/Denver',
+    current: { sign: 'Taurus', element: 'Earth', plant_part: 'Root' },
+    calendar: [
+      { date: '2026-09-15', sunrise: '06:45', sunset: '19:10', segments: [] },
+      { date: '2026-09-16', sunrise: '06:46', sunset: '19:08', segments: [] },
+    ],
+  };
+  await page.route('**/', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: replaceDashboardConfig(await response.text(), { biodynamicData }) });
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const date = page.locator('#bioDateLine');
+  const daylight = page.locator('#bioDaylightLine');
+  await expect(date).toHaveText('Tuesday, September 15');
+  await expect(daylight).toHaveText('Sunrise - 6:45 AM Sunset - 7:10 PM');
+  expect((await daylight.boundingBox()).y).toBeGreaterThan((await date.boundingBox()).y);
 });
 
 test('transparent arrows contrast with changing forecast and biodynamic backgrounds', async ({ page }) => {
@@ -79,7 +107,6 @@ test('transparent arrows contrast with changing forecast and biodynamic backgrou
     await expect(weatherArrow).toHaveCSS('color', ink);
     await expect(weatherArrow).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   }
-  await expect(page.locator('#displayDeviceBox [data-direction="left"]')).toHaveCSS('color', 'rgb(255, 255, 255)');
   const bioArrow = page.locator('#bioBox [data-direction="right"]');
   for (const [accent, ink] of [['#111111', 'rgb(255, 255, 255)'], ['#ffffe0', 'rgb(39, 49, 58)']]) {
     const now = new Date();

@@ -281,20 +281,11 @@ def test_windy_map_uses_selected_metric_units():
 def test_windy_map_requires_deliberate_interaction():
     template = (ROOT / "ui_templates" / "weather_forecast" / "index.html").read_text()
     script = (ROOT / "ui_static" / "weather_forecast" / "app.js").read_text()
-    moon_script = (ROOT / "ui_static" / "weather_forecast" / "moon.js").read_text()
-
-    assert "/ui_static/weather_forecast/moon.js" in template
     assert "data-windy-interaction" in template
     assert "data-windy-guard" in template
     assert 'tabindex="-1"' in template
     assert 'windyGuard.addEventListener("click"' in script
     assert 'windyInteraction.addEventListener("mouseleave"' in script
-    assert 'const MOON_VIEW_STORAGE_KEY = "sensorius.moonViewMode";' in moon_script
-    assert "referenceBrightLimbAngle = localBrightLimbAngle - localDiskRotation" in moon_script
-    assert "window.CaelusMoon = Object.freeze({getViewMode, renderAllMoonDisks, renderMoonDisk, setViewMode});" in moon_script
-    assert "const renderMoonDisk = window.CaelusMoon?.renderMoonDisk" in script
-    assert 'label.textContent = "Reference orientation · lunar north up";' in script
-    assert 'window.addEventListener("sensorius:moon-view-change"' in script
 
 
 def test_windy_interaction_prompt_sits_on_map_top_border():
@@ -399,6 +390,18 @@ def test_sunlight_card_uses_ampm_times_and_current_polar_daylight():
     assert context["eclipse_next_24h"] is None
 
 
+def test_caelus_omits_local_sun_and_moon_events_without_an_astral_location(monkeypatch):
+    settings = _Settings()
+    monkeypatch.setattr(settings, "resolve_astral_location", lambda **_kwargs: {})
+    service = weather_app.WeatherForecastAppService(settings=settings, data_logger=_Logger())
+    astronomy = service.astronomy()
+
+    assert astronomy["location"]["ok"] is False
+    assert astronomy["sunrise_display"] == "—"
+    assert astronomy["moonrise_display"] == "—"
+    assert astronomy["moon_altitude"] is None
+
+
 def test_missing_twilight_does_not_blank_available_astronomy():
     context = astronomy_context(
         type(
@@ -481,34 +484,6 @@ def test_sunlight_card_uses_three_semantic_text_colors():
     assert ".daylight-times dt { color: var(--daylight-status-color);" in css
     assert ".next-season-note strong { color: var(--daylight-status-color);" in css
     assert ".eclipse-list strong { color: var(--daylight-status-color);" in css
-
-
-def test_lunar_strip_uses_dates_and_does_not_symmetrize_local_orientation():
-    template = (ROOT / "ui_templates" / "weather_forecast" / "index.html").read_text()
-    script = (ROOT / "ui_static" / "weather_forecast" / "app.js").read_text()
-    css = (ROOT / "ui_static" / "weather_forecast" / "app.css").read_text()
-
-    assert 'data-lunar-period="previous"' in template
-    assert 'data-lunar-period="upcoming"' in template
-    assert "data-phase-date" in template
-    assert 'id="lunarEventTimeline"' in template
-    assert 'id="forecastNextSunriseMarker"' in template
-    assert 'id="forecastMoonriseMarker"' in template
-    assert 'id="forecastMoonsetMarker"' in template
-    assert 'id="nextSunriseTime"' in template
-    assert 'id="lunarMoonriseTime"' in template
-    assert 'id="lunarMoonsetTime"' in template
-    assert template.index('<div class="lunar-event-row lunar-event-row-moon">') < template.index(
-        '<div class="lunar-event-row lunar-event-row-sun">'
-    )
-    assert "function renderLunarEventTimeline(moon)" in script
-    assert 'positionLunarEventMarker("forecastSunsetMarker", sunsetAt, startAt, endAt);' in script
-    assert 'positionLunarEventMarker("forecastMoonriseMarker", moonriseAt, startAt, endAt);' in script
-    assert 'positionLunarEventMarker("forecastMoonsetMarker", moonsetAt, startAt, endAt);' in script
-    assert ".lunar-event-row-sun .lunar-event-track" in css
-    assert ".lunar-event-row-moon .lunar-event-marker strong" in css
-    assert "pairedPhaseCycle" not in script
-    assert 'updatePhaseStrip("previous", moon.previous_phases || [])' in script
 
 
 def test_open_meteo_hourly_rows_do_not_show_rain_until_precipitation_hour():
@@ -640,7 +615,8 @@ async def test_integrated_weather_routes_render_dashboard_and_namespaced_apis(mo
     assert "Station reporting" not in readings_panel
     assert "Environmental decisions" not in page.text
     assert 'class="glass-card map-card"' in page.text
-    assert page.text.index('id="conditions"') < page.text.index('id="map"') < page.text.index('id="moon"')
+    assert page.text.index('id="conditions"') < page.text.index('id="map"') < page.text.index('id="stationMetricsHeading"')
+    assert 'id="moon"' not in page.text
     assert "overlay=radar" in page.text
     assert forecast.json()["days"][0]["label"] == "Sat Aug 8"
 
@@ -753,7 +729,6 @@ def test_dashboard_reuses_detailed_forecast_moon_surface_and_selectable_backgrou
     assert "#moonPhaseCanvas{width:88px;height:88px;border:0;border-radius:50%;background:transparent;}" in html_source
     assert "ctx.strokeStyle = 'rgba(255, 240, 198, 0.28)'" not in html_source
     assert "dashboard-theme-{dashboard_background_class}" in html_source
-    assert ".dash-loc-form{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:.45rem;background:#77578f;color:#fff" in html_source
     assert ".astro-box{display:flex;align-items:flex-start;justify-content:center;background:#ffffe0" in html_source
     assert 'background-image:url("/ui_static/leaf-pattern.svg")' in dashboard_css
     assert "dashboard-theme-leaf{background-color:#dff5e8" in dashboard_css
@@ -771,10 +746,6 @@ def test_dashboard_reuses_detailed_forecast_moon_surface_and_selectable_backgrou
     assert "--dashboard-dialog-bg:color-mix(in srgb,var(--dashboard-card-bg) 82%,white)" in dashboard_css
     assert "body.dashboard-page #setupPiModal .system-settings-shell" in dashboard_css
     assert "body.dashboard-page .modal input:not([type=\"checkbox\"]):not([type=\"radio\"])" in dashboard_css
-    assert ".dash-theme-trigger" in dashboard_css
-    assert "align-self:center;\n  width:auto;\n  min-width:118px" in dashboard_css
-    assert "border-radius:999px;\n  background:var(--dashboard-card-bg)" in dashboard_css
-    assert "letter-spacing:.03em;\n  text-transform:uppercase" in dashboard_css
     assert ".dashboard-theme-toolbar" in dashboard_css
     assert "body.dashboard-theme-preview-mode .dashboard-content" in dashboard_css
 
@@ -800,18 +771,13 @@ def test_current_readings_primary_value_scales_inside_its_card():
     assert "font-size: clamp(3.25rem, 15cqw, 6.5rem)" in stylesheet
 
 
-def test_sunlight_path_contrast_and_sun_position_match_caelus():
-    stylesheet = (ROOT / "ui_static" / "weather_forecast" / "app.css").read_text(encoding="utf-8")
-    script = (ROOT / "ui_static" / "weather_forecast" / "app.js").read_text(encoding="utf-8")
+def test_caelus_places_solar_and_lunar_times_around_the_daily_chart():
+    template = (ROOT / "ui_templates" / "weather_forecast" / "index.html").read_text(encoding="utf-8")
 
-    assert "border: 1px solid var(--daylight-track-color);" in stylesheet
-    assert "border-bottom: 1px solid var(--daylight-horizon-color);" in stylesheet
-    assert "--daylight-track-color: #765000;" in stylesheet
-    assert "--daylight-sun-color: #d96f00;" in stylesheet
-    assert "color: var(--daylight-sun-color);" in stylesheet
-    assert "bottom: calc(var(--sun-rise, 0) * 5rem);" in stylesheet
-    assert "transform: translate(-50%, 50%);" in stylesheet
-    assert "Math.sqrt(1 - horizontalOffset ** 2)" in script
+    chart = template.index('id="daySkyCanvas"')
+    assert template.index('id="mapSunriseTime"') < template.index('id="solarNoonTime"')
+    assert template.index('id="solarNoonTime"') < template.index('id="mapSunsetTime"') < chart
+    assert chart < template.index('id="mapMoonriseTime"') < template.index('id="mapMoonsetTime"')
 
 
 def test_weather_forecast_system_settings_are_present():
@@ -851,7 +817,7 @@ def test_weather_forecast_system_settings_are_present():
     assert "desert-clear.webp" in template
     assert "sunny-beach.webp" in stylesheet
     assert "desert-clear.webp" in stylesheet
-    assert ".theme-desert .glass-card:not(.lunar-header)" in stylesheet
+    assert ".theme-desert .glass-card," in stylesheet
     assert "border-radius: 1rem;" in stylesheet[stylesheet.index(".glass-card {"):stylesheet.index(".glass-card::after")]
     assert "border-radius: 0.75rem;" in stylesheet[stylesheet.index(".forecast-day {"):stylesheet.index(".forecast-day time")]
     assert "--glass: rgba(229, 241, 221, 0.88)" in stylesheet

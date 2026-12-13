@@ -1,10 +1,8 @@
-/* Keep the dashboard's At a Glance tile order in this browser. */
 (() => {
   const row = document.querySelector('.dash-top-row');
   if (!row) return;
   const names = {
     bioBox: 'Biodynamic Calendar', moonBox: 'Moon Phase',
-    displayDeviceBox: 'Display Device By', sunBox: 'Sun Position',
     weatherForecastBox: 'Weather Forecast',
   };
   const storageKey = 'sensorius.atAGlanceOrder';
@@ -53,7 +51,7 @@
         updateButtons();
         try {
           window.localStorage.setItem(storageKey, JSON.stringify(tiles().map(item => item.id)));
-        } catch (_) { /* Reordering still works when browser storage is unavailable. */ }
+        } catch (_) {}
         if (button.disabled) tile.querySelector('button[data-direction]:not(:disabled)')?.focus();
         else button.focus();
       });
@@ -70,9 +68,8 @@
       ordered.push(...current.filter(tile => !ordered.includes(tile)));
       const fragment = document.createDocumentFragment();
       ordered.forEach(tile => fragment.appendChild(tile));
-      // Insert before the overlays, which also live inside this grid.
       row.insertBefore(fragment, row.firstChild);
     }
-  } catch (_) { /* Invalid or unavailable storage leaves the default order intact. */ }
+  } catch (_) {}
   updateButtons();
 })();

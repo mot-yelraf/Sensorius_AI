@@ -1,20 +1,11 @@
 .dash-top-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(206px,230px));justify-content:center;align-items:stretch;column-gap:.75rem;row-gap:.75rem;margin:1rem auto 0;width:min(100%,1198px);position:relative;}
 .dash-left-col,.dash-right-col,.dash-side-col{display:contents;}
-.dash-loc-form{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:.45rem;background:#77578f;color:#fff;border:1px solid #49275f;border-radius:10px;padding:.45rem .65rem .55rem;min-height:160px;min-width:230px;width:230px;box-sizing:border-box;}
-.dash-loc-form .dash-theme-trigger{background:#422354;border-color:#321a42;color:#fff;}
-.dash-loc-head{display:flex;align-items:center;justify-content:space-between;gap:.1rem;}
-.dash-loc-label{font-size:.78rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase;opacity:.85;}
 .astro-box{display:flex;align-items:flex-start;justify-content:center;background:#ffffe0;border:1px solid #ccc;border-radius:10px;padding:.45rem .55rem;min-height:176px;box-sizing:border-box;position:relative;}
 .astro-box .dashboard-card-spinner{display:none;position:absolute;top:.48rem;right:.52rem;width:16px;height:16px;border-width:2px;z-index:2;background:rgba(255,255,255,.45);}
 .astro-box.card-loading .dashboard-card-spinner{display:inline-block;}
-.dash-loc-form select{background:#79558f;color:#fff;border:1px solid #af8ac6;color-scheme:dark;}
 .astro-card{display:flex;flex-direction:column;align-items:center;gap:.2rem;min-width:132px;}
 .astro-title{font-size:.78rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase;opacity:.8;}
 .astro-meta{font-size:.74rem;line-height:1.25;text-align:center;color:#27313a;min-height:1.9em;white-space:normal;}
-#sunBox .astro-card{width:100%;min-width:0;height:100%;box-sizing:border-box;}
-#sunBox{cursor:pointer;background:#ffb45f;border-color:#b96510;}
-#sunMoon29Btn{background:#a64700;border-color:#853900;color:#fff;}
-#sunBox:focus-visible{outline:2px solid #2e4f89;outline-offset:3px;}
 #moonBox .astro-card{width:100%;min-width:0;align-items:stretch;box-sizing:border-box;height:100%;}
 #weatherForecastBox{--forecast-scene-bg:linear-gradient(160deg,#46616b,#273b43);--forecast-panel:rgba(18,35,43,.82);--forecast-button:rgba(28,52,61,.92);--forecast-button-ink:#fff;--forecast-border:rgba(220,238,242,.62);--forecast-ink:#fff;--forecast-muted:#dce9ed;width:230px;box-sizing:border-box;overflow:hidden;background:var(--forecast-scene-bg);border-color:var(--forecast-border);color:var(--forecast-ink);transition:background .35s ease,border-color .35s ease,color .35s ease;}
 #weatherForecastBox::before,#weatherForecastBox::after{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;}
@@ -150,27 +141,13 @@
 .bio-print-entry-meta{font-size:9pt;color:#4f5961;text-align:right;}
 .bio-print-label{font-size:8pt;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:#4f5961;margin:.4rem 0 .15rem;text-align:left;}
 .bio-print-block{font-size:9pt;line-height:1.35;color:#27313a;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.2em;text-align:left;}
-.astro-times{width:204px;position:relative;height:1.1em;min-height:1.1em;font-variant-numeric:tabular-nums;margin:0 auto;}
-.astro-times span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap;}
-#sunMeta span{top:.2rem;}
-.moon-position-times{height:1.05em;min-height:1.05em;font-size:.7rem;margin-top:-.2rem;}
-.moon-position-title{font-size:.7rem;margin-top:.02rem;}
-#sunPathCanvas{display:block;width:204px;height:86.4px;margin:0 auto;border:1px solid #ffa640;border-radius:8px;background:#ffa640;}
-.sun-moon-29-overlay{position:absolute;left:0;right:0;top:0;z-index:30;display:none;box-sizing:border-box;}
-.dash-top-row.sun-moon-expanded .sun-moon-29-overlay{display:block;}
-.sun-moon-29-card{width:100%;min-height:176px;cursor:pointer;box-shadow:0 4px 16px rgba(39,49,58,.24);}
-.sun-moon-29-close{position:absolute;top:.2rem;right:.35rem;z-index:4;width:1.2rem;height:1.2rem;padding:0;border:1px solid #9d9278;border-radius:4px;background:rgba(255,255,224,.92);color:#27313a;font-size:.85rem;line-height:1;cursor:pointer;}
-.sun-moon-29-close:hover,.sun-moon-29-close:focus-visible{background:#fff;outline:2px solid #27313a;outline-offset:1px;}
-.sun-moon-29-card .dashboard-card-spinner{right:2.85rem;}
-.sun-moon-29-inner{width:100%;min-width:0;align-items:stretch;box-sizing:border-box;}
-#sunMoon29Canvas{display:block;width:100%;height:150px;margin:0 auto;border:1px solid #d5c7a8;border-radius:8px;background:#dff1ff;box-sizing:border-box;}
-.sun-moon-29-meta{min-height:1.1em;font-size:.62rem;line-height:1.1;}
 .caelus-moon-overlay{position:fixed;inset:0;z-index:10020;display:none;align-items:flex-start;justify-content:center;padding:clamp(.75rem,5vh,3rem) 1rem 1rem;background:rgba(2,10,22,.72);backdrop-filter:blur(7px);box-sizing:border-box;}
 .caelus-moon-overlay.is-open{display:flex;}
 .caelus-moon-dialog{position:relative;width:min(1180px,96vw);max-height:92vh;overflow:auto;border:1px solid rgba(126,196,193,.46);border-radius:1rem;background:linear-gradient(105deg,rgba(4,16,40,.98),rgba(7,35,51,.96));box-shadow:0 24px 70px rgba(0,0,0,.48);color:#f1f7f4;}
-.caelus-moon-dialog-head{display:flex;align-items:center;justify-content:space-between;padding:.8rem 1rem;border-bottom:1px solid rgba(126,196,193,.25);}
-.caelus-moon-dialog-title{display:flex;align-items:center;gap:.65rem;min-width:0;}
-.caelus-moon-dialog-head h2{margin:0;font:500 1.25rem Georgia,serif;}
+.caelus-moon-dialog-head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:.5rem;padding:.8rem 1rem;border-bottom:1px solid rgba(126,196,193,.25);}
+.caelus-moon-dialog-head h2{margin:0;font:500 1.25rem Georgia,serif;text-align:start;}
+#caelusMoonDate{font:500 1.1rem Georgia,serif;text-align:center;}
+.caelus-moon-dialog-actions{display:flex;align-items:center;gap:.65rem;justify-self:end;grid-column:3;grid-row:1;}
 .caelus-moon-view-toggle{display:inline-flex;align-items:center;padding:.1rem;border:1px solid rgba(126,196,193,.72);border-radius:999px;background:rgba(19,57,74,.74);flex-shrink:0;}
 .caelus-moon-view-btn{border:0;border-radius:999px;background:transparent;color:#aec3c3;padding:.18rem .48rem;font-size:.56rem;font-weight:750;line-height:1;cursor:pointer;}
 .caelus-moon-view-btn.active{background:#319986;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.28);}
@@ -216,7 +193,11 @@
 .moon-view-toggle{display:inline-flex;align-items:center;gap:.14rem;padding:.06rem;border:1px solid #d7cfb8;border-radius:999px;background:#f7f1c9;flex-shrink:0;}
 .moon-view-btn{border:0;border-radius:999px;background:transparent;color:#4f5961;padding:.07rem .38rem;font-size:.54rem;font-weight:700;letter-spacing:.02em;cursor:pointer;line-height:1.1;}
 .moon-view-btn.active{background:#2e4f89;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18);}
-@media (max-width: 760px){.dash-top-row{grid-template-columns:1fr;justify-items:center}#sunPathCanvas{width:184px;height:79.2px}.astro-times{width:184px}.astro-card{min-width:120px}.dash-loc-form,.astro-box{min-height:unset}#sunBox .astro-card,#moonBox .astro-card,#bioBox .astro-card,#weatherForecastBox .astro-card,.dash-loc-form{width:206px;min-width:0}.moon-layout{grid-template-columns:minmax(0,1fr) 78px minmax(0,1fr);column-gap:.2rem}#moonPhaseCanvas{width:78px;height:78px}.moon-side{font-size:.6rem}#moonMeta{font-size:.64rem}.forecast-open-btn{min-width:128px;font-size:.62rem}.bio-day{min-height:39px;height:39px}.bio-modal .modal-body{grid-template-columns:1fr}.bio-modal-side{grid-template-columns:1fr;grid-template-rows:auto 190px 190px}.bio-note-input{height:auto;max-height:none;font-size:.47rem}.bio-summary-card .bio-summary-output{height:auto;max-height:none;min-height:68px}.bio-summary-output{font-size:.47rem}}
-@media (max-width: 760px){#sunMoon29Canvas{height:132px}.sun-moon-29-card{width:100%;min-height:unset}}
+@media (max-width: 760px){.dash-top-row{grid-template-columns:1fr;justify-items:center}.astro-card{min-width:120px}.astro-box{min-height:unset}#moonBox .astro-card,#bioBox .astro-card,#weatherForecastBox .astro-card{width:206px;min-width:0}.moon-layout{grid-template-columns:minmax(0,1fr) 78px minmax(0,1fr);column-gap:.2rem}#moonPhaseCanvas{width:78px;height:78px}.moon-side{font-size:.6rem}#moonMeta{font-size:.64rem}.forecast-open-btn{min-width:128px;font-size:.62rem}.bio-day{min-height:39px;height:39px}.bio-modal .modal-body{grid-template-columns:1fr}.bio-modal-side{grid-template-columns:1fr;grid-template-rows:auto 190px 190px}.bio-note-input{height:auto;max-height:none;font-size:.47rem}.bio-summary-card .bio-summary-output{height:auto;max-height:none;min-height:68px}.bio-summary-output{font-size:.47rem}}
 @media (max-width:760px){.caelus-moon-overlay{padding:.35rem}.caelus-moon-dialog{width:100%;max-height:96vh}.caelus-lunar-layout{grid-template-columns:1fr;gap:.8rem;min-height:28rem;padding:1rem .65rem 5rem}.caelus-lunar-side{width:100%;max-width:34rem;margin:0 auto}.caelus-lunar-current{order:0}.caelus-lunar-side-left{order:-1}.caelus-lunar-side-right{order:1}.caelus-lunar-footer{left:.6rem;right:.6rem;grid-template-columns:1fr}.caelus-lunar-footer>small{display:none}.caelus-lunar-timeline-row{grid-template-columns:2rem minmax(0,1fr);gap:.35rem}.caelus-lunar-marker{min-width:3.7rem}.caelus-lunar-marker span{font-size:.42rem}}
+@media (max-width:520px){
+  .caelus-moon-dialog-head{grid-template-columns:minmax(0,1fr) auto;}
+  .caelus-moon-dialog-actions{grid-column:2;}
+  #caelusMoonDate{grid-column:1/-1;grid-row:2;}
+}
 @media print{@page{size:portrait;margin:.35in}@page bio-report{size:portrait;margin:.35in}body.bio-printing *{visibility:hidden !important}body.bio-printing #bioPrintReportSheet,body.bio-printing #bioPrintReportSheet *{visibility:visible !important}body.bio-printing #bioPrintReportSheet{display:block !important;position:absolute;left:0;top:0;width:100%;padding:.08in;background:#fff;color:#000;box-sizing:border-box;page:bio-report}body.bio-printing .bio-print-calendar{gap:3px}body.bio-printing .bio-print-day{min-height:42px}body.bio-printing .bio-print-sections{gap:.35rem}body.bio-printing .bio-print-entry{break-inside:avoid;page-break-inside:avoid}}

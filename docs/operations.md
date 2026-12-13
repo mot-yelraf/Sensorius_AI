@@ -874,7 +874,8 @@ failures; its internal socket pair requires local socket binding permission.
 Sun/Moon and sensor-status refresh starts when the dashboard markup is ready,
 without waiting for images to finish loading. This lets a warming astronomy
 payload recover even while a Moon texture request is delayed, including in
-the desktop webview.
+the desktop webview. Caelus loads its daily position chart through
+`/api/sky-positions`, which shares the dashboard's cached calculations.
 
 ### Blinka GPIO chip numbering on Bookworm
 

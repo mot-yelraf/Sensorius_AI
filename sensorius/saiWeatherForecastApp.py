@@ -743,10 +743,11 @@ class WeatherForecastAppService:
         }
 
     def astronomy(self) -> dict[str, Any]:
+        """Return Sun and Moon information for the hub's Astral location."""
         location = self.location()
         adapter = SimpleNamespace(
-            latitude=location["latitude"],
-            longitude=location["longitude"],
+            latitude=location["latitude"] if location["ok"] else None,
+            longitude=location["longitude"] if location["ok"] else None,
             timezone=location["timezone"],
             location_name=location.get("name") or "Sensorius station",
         )
