@@ -76,27 +76,33 @@ Sensorius can also run on macOS, Windows, or Linux as a hub for Wi-Fi Nodus sens
 
 The dashboard is the main operating view. It is where you check current conditions, see switch state, open settings, and review quick trends.
 
-![Sensorius dashboard with the clock, graph and announcement controls, settings gear, At a Glance tiles, and sensor readings](<../assets/screenshots/dashboard-overview.png>)
+![Sensorius dashboard with the location selector over the graphic, four action icons, three at-a-glance tiles, and sensor gauges](<../assets/screenshots/dashboard-overview.png>)
 <!-- pdf-keep-together:end -->
 
 Sensor names, locations, metrics, switch channels, forecast source, selected
 theme, and displayed values vary by installation.
 
 The clock appears above the Sensorius image. A row below the image shows the
-General Settings gear, Graphum icon, and announcement megaphone from left to right.
+General Settings gear, Graphum icon, announcement megaphone, and Theme palette
+from left to right. The location selector sits over the image, just above its
+printed title. Use it to filter Sensor Groups and Switch Tiles by location.
+Choose **All Locations** to show every device.
 
 The dashboard presents:
 ### Interface Icons
 
-- <img src="../assets/icons/dashboard-graph.svg" alt="Graph icon" width="16"> The
-  **Graph icon**—a blue line graph on horizontal and vertical axes—opens
-  the full-screen **Sensorius Graphum** workspace.
-- The **megaphone** plays enabled announcements through the hub. It is greyed
-  out when there are no enabled Announce actions or the voice is **Off**.
 - <img src="../assets/icons/settings-gear.svg" alt="Settings icon" width="16"> The
   **Settings icon (gear)** below the **Sensorius image** opens General Settings.
   Other gear icons open settings for the associated sensor or switch, or open
   the timer control for a Switch Tile.
+- <img src="../assets/icons/dashboard-graph.svg" alt="Graph icon" width="16"> The
+  **Graph icon**—a blue line graph on horizontal and vertical axes—opens
+  the full-screen **Sensorius Graphum** workspace.
+- <img src="../assets/icons/dashboard-megaphone.svg" alt="Megaphone icon" width="16"> The
+  **megaphone** plays enabled announcements through the hub. It is greyed
+  out when there are no enabled Announce actions or the voice is **Off**.
+- <img src="../ui_static/icons/dashboard-theme.png" alt="Theme palette icon" width="16"> The
+  **Theme** palette opens the dashboard theme preview.
 
 Sensorius uses the following expand and collapse controls throughout the
 interface:
@@ -135,7 +141,7 @@ Dashboard data comes from the latest values in the live runtime cache and from t
 ### At a Glance Tiles
 
 The default left-to-right order is **Biodynamic Calendar**, **Moon Phase**,
-**Display Device By**, **Sun Position**, and **Weather Forecast**.
+and **Weather Forecast**.
 
 Use the small stacked arrows beside each tile’s title to arrange these tiles:
 
@@ -149,13 +155,13 @@ Your arrangement is remembered in the current browser for this hub and restored
 when you reload the dashboard. Other browsers keep their own arrangement. On a
 narrow screen, the same order runs from top to bottom.
 
-The refresh symbol overlays the top center of the Sensorius AI graphic;
-click anywhere on that graphic to reload the current dashboard view.
+Select the refresh symbol or the surrounding Sensorius AI image to reload the
+current dashboard view.
 
 1. The **Maria Thun-inspired Biodynamic Calendar Tile**.
 
    This tile summarizes the current observer-local biodynamic period. It shows
-   the date, Moon zodiac sign, associated element and plant
+   the date, local sunrise and sunset, Moon zodiac sign, associated element and plant
    part, and the current sign's time window. Select **PONOMA** to open the
    biodynamic calendar, planting planner, daily guidance, notes, and reports.
 
@@ -172,37 +178,24 @@ click anywhere on that graphic to reload the current dashboard view.
    the dashboard refreshes it immediately.
 
    Select **Lunar Calendar** on the dashboard's **Lunar Calendar Tile** to open
-   the Caelus observer-local phase timeline: four previous phases, the live Moon
+   the observer-local phase timeline: four previous phases, the live Moon
    and its current details, four upcoming phases with dates, and today's local
    solar and lunar events. An **Upcoming eclipse** line identifies the next
    locally visible eclipse in the coming twelve months, including its local
    date and visibility window. Its lower timeline runs from today's sunrise to
    the next sunrise, with sunrise and sunset on the Sun row and chronologically
-   interlaced moonrise and moonset markers on the Moon row. Use **Local** beside
-   the calendar title for the observer's sky orientation or **Ref** for a
-   lunar-north-up reference view. The saved choice also controls the Moon disks
-   in the integrated Caelus Forecast Lunar Calendar.
+   interlaced moonrise and moonset markers on the Moon row. The header centers
+   the current month and day in the station's time zone. Beside the close
+   button, use **Local** for the observer's sky orientation or **Ref** for a
+   lunar-north-up reference view. The **29 Day Sun & Moon
+   Graph** below the calendar plots both bodies' positions and daily Moon
+   phases. On narrow screens, swipe horizontally on the graph to read every date.
 
    Sun and Moon data may briefly show a loading indicator while astronomy
    calculations finish. The dashboard automatically retries warming or failed
    requests; refreshing the page is normally unnecessary.
 
-3. The **Location Tile**.
-
-   Use this tile to filter the dashboard's Sensor Groups and Switch Tiles by
-   their saved location. Select **All Locations** to show every device, or
-   select one location to show only devices assigned there.
-
-4. The **Sun/Moon Position Tile**.
-
-   This tile plots the Sun and Moon across the current observer-local day. It
-   shows the observer-local date below **Sun Position**, followed by the Sun's
-   rise, noon, and set times and the Moon's rise and set times.
-   Select the tile to open the separate 29-day Sun/Moon position and Moon-phase
-   graph. Close that expanded graph with its **×** button, by selecting the
-   graph, or by pressing Escape.
-
-5. The **Caelus Weather Forecast Tile**.
+3. The **Caelus Weather Forecast Tile**.
 
    The observer-local date appears beneath **24 Hour Forecast**. The Live or
    Cached provider status is centered in the bottom row of the forecast panel,
@@ -509,7 +502,7 @@ cards. Available arrows are blue; unavailable directions are dimmed and disabled
   The greenhouse themes use pale colors for metric and switch cards: beige for
   **Root**, light green for **Leaf**, periwinkle for **Flower**, and peach for
   **Fruit**, while retaining dark, high-contrast text.
-  The **Theme** button at the bottom of **Display Device By** hides the
+  The **Theme** palette below the Sensorius image hides the
   dashboard tiles for an unobstructed temporary preview. Choose a theme from
   the bottom toolbar, then select **Save** to keep it and return to the dashboard.
   Saving from either selector keeps the Display selection and card palette in sync.
@@ -525,7 +518,7 @@ cards. Available arrows are blue; unavailable directions are dimmed and disabled
   Mountain Garden uses lighter teal tiles. Its **Custom Theme** button adds custom forecast
   backgrounds through the same creator. **Caelus Metric Tile Style** selects
   **Theme**, **Chrome**, **Brass**, or **Brass & Mahogany** for the Weather Station
-  tiles below Caelus’s map and Lunar Calendar. These tiles show metrics for the
+  tiles below Caelus’s map. These tiles show metrics for the
   Current Readings sensor, with supported Display Metrics first.
   Caelus shows six tiles per row on desktop and fewer on narrower
   screens. Select the station heading to expand beyond the first row.
@@ -2071,7 +2064,7 @@ for delay, reversion, and delivery details.
 
 ## Caelus Weather Forecast
 
-Select **6 Day Forecast** on the dashboard forecast tile to open the integrated
+Select **Caelus Forecast** on the dashboard forecast tile to open the integrated
 Caelus full-screen weather display at
 `http://<sensorius-host>:8000/weather-forecast`. Select the circled **×** in the
 upper-right to close the forecast and return to the Sensorius dashboard.
@@ -2079,16 +2072,16 @@ Select **Theme** beside the **Living Weather** heading to hide the
 forecast tiles and preview the five scenery choices from the bottom toolbar.
 Select **Return to Forecast** to restore the saved Caelus theme.
 
-![Caelus using the selected Desert Bloom theme with current readings, forecast, sunlight, regional radar, and lunar phases](<../assets/screenshots/weather-forecast-overview.png>)
-
 The weather display uses the existing Sensorius Astral latitude, longitude,
 timezone, and optional Community/Location Name. Its top row presents the selected sensor's latest current
-readings, the canonical Sensorius forecast, and the sunrise/sunset daylight
-track. Hourly forecast times use the local 12-hour AM/PM clock. The sunlight tile also shows the
-next seasonal event, and up to three solar or lunar eclipses visible from the
-configured Astral location during the next twelve months. A two-column row below pairs the Windy
-map in radar view with the Lunar Calendar showing the current Moon and phase
-cycle. These tiles stack on narrow screens. The display also provides
+readings, the canonical Sensorius forecast, and the **Sun & Moon** tile dated
+for the station's local day. The chart draws smooth Sun and Moon paths over a
+light upper half and a dark lower half. Sunrise, solar noon, and sunset
+appear above the chart, with moonrise and moonset below. Colored ticks mark
+each event on the time axis. The tile also shows the next seasonal event and
+up to three solar or lunar eclipses visible from the configured Astral
+location during the next twelve months. The Windy radar map spans the full
+row below those panels. The display also provides
 theme-matched six-day details. It reuses the Sensorius forecast and does not
 maintain a separate settings file or readings database.
 
@@ -2148,21 +2141,7 @@ be temporary. Closing Caelus, reloading the page, or selecting **Reload**
 on the map can return it to Windy's default current/history view. If that
 happens, activate the map and select the future portion of the timeline again.
 
-The Lunar Calendar header shows the current month and day in the station's
-timezone. The panel shows the live Moon and its current illumination, lunar age,
-altitude, and local orientation above the phase milestones. Below it, the four
-most recent phase milestones appear chronologically on the left, and the next
-four appear on the right, with each phase's local date below its name. The
-phase groups stack on narrow screens. Every disk is oriented for
-the configured Astral location near the Moon's highest point on that date.
-Full-moon milestones use familiar traditional names such as **Harvest Moon**.
-Below the phases, a shared timeline runs from today's sunrise to the next
-sunrise. Sunrise, sunset, and next sunrise appear on the Sun row; moonrise and
-moonset are chronologically interlaced on the Moon row using the same scale.
-At high latitudes, unavailable twilight or solar events are shown individually
-and do not suppress the remaining lunar, seasonal, eclipse, or solar details.
-
-The **Current Readings** and **Sunlight** headings show the current month and
+The **Current Readings** and **Sun & Moon** headings show the current month and
 day in the station's timezone. Current Readings displays the selected sensor's
 configured **Display Metrics** in their saved order, including their standard
 Sensorius units, and identifies the source by its sensor ID. For weather
@@ -2307,17 +2286,18 @@ The dashboard is the starting point for readings, settings, and history.
 - Tap the **Sensorius AI image** at the top to refresh the app. Save any pending
   settings changes before refreshing.
 - Below the image, tap the **gear** to open General Settings, the **graph icon**
-  to open Sensorius Graphum, or the **megaphone** to play announcements. A gear
-  beside a sensor or switch opens settings for that device.
+  to open Sensorius Graphum, the **megaphone** to play announcements, or the
+  **Theme** palette to preview themes. A gear beside a sensor or switch opens
+  settings for that device.
 - Swipe up to see sensor groups and switch tiles farther down the dashboard.
-  Use **Display Device By** to narrow the display, or choose
-  **All Locations** to restore the complete view.
+  Use the location selector near the bottom of the Sensorius image to narrow
+  the display, or choose **All Locations** to restore the complete view.
 - Tap a sensor group's **disclosure triangle** to reveal or hide its additional
   metrics. Tap a Sensor Tile to cycle its available graph and gauge views;
   save a preferred display style in Sensor Settings to make it persistent.
 - Use the named buttons on the overview tiles to open Caelus Forecast, the
-  Biodynamic Calendar, the Lunar Calendar, or the 29 Day Graph. These are
-  separate views from Graphum; use their close or return control to come back.
+  Biodynamic Calendar, or the Lunar Calendar. The 29-day graph sits below the
+  Lunar Calendar. Use each view's close or return control to come back.
 
 ### Mobile Settings
 

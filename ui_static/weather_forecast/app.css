@@ -9,9 +9,6 @@
   --accent: #9af57a;
   --accent-2: #55d5c7;
   --warm: #ffd66b;
-  --daylight-sun-color: #ffb000;
-  --daylight-horizon-color: rgba(255, 214, 107, 0.62);
-  --daylight-track-color: rgba(255, 214, 107, 0.88);
   --danger: #ff876e;
   --shadow: 0 24px 70px rgba(1, 17, 21, 0.28);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -91,8 +88,6 @@ a { color: inherit; }
   --glass: rgba(3, 38, 61, 0.5);
   --glass-strong: rgba(2, 27, 48, 0.74);
   --line: rgba(184, 239, 255, 0.38);
-  --daylight-horizon-color: rgba(255, 224, 131, 0.68);
-  --daylight-track-color: #ffe083;
   --scene-image: url("/ui_static/weather_forecast/backgrounds/sunny-beach.webp");
   --scene-fallback: #35bcd1;
   --scene-position: center center;
@@ -106,8 +101,6 @@ a { color: inherit; }
   --glass: rgba(7, 38, 48, 0.7);
   --glass-strong: rgba(4, 26, 37, 0.86);
   --line: rgba(154, 218, 220, 0.26);
-  --daylight-horizon-color: rgba(255, 220, 120, 0.64);
-  --daylight-track-color: #ffdc78;
   --scene-image: url("/ui_static/weather_forecast/backgrounds/river.webp");
   --scene-fallback: #173e3c;
   --scene-position: center center;
@@ -127,7 +120,7 @@ a { color: inherit; }
   --scene-vignette: radial-gradient(ellipse at center, transparent 58%, rgba(44, 25, 19, 0.13) 100%);
 }
 
-.theme-desert .glass-card:not(.lunar-header),
+.theme-desert .glass-card,
 .theme-desert .forecast-dialog {
   --ink: #18382b;
   --muted: rgba(24, 56, 43, 0.78);
@@ -137,19 +130,16 @@ a { color: inherit; }
   --accent: #216844;
   --accent-2: #804126;
   --warm: #765000;
-  --daylight-sun-color: #d96f00;
   --line: rgba(35, 79, 56, 0.3);
-  --daylight-horizon-color: rgba(118, 80, 0, 0.58);
-  --daylight-track-color: #765000;
   color: var(--ink);
 }
-.theme-desert .glass-card:not(.lunar-header) .metric-row i {
+.theme-desert .glass-card .metric-row i {
   background: rgba(35, 79, 56, 0.14);
 }
-.theme-desert .glass-card:not(.lunar-header) .compass {
+.theme-desert .glass-card .compass {
   background: repeating-conic-gradient(from -1deg, rgba(35,79,56,.3) 0 1deg, transparent 1deg 15deg), radial-gradient(circle, transparent 0 56%, rgba(35,79,56,.1) 57% 60%, transparent 61%);
 }
-.theme-desert .glass-card:not(.lunar-header) .rain-glass {
+.theme-desert .glass-card .rain-glass {
   background: linear-gradient(90deg, rgba(35,79,56,.04), rgba(35,79,56,.13));
 }
 .theme-desert .map-tools button,
@@ -276,7 +266,6 @@ a { color: inherit; }
 .dashboard-shell { width: min(1540px, calc(100% - 3rem)); margin: 0 auto; padding: 1rem 0 3rem; }
 .station-intro { display: flex; align-items: center; justify-content: center; gap: 2rem; margin-bottom: 1.25rem; text-align: center; }
 .eyebrow { margin: 0 0 0.35rem; color: var(--accent); font-size: 0.68rem; font-weight: 750; letter-spacing: 0.17em; text-transform: uppercase; }
-.eyebrow [data-forecast-heading-date] { font-size: 0.8rem; letter-spacing: 0.025em; text-transform: none; }
 .caelus-title-line { display: flex; align-items: center; justify-content: center; gap: 0.7rem; }
 .caelus-title-line .eyebrow { margin-bottom: 0; }
 .caelus-brand-icon { display: block; width: 52px; height: 52px; flex-shrink: 0; border-radius: 12px; }
@@ -369,8 +358,8 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
 .card-heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
 .forecast-card-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 0.75rem; }
 .forecast-card-heading .eyebrow { grid-column: 1 / -1; }
-.card-heading h2, .moon-card h2, .data-card h2 { margin: 0; font: 500 1.34rem Georgia, serif; letter-spacing: -0.02em; }
-.card-heading.compact h2 { font-size: 1.15rem; }
+.card-heading h2:not(.eyebrow), .moon-card h2, .data-card h2 { margin: 0; font: 500 1.34rem Georgia, serif; letter-spacing: -0.02em; }
+.card-heading.compact h2:not(.eyebrow) { font-size: 1.15rem; }
 .card-icon { color: var(--accent-2); font-size: 1.5rem; }
 
 .temperature-stage { min-height: 22rem; display: grid; place-items: center; align-content: center; position: relative; }
@@ -460,59 +449,6 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
 
 .site-footer { width: min(96%, 118rem); margin: 0 auto; padding: 1.25rem 1rem 2rem; text-align: center; }
 .site-footer p { margin: 0; color: var(--muted); font-size: 0.68rem; letter-spacing: 0.08em; }
-
-.lunar-header {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.8rem;
-  align-items: center;
-  min-height: 31rem;
-  min-width: 0;
-  padding: 1.25rem 1.5rem 5.5rem;
-  background: linear-gradient(105deg, rgba(4, 16, 40, 0.94), rgba(7, 35, 51, 0.78));
-}
-.lunar-calendar-heading { grid-column: 1 / -1; align-self: start; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: baseline; gap: 0.5rem; }
-.lunar-calendar-title { margin: 0; font: 700 1.4rem Georgia, serif; }
-.lunar-calendar-heading time { font: 700 1.15rem Georgia, serif; }
-.lunar-side-left { grid-column: 1; grid-row: 3; }
-.lunar-side-right { grid-column: 2; grid-row: 3; }
-.lunar-current { grid-column: 1 / -1; grid-row: 2; }
-.lunar-arc {
-  position: absolute;
-  left: 5%;
-  right: 5%;
-  top: 4.1rem;
-  height: 8rem;
-  border-top: 1px solid rgba(239, 194, 101, 0.7);
-  border-radius: 50% 50% 0 0;
-  pointer-events: none;
-}
-.lunar-side { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; position: relative; z-index: 1; }
-.lunar-side-title { grid-column: 1 / -1; margin: 0 0 0.1rem; color: rgba(235,247,240,.52); font-size: 0.5rem; font-weight: 750; letter-spacing: 0.14em; text-align: center; text-transform: uppercase; }
-.lunar-step { min-width: 0; text-align: center; color: var(--muted); }
-.lunar-step-disk { display: block; width: min(100%, clamp(2.2rem, 3.6vw, 3.6rem)); height: auto; aspect-ratio: 1; margin: 0 auto; filter: drop-shadow(0 0 11px rgba(237,229,198,.18)); }
-.lunar-step small { display: block; overflow-wrap: anywhere; min-height: 1.3rem; margin-top: 0.3rem; font-size: 0.48rem; line-height: 1.25; letter-spacing: 0.08em; text-transform: uppercase; }
-.lunar-step time { display: block; margin-top: 0.14rem; color: var(--warm); font-size: 0.52rem; font-weight: 700; letter-spacing: 0.04em; }
-.lunar-current { position: relative; z-index: 2; text-align: center; align-self: start; margin-top: -0.35rem; }
-.lunar-current-disk { display: block; width: 6rem; height: 6rem; margin: 0 auto; filter: drop-shadow(0 0 24px rgba(255,235,177,.34)); }
-.lunar-current h2 { margin: 0.2rem 0 0; font: 500 1.25rem Georgia, serif; }
-.lunar-current p:last-child { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.65rem; }
-.observer-view-label { color: var(--accent-2); font-size: 0.52rem; letter-spacing: 0.08em; text-transform: uppercase; }
-.lunar-event-footer { position: absolute; left: 1.5rem; right: 1.5rem; bottom: 0.45rem; display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: 0.3rem; color: var(--muted); font-size: 0.58rem; }
-.lunar-event-timeline { display: grid; gap: 0.3rem; min-width: 0; }
-.lunar-event-row { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); align-items: center; gap: 0.55rem; }
-.lunar-event-row-title { color: rgba(235,247,240,.58); font-size: 0.48rem; font-weight: 750; letter-spacing: 0.13em; text-align: right; text-transform: uppercase; }
-.lunar-event-track { position: relative; height: 1.12rem; margin-top: 0.72rem; border-top: 1px solid rgba(126,196,193,.48); }
-.lunar-event-row-sun .lunar-event-track { border-color: rgba(239,189,101,.68); }
-.lunar-event-marker { position: absolute; left: var(--timeline-left, 50%); top: -0.72rem; display: grid; justify-items: center; min-width: 4.3rem; transform: translateX(-50%); white-space: nowrap; }
-.lunar-event-marker::after { width: 1px; height: 0.65rem; margin-top: 0.1rem; background: currentColor; content: ""; opacity: 0.72; }
-.lunar-event-marker span { color: var(--muted); font-size: 0.47rem; letter-spacing: 0.05em; text-transform: uppercase; }
-.lunar-event-marker strong { color: var(--warm); font-size: 0.58rem; }
-.lunar-event-row-moon .lunar-event-marker strong { color: var(--accent-2); }
-.lunar-event-marker.is-start { justify-items: start; transform: none; }
-.lunar-event-marker.is-end { justify-items: end; transform: translateX(-100%); }
-.lunar-event-marker.is-unavailable { display: none; }
-.lunar-event-footer > small { justify-self: end; align-self: end; color: rgba(235,247,240,.42); white-space: nowrap; }
 
 .conditions-row { display: grid; grid-template-columns: 0.82fr 1.48fr 0.82fr; gap: 0.85rem; align-items: stretch; }
 .readings-panel, .forecast-panel, .daylight-card { min-height: 32rem; padding: 1.25rem; }
@@ -617,7 +553,7 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
 .forecast-empty { min-height: 22rem; display: grid; place-content: center; text-align: center; color: var(--muted); }
 .forecast-empty span { color: var(--accent-2); font-size: 4rem; }
 .forecast-empty p { max-width: 20rem; font-size: 0.75rem; }
-.map-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; padding: 0.85rem 0; }
+.map-row { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0.85rem 0; }
 .map-row > .map-card { grid-column: auto; min-width: 0; min-height: 31rem; }
 .map-row iframe, .map-row .windy-map-interaction { min-height: 26rem; }
 .daylight-card {
@@ -630,16 +566,26 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
 .daylight-card .card-heading { display: block; }
 .daylight-card .eyebrow,
 .daylight-detail-section h3 { color: var(--daylight-title-color); }
-.daylight-card h2 { margin-top: 0.25rem; color: var(--daylight-data-color); font: 500 2rem Georgia, serif; }
+.daylight-card #daylightDuration { margin: 0.25rem 0 0; color: var(--daylight-data-color); font: 500 2rem Georgia, serif; }
 .sun-state { display: block; margin-top: 0.35rem; color: var(--daylight-status-color); font-size: 0.58rem; letter-spacing: 0.08em; text-transform: uppercase; }
-.daylight-orbit { position: relative; height: 8.5rem; margin: 1.4rem 0 0.5rem; overflow: hidden; border-bottom: 1px solid var(--daylight-horizon-color); }
-.daylight-orbit::before { content: ""; position: absolute; left: 5%; right: 5%; bottom: -5rem; height: 10rem; border: 1px solid var(--daylight-track-color); border-radius: 50% 50% 0 0; }
-.daylight-sun { position: absolute; z-index: 1; left: var(--daylight-progress, 5%); bottom: calc(var(--sun-rise, 0) * 5rem); color: var(--daylight-sun-color); font-size: 1.7rem; line-height: 1; transform: translate(-50%, 50%); filter: drop-shadow(0 0 12px rgba(255,176,0,.58)); }
+#daySkyCanvas { display: block; width: 100%; height: auto; margin: 0.5rem 0; border: 1px solid var(--line); border-radius: 8px; }
+#daySkyStatus { margin: 0; color: var(--daylight-status-color); font-size: 0.68rem; }
+.daylight-times.moonlight-times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .daylight-times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0.65rem 0 0; }
 .daylight-times div { display: flex; flex-direction: column; gap: 0.22rem; min-width: 0; }
 .daylight-times div:nth-child(1) { align-items: flex-start; text-align: left; }
 .daylight-times div:nth-child(2) { align-items: center; text-align: center; }
-.daylight-times div:nth-child(3) { align-items: flex-end; text-align: right; }
+.daylight-times div:last-child { align-items: flex-end; text-align: right; }
+.daylight-times.is-positioned div {
+  grid-area: 1 / 1 / 2 / -1;
+  justify-self: center;
+  width: max-content;
+  max-width: 32%;
+  align-items: center;
+  text-align: center;
+  transform: translateX(var(--sky-event-offset, 0px));
+}
+.moonlight-times.is-positioned div { max-width: 48%; }
 .daylight-times dt { color: var(--daylight-status-color); font-size: 0.62rem; }
 .daylight-times dd { order: -1; margin: 0; color: var(--daylight-data-color); font: 500 1rem Georgia, serif; white-space: nowrap; }
 .daylight-detail-section { margin-top: 0.85rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }
@@ -756,9 +702,6 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
   .moon-orbit::before { display: none; }
   .conditions-row { grid-template-columns: 1fr 1fr; }
   .daylight-card { min-height: auto; }
-  .lunar-side { grid-column: 1 / -1; }
-  .lunar-side-right { grid-row: 4; }
-  .map-row { grid-template-columns: 1fr 1fr; }
 }
 
 @media (max-width: 760px) {
@@ -785,29 +728,14 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
   .theme-option { grid-template-columns: 5rem 1fr; }
   .modal-footer p { display: none; }
   .modal-footer { justify-content: flex-end; }
-  .lunar-header { grid-template-columns: 1fr; min-height: 28rem; padding: 1rem 0.65rem 5rem; }
-  .lunar-side { grid-column: 1; grid-row: auto; width: 100%; max-width: 34rem; margin: 0 auto; }
-  .lunar-current { margin-top: 0; }
-  .lunar-current-disk { width: 5.4rem; height: 5.4rem; }
-  .lunar-arc { left: 16%; right: 16%; }
-  .lunar-event-footer { left: 0.6rem; right: 0.6rem; grid-template-columns: 1fr; }
-  .lunar-event-footer > small { display: none; }
-  .lunar-event-row { grid-template-columns: 2rem minmax(0, 1fr); gap: 0.35rem; }
-  .lunar-event-marker { min-width: 3.7rem; }
-  .lunar-event-marker span { font-size: 0.42rem; }
   .conditions-row { grid-template-columns: 1fr; }
   .readings-panel, .forecast-panel, .daylight-card { min-height: auto; }
+  .card-heading .eyebrow { letter-spacing: 0.09em; }
   .hourly-strip { grid-template-columns: repeat(4, 1fr); row-gap: 0.8rem; }
   .daily-strip { grid-template-columns: repeat(3, 1fr); }
   .forecast-detail-grid { grid-template-columns: 1fr; }
   .reading-hero { grid-template-columns: 7rem 1fr; }
-  .map-row { grid-template-columns: 1fr; }
   .daylight-card { min-height: auto; }
-}
-
-@media (max-width: 479px) {
-  .lunar-calendar-heading { grid-template-columns: minmax(0, 1fr); justify-items: center; }
-  .lunar-arc { top: 5.25rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

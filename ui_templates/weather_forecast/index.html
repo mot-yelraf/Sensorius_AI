@@ -14,7 +14,7 @@
   <script src="https://cdn.jsdelivr.net/npm/gaugeJS@1.3.7/dist/gauge.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
   <script type="module" src="/ui_static/weather_forecast/metrics.js?v={{ app_version }}"></script>
-  <script src="/ui_static/weather_forecast/moon.js?v={{ app_version }}" defer></script>
+  <script src="/ui_static/weather_forecast/sky_positions.js?v={{ app_version }}" defer></script>
   <script src="/ui_static/weather_forecast/app.js?v={{ app_version }}" defer></script>
 </head>
 <body class="theme-{{ settings.theme_class }}"{% if settings.theme_style %} style="{{ settings.theme_style }}"{% endif %} data-saved-theme="{{ settings.theme }}" data-runtime-instance-id="{{ runtime_instance_id }}">
@@ -47,7 +47,7 @@
 
     <section class="conditions-row" id="conditions" aria-label="{{ forecast_text('Weather overview') }}">
       <article class="glass-card readings-panel" data-current-readings data-refresh-interval-sec="{{ latest.refresh_interval_sec | default(60) }}" data-station-timezone="{{ location.timezone | default('UTC') }}">
-        <div class="card-heading"><div><p class="eyebrow">{{ forecast_text('Current readings') }}<time data-station-heading-date></time></p><h2 data-readings-sensor>{{ latest.sensor_label or latest.sensor_id or forecast_text('Sensor not selected') }}</h2></div></div>
+        <div class="card-heading"><div><p class="eyebrow">{{ forecast_text('Current readings') }}<time data-station-heading-date data-station-timezone="{{ location.timezone | default('UTC') }}" datetime="{{ moon.get('updated_at', '') }}"></time></p><h2 data-readings-sensor>{{ latest.sensor_label or latest.sensor_id or forecast_text('Sensor not selected') }}</h2></div></div>
         {% set display_metrics = latest.display_metrics | default([]) %}
         {% set primary_metric = display_metrics[0] if display_metrics else none %}
         <div class="reading-hero"><div class="weather-symbol compact-symbol" aria-hidden="true"><span class="symbol-sun"></span><span class="symbol-cloud"></span></div><div class="reading-primary"><span class="temperature-number" data-readings-primary-value>{{ reading(primary_metric.value if primary_metric else none) }}</span><span class="temperature-unit" data-readings-primary-unit>{{ primary_metric.unit if primary_metric else '' }}</span><p data-readings-primary-name>{{ forecast_text(primary_metric.name if primary_metric else 'No Display Metrics configured') }}</p><div class="current-thermal" data-readings-thermal{% if not latest.thermal_metrics %} hidden{% endif %}>{% for metric in latest.thermal_metrics | default([]) %}<div><span>{{ forecast_text(metric.name) }}</span><strong>{{ reading(metric.value, ' ' ~ metric.unit) }}</strong></div>{% endfor %}</div></div></div>
@@ -116,9 +116,11 @@
       </article>
 
       <article class="glass-card daylight-card">
-        <div class="card-heading compact"><div><p class="eyebrow">{{ forecast_text('Sunlight') }}<time data-station-heading-date></time></p><h2 id="daylightDuration">{{ moon.get('daylight_duration', '—') }}</h2></div><span class="sun-state" id="sunState">{{ forecast_text('Sun above horizon' if moon.get('sun_is_up', false) else 'Sun below horizon') }}</span></div>
-        <div class="daylight-orbit" aria-hidden="true"><span class="daylight-sun" id="daylightSun" data-daylight-progress="{{ moon.get('daylight_progress', 0) }}">☀</span></div>
+        <div class="card-heading compact"><div><h2 class="eyebrow">{{ forecast_text('Sun & Moon') }}<time data-station-heading-date></time></h2><p id="daylightDuration">{{ moon.get('daylight_duration', '—') }}</p></div><span class="sun-state" id="sunState">{{ forecast_text('Astral location unavailable' if location.ok is defined and not location.ok else 'Sun above horizon' if moon.get('sun_is_up', false) else 'Sun below horizon') }}</span></div>
         <dl class="daylight-times"><div><dt>{{ forecast_text('Sunrise') }}</dt><dd id="mapSunriseTime">{{ moon.get('sunrise_display', moon.sunrise) }}</dd></div><div><dt>{{ forecast_text('Solar noon') }}</dt><dd id="solarNoonTime">{{ moon.get('solar_noon_display', moon.get('solar_noon', '—')) }}</dd></div><div><dt>{{ forecast_text('Sunset') }}</dt><dd id="mapSunsetTime">{{ moon.get('sunset_display', moon.sunset) }}</dd></div></dl>
+        <canvas id="daySkyCanvas" width="600" height="220" role="img" aria-label="{{ forecast_text('24 hour Sun and Moon position chart') }}"></canvas>
+        <p id="daySkyStatus" role="status">{{ forecast_text('Loading position data…') }}</p>
+        <dl class="daylight-times moonlight-times"><div><dt>{{ forecast_text('Moonrise') }}</dt><dd id="mapMoonriseTime">{{ moon.get('moonrise_display', moon.get('moonrise', '—')) }}</dd></div><div><dt>{{ forecast_text('Moonset') }}</dt><dd id="mapMoonsetTime">{{ moon.get('moonset_display', moon.get('moonset', '—')) }}</dd></div></dl>
         <section class="daylight-detail-section" aria-labelledby="nextSeasonHeading">
           <h3 id="nextSeasonHeading">{{ forecast_text('Next seasonal event') }}</h3>
           <p class="next-season-note"><strong id="nextSeasonLabel">{{ forecast_text(moon.get('next_season_label', '—')) }}</strong><time id="nextSeasonDate" datetime="{{ moon.get('next_season_at', '') }}">{{ moon.get('next_season_date', '—') }}</time></p>
@@ -142,44 +144,6 @@
           </button>
         </div>
       </article>
-
-      <section class="glass-card lunar-header" id="moon" data-lunar-header>
-        {% set moon_altitude = moon.get('moon_altitude') %}
-        {% set phase_illuminations = (0, 15, 50, 85, 100, 85, 50, 15) %}
-        <header class="lunar-calendar-heading">
-          <h2 class="lunar-calendar-title">{{ forecast_text('Lunar Calendar') }}</h2>
-          <time id="lunarCalendarDate" data-station-timezone="{{ location.timezone | default('UTC') }}" datetime="{{ moon.get('updated_at', '') }}"></time>
-        </header>
-        <div class="lunar-arc" aria-hidden="true"></div>
-        <div class="lunar-side lunar-side-left" data-lunar-period="previous" aria-label="{{ forecast_text('Previous four moon phases') }}">
-          <p class="lunar-side-title">{{ forecast_text('Previous phases') }}</p>
-          {% for phase in moon.get('previous_phases', []) %}<div class="lunar-step"><canvas class="lunar-step-disk" width="96" height="96" data-phase-moon data-phase-index="{{ phase.index }}" data-illumination="{{ phase.get('illumination', phase_illuminations[phase.index]) }}" data-bright-limb-angle="{{ phase.get('bright_limb_angle', 0) }}" data-disk-rotation="{{ phase.get('disk_rotation', 0) }}" data-representative-date="{{ phase.representative_date }}" role="img" aria-label="Observer-local view of the {{ phase.name }}"></canvas><small data-phase-name>{{ forecast_text(phase.name) }}</small><time data-phase-date datetime="{{ phase.representative_date }}">{{ phase.date_label }}</time></div>{% endfor %}
-        </div>
-        <div class="lunar-current">
-          <p class="eyebrow">{{ forecast_text('Moon now · live') }}</p>
-          <canvas class="lunar-current-disk" id="currentMoonDisk" width="192" height="192" data-illumination="{{ moon.illumination }}" data-bright-limb-angle="{{ moon.get('bright_limb_angle', 0) }}" data-disk-rotation="{{ moon.get('disk_rotation', 0) }}" data-moon-altitude="{{ '' if moon_altitude is none else moon_altitude }}" role="img" aria-label="Observer-local view of the {{ moon.name }}, {{ moon.illumination }} percent illuminated"></canvas>
-          <h2 id="currentMoonName">{{ forecast_text(moon.name) }}</h2>
-          <p><strong id="currentMoonIllumination">{{ moon.illumination }}%</strong> illuminated · lunar day <span id="currentMoonAge">{{ moon.age_days }}</span><br><span class="observer-view-label" id="moonLocalView">Observer-local orientation{% if moon_altitude is not none %} · {{ moon_altitude }}° altitude{% if moon_altitude < 0 %} (below horizon){% endif %}{% endif %}</span></p>
-        </div>
-        <div class="lunar-side lunar-side-right" data-lunar-period="upcoming" aria-label="{{ forecast_text('Upcoming four moon phases') }}">
-          <p class="lunar-side-title">{{ forecast_text('Upcoming phases') }}</p>
-          {% for phase in moon.get('upcoming_phases', []) %}<div class="lunar-step"><canvas class="lunar-step-disk" width="96" height="96" data-phase-moon data-phase-index="{{ phase.index }}" data-illumination="{{ phase.get('illumination', phase_illuminations[phase.index]) }}" data-bright-limb-angle="{{ phase.get('bright_limb_angle', 0) }}" data-disk-rotation="{{ phase.get('disk_rotation', 0) }}" data-representative-date="{{ phase.representative_date }}" role="img" aria-label="Observer-local view of the {{ phase.name }}"></canvas><small data-phase-name>{{ forecast_text(phase.name) }}</small><time data-phase-date datetime="{{ phase.representative_date }}">{{ phase.date_label }}</time></div>{% endfor %}
-        </div>
-        <div class="lunar-event-footer">
-          <div class="lunar-event-timeline" id="lunarEventTimeline" role="img" aria-label="Moon and Sun events from sunrise to the next sunrise" data-start-at="{{ moon.get('timeline_start_at', '') }}" data-sunset-at="{{ moon.get('timeline_sunset_at', '') }}" data-end-at="{{ moon.get('timeline_end_at', '') }}" data-moonrise-at="{{ moon.get('timeline_moonrise_at', '') }}" data-moonset-at="{{ moon.get('timeline_moonset_at', '') }}">
-            <div class="lunar-event-row lunar-event-row-moon"><span class="lunar-event-row-title">{{ forecast_text('Moon') }}</span><div class="lunar-event-track">
-              <span class="lunar-event-marker" id="forecastMoonriseMarker"><span title="{{ forecast_text('Moonrise') }}">{{ display_locale.short_label('Moonrise') if display_locale is defined else 'Moonrise' }}</span><strong id="lunarMoonriseTime">{{ moon.get('timeline_moonrise', '—') }}</strong></span>
-              <span class="lunar-event-marker" id="forecastMoonsetMarker"><span title="{{ forecast_text('Moonset') }}">{{ display_locale.short_label('Moonset') if display_locale is defined else 'Moonset' }}</span><strong id="lunarMoonsetTime">{{ moon.get('timeline_moonset', '—') }}</strong></span>
-            </div></div>
-            <div class="lunar-event-row lunar-event-row-sun"><span class="lunar-event-row-title">{{ forecast_text('Sun') }}</span><div class="lunar-event-track">
-              <span class="lunar-event-marker is-start" id="forecastSunriseMarker" style="--timeline-left:0%"><span>{{ forecast_text('Sunrise') }}</span><strong id="sunriseTime">{{ moon.sunrise }}</strong></span>
-              <span class="lunar-event-marker" id="forecastSunsetMarker"><span>{{ forecast_text('Sunset') }}</span><strong id="sunsetTime">{{ moon.sunset }}</strong></span>
-              <span class="lunar-event-marker is-end" id="forecastNextSunriseMarker" style="--timeline-left:100%"><span>{{ forecast_text('Next sunrise') }}</span><strong id="nextSunriseTime">{{ moon.get('next_sunrise', '—') }}</strong></span>
-            </div></div>
-          </div>
-          <small id="lunarUpdated">Updated {{ moon.updated_at[11:16] }} UTC</small>
-        </div>
-      </section>
     </section>
     <section class="station-metrics" aria-labelledby="stationMetricsHeading">
       <h2 class="station-metrics-heading" id="stationMetricsHeading">

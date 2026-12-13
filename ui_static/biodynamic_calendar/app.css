@@ -715,8 +715,10 @@ button:disabled:hover {
   min-height: 0;
 }
 
-.cosmic-head {
+.astro-head.cosmic-head {
   flex: 0 0 auto;
+  justify-content: flex-start;
+  text-align: left;
 }
 
 .cosmic-scroll {

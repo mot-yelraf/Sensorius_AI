@@ -4478,13 +4478,18 @@ async def test_dashboard_include_extras_astro_payload_is_single_flight_and_nonbl
             client.get("/", params={"json_only": "true", "include_extras": "true"}),
             client.get("/", params={"json_only": "true", "include_extras": "true"}),
         )
-    elapsed = time.monotonic() - started
-    await asyncio.sleep(0.25)
+        elapsed = time.monotonic() - started
+        positions = await client.get("/api/sky-positions")
 
     assert res_one.status_code == 200
     assert res_two.status_code == 200
     assert res_one.json()["astro"]["reason"] == "warming"
     assert res_two.json()["astro"]["reason"] == "warming"
+    assert positions.status_code == 200
+    assert positions.json()["sunrise"] == "06:00"
+    assert positions.json()["sun_points"]
+    assert positions.json()["moon_points"]
+    assert len(positions.json()["position_29d"]) == 29
     assert len(build_calls) == 1
     assert elapsed < 0.18
 
@@ -5453,7 +5458,8 @@ def test_dashboard_biodynamic_calendar_card_has_calendar_button():
     assert "bioOpenBtn.addEventListener('click'" in html
     assert "window.openBiodynamicCalendar) window.openBiodynamicCalendar();" in html
     assert "class='dashboard-content'" in html
-    assert "class='dash-theme-trigger' id='dashboardThemeBtn'" in html
+    assert "id='dashboardThemeBtn' class='dashboard-header-action'" in html
+    assert "/ui_static/icons/dashboard-theme.png" in html
     assert "id='dashboardThemeView'" in html
     assert "data-dashboard-preview-theme='leaf-crop'" in html
     assert "function openDashboardThemeView(){" in html

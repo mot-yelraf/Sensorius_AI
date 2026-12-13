@@ -180,22 +180,6 @@
     }
   });
 
-  const renderMoonDisk = window.CaelusMoon?.renderMoonDisk || (() => {});
-
-  function updateMoonViewLabel(moon) {
-    const label = document.getElementById("moonLocalView");
-    if (!label) return;
-    if (window.CaelusMoon?.getViewMode() === "reference") {
-      label.textContent = "Reference orientation · lunar north up";
-      return;
-    }
-    const rawAltitude = moon?.moon_altitude;
-    const altitude = Number(rawAltitude);
-    label.textContent = rawAltitude !== "" && rawAltitude != null && Number.isFinite(altitude)
-      ? `Observer-local orientation · ${altitude}° altitude${altitude < 0 ? " (below horizon)" : ""}`
-      : "Observer-local orientation";
-  }
-
   function displayReading(value) {
     return value == null ? "—" : String(value);
   }
@@ -387,49 +371,6 @@
   readingsTimer = window.setTimeout(refreshCurrentReadings, initialReadingsInterval * 1000);
   scheduleHourlyForecast();
 
-  function phaseFromCanvas(canvas) {
-    return {
-      index: Number(canvas.dataset.phaseIndex),
-      illumination: canvas.dataset.illumination,
-      bright_limb_angle: canvas.dataset.brightLimbAngle,
-      disk_rotation: canvas.dataset.diskRotation,
-      representative_date: canvas.dataset.representativeDate,
-      name: canvas.closest(".lunar-step")?.querySelector("[data-phase-name]")?.textContent || "Moon phase",
-    };
-  }
-
-  function updatePhaseStrip(period, phases) {
-    const steps = document.querySelectorAll(`[data-lunar-period="${period}"] .lunar-step`);
-    phases.slice(0, steps.length).forEach((phase, position) => {
-      const step = steps[position];
-      const canvas = step.querySelector("[data-phase-moon]");
-      const name = step.querySelector("[data-phase-name]");
-      const date = step.querySelector("[data-phase-date]");
-      if (!canvas) return;
-      canvas.dataset.phaseIndex = phase.index;
-      canvas.dataset.illumination = phase.illumination;
-      canvas.dataset.brightLimbAngle = phase.bright_limb_angle;
-      canvas.dataset.diskRotation = phase.disk_rotation;
-      canvas.dataset.representativeDate = phase.representative_date;
-      if (name) name.textContent = t(phase.name);
-      if (date) {
-        date.textContent = phase.date_label;
-        date.setAttribute("datetime", phase.representative_date);
-      }
-      renderMoonDisk(canvas, phase);
-    });
-  }
-
-  function updateDaylightTrack(progressValue) {
-    const sunMarker = document.getElementById("daylightSun");
-    if (!sunMarker) return;
-    const progress = Math.max(0, Math.min(100, Number(progressValue) || 0));
-    const horizontalOffset = progress / 50 - 1;
-    sunMarker.style.setProperty("--daylight-progress", `${5 + progress * 0.9}%`);
-    sunMarker.style.setProperty("--sun-rise", String(Math.sqrt(1 - horizontalOffset ** 2)));
-    sunMarker.dataset.daylightProgress = String(progress);
-  }
-
   function formatSolarTime(value) {
     const match = String(value || "").match(/^(\d{1,2}):(\d{2})$/);
     if (!match) return "—";
@@ -439,20 +380,79 @@
     return `${hour12}:${match[2]} ${hour24 < 12 ? "AM" : "PM"}`;
   }
 
-  const initialMoonDisk = document.getElementById("currentMoonDisk");
-  if (initialMoonDisk) {
-    renderMoonDisk(initialMoonDisk, {
-      illumination: initialMoonDisk.dataset.illumination,
-      bright_limb_angle: initialMoonDisk.dataset.brightLimbAngle,
-      disk_rotation: initialMoonDisk.dataset.diskRotation,
-      name: document.getElementById("currentMoonName")?.textContent || "Moon",
-    });
-    updateMoonViewLabel({moon_altitude: initialMoonDisk.dataset.moonAltitude});
+  const daySky = document.getElementById("daySkyCanvas");
+  const daySkyStatus = document.getElementById("daySkyStatus");
+  const skyCharts = window.SensoriusSkyPositions;
+  let skyPositions = null;
+  let skyAstronomy = {};
+  let skyPositionsInFlight = false;
+  const skyEvents = [
+    ["mapSunriseTime", "sunrise", "sunrise"],
+    ["solarNoonTime", "sun_noon", "solar_noon"],
+    ["mapSunsetTime", "sunset", "sunset"],
+    ["mapMoonriseTime", "moon_rise_today", "moonrise"],
+    ["mapMoonsetTime", "moon_set_today", "moonset"],
+  ];
+
+  function renderSkyTimes() {
+    const tracks = new Map();
+    for (const [id, key, fallback] of skyEvents) {
+      const time = document.getElementById(id);
+      const label = time.parentElement;
+      const track = label.parentElement;
+      const raw = skyPositions?.ok ? skyPositions[key] : undefined;
+      if (raw !== undefined) {
+        time.textContent = formatSolarTime(raw);
+      } else if (fallback in skyAstronomy || `${fallback}_display` in skyAstronomy) {
+        time.textContent = skyAstronomy[`${fallback}_display`] || formatSolarTime(skyAstronomy[fallback]);
+      }
+      if (!tracks.has(track)) tracks.set(track, []);
+      tracks.get(track).push({label, minute: skyCharts?.dayMinute(raw)});
+    }
+    for (const [track, events] of tracks) {
+      if (!track.classList.toggle("is-positioned", events.some(event => event.minute != null))) continue;
+      const width = track.clientWidth;
+      const gap = 4;
+      const labels = events.map(({label, minute}, index) => {
+        const center = minute == null ? width * (index + 0.5) / events.length :
+          daySky.clientLeft + skyCharts.dayX(daySky, minute) / daySky.width * daySky.clientWidth;
+        return {label, center, half: label.offsetWidth / 2};
+      }).sort((a, b) => a.center - b.center);
+      let edge = 0;
+      for (const item of labels) {
+        item.center = Math.max(edge + item.half, Math.min(item.center, width - item.half));
+        edge = item.center + item.half + gap;
+      }
+      edge = width;
+      for (const item of labels.reverse()) {
+        item.center = Math.min(item.center, edge - item.half);
+        edge = item.center - item.half - gap;
+        item.label.style.setProperty("--sky-event-offset", `${item.center - width / 2}px`);
+      }
+    }
   }
-  document.querySelectorAll("[data-phase-moon]").forEach((canvas) => {
-    renderMoonDisk(canvas, phaseFromCanvas(canvas));
-  });
-  updateDaylightTrack(document.getElementById("daylightSun")?.dataset.daylightProgress || 0);
+
+  async function refreshSkyPositions() {
+    if (!skyCharts || skyPositionsInFlight || document.hidden) return;
+    skyPositionsInFlight = true;
+    try {
+      const response = await fetch("/api/sky-positions", {cache: "no-store"});
+      if (!response.ok) throw new Error(`sky_positions_${response.status}`);
+      skyPositions = await response.json();
+      skyCharts.drawDay(daySky, skyPositions);
+      renderSkyTimes();
+      daySkyStatus.textContent = skyPositions.ok ? "" : t("Position data unavailable");
+    } catch (_error) {
+      if (!skyPositions) {
+        daySkyStatus.textContent = t("Position data unavailable");
+      }
+    } finally {
+      skyPositionsInFlight = false;
+    }
+  }
+  refreshSkyPositions();
+  new ResizeObserver(renderSkyTimes).observe(daySky);
+  window.setInterval(() => { if (!document.hidden && skyPositions) skyCharts.drawDay(daySky, skyPositions); }, 60000);
 
   const windyFrame = document.querySelector("[data-windy-map]");
   const windyResetButton = document.querySelector("[data-reset-windy]");
@@ -489,56 +489,15 @@
     });
   }
 
-  function positionLunarEventMarker(markerId, eventAt, startAt, endAt) {
-    const marker = document.getElementById(markerId);
-    if (!marker) return;
-    const eventMs = Date.parse(String(eventAt || ""));
-    const startMs = Date.parse(String(startAt || ""));
-    const endMs = Date.parse(String(endAt || ""));
-    const available = Number.isFinite(eventMs)
-      && Number.isFinite(startMs)
-      && Number.isFinite(endMs)
-      && endMs > startMs
-      && eventMs >= startMs
-      && eventMs <= endMs;
-    marker.classList.toggle("is-unavailable", !available);
-    if (!available) return;
-    const percent = Math.max(0, Math.min(100, ((eventMs - startMs) / (endMs - startMs)) * 100));
-    marker.style.setProperty("--timeline-left", `${percent.toFixed(2)}%`);
-  }
-
-  function renderLunarEventTimeline(moon) {
-    const startAt = moon?.timeline_start_at || moon?.startAt || "";
-    const sunsetAt = moon?.timeline_sunset_at || moon?.sunsetAt || "";
-    const endAt = moon?.timeline_end_at || moon?.endAt || "";
-    const moonriseAt = moon?.timeline_moonrise_at || moon?.moonriseAt || "";
-    const moonsetAt = moon?.timeline_moonset_at || moon?.moonsetAt || "";
-    const setText = (id, value) => {
-      if (value == null) return;
-      const element = document.getElementById(id);
-      if (element) element.textContent = String(value || "—");
-    };
-    setText("sunriseTime", moon?.sunrise);
-    setText("sunsetTime", moon?.sunset);
-    setText("nextSunriseTime", moon?.next_sunrise);
-    setText("lunarMoonriseTime", moon?.timeline_moonrise);
-    setText("lunarMoonsetTime", moon?.timeline_moonset);
-    positionLunarEventMarker("forecastSunsetMarker", sunsetAt, startAt, endAt);
-    positionLunarEventMarker("forecastMoonriseMarker", moonriseAt, startAt, endAt);
-    positionLunarEventMarker("forecastMoonsetMarker", moonsetAt, startAt, endAt);
-  }
-
-  const lunarCalendarDate = document.getElementById("lunarCalendarDate");
   const stationHeadingDates = document.querySelectorAll("[data-station-heading-date]");
+  const stationDate = stationHeadingDates[0];
 
   function renderStationDate(timestamp) {
     const observed = new Date(timestamp);
     if (!Number.isFinite(observed.getTime())) return;
     const date = localeDate(observed, {
-      timeZone: lunarCalendarDate.dataset.stationTimezone, month: "long", day: "numeric",
+      timeZone: stationDate.dataset.stationTimezone, month: "long", day: "numeric",
     });
-    lunarCalendarDate.dateTime = timestamp;
-    lunarCalendarDate.textContent = date;
     stationHeadingDates.forEach((headingDate) => {
       headingDate.dateTime = timestamp;
       headingDate.textContent = ` - ${date}`;
@@ -552,19 +511,8 @@
       if (!response.ok) return;
       const moon = await response.json();
       renderStationDate(moon.updated_at);
-      const currentMoonDisk = document.getElementById("currentMoonDisk");
-      if (currentMoonDisk) currentMoonDisk.dataset.moonAltitude = moon.moon_altitude == null ? "" : String(moon.moon_altitude);
-      renderMoonDisk(currentMoonDisk, moon);
-      updatePhaseStrip("previous", moon.previous_phases || []);
-      updatePhaseStrip("upcoming", moon.upcoming_phases || []);
-      document.getElementById("currentMoonName").textContent = t(moon.name || "Moon");
-      document.getElementById("currentMoonIllumination").textContent = `${moon.illumination}%`;
-      document.getElementById("currentMoonAge").textContent = moon.age_days;
-      updateMoonViewLabel(moon);
-      renderLunarEventTimeline(moon);
-      document.getElementById("mapSunriseTime").textContent = moon.sunrise_display || formatSolarTime(moon.sunrise);
-      document.getElementById("mapSunsetTime").textContent = moon.sunset_display || formatSolarTime(moon.sunset);
-      document.getElementById("solarNoonTime").textContent = moon.solar_noon_display || formatSolarTime(moon.solar_noon);
+      skyAstronomy = moon;
+      renderSkyTimes();
       document.getElementById("daylightDuration").textContent = moon.daylight_duration;
       document.getElementById("nextSeasonLabel").textContent = t(moon.next_season_label ?? "—");
       const nextSeasonDate = document.getElementById("nextSeasonDate");
@@ -590,22 +538,18 @@
           eclipseList.append(item);
         });
       }
-      document.getElementById("sunState").textContent = t(moon.sun_is_up ? "Sun above horizon" : "Sun below horizon");
-      updateDaylightTrack(moon.daylight_progress);
-      document.getElementById("lunarUpdated").textContent = `Updated ${moon.updated_at.slice(11, 16)} UTC`;
+      document.getElementById("sunState").textContent = t(moon.location?.ok === false ? "Astral location unavailable" : moon.sun_is_up ? "Sun above horizon" : "Sun below horizon");
     } catch (_error) {
       return;
     }
   }
 
-  renderStationDate(lunarCalendarDate.dateTime);
-  renderLunarEventTimeline(document.getElementById("lunarEventTimeline")?.dataset || {});
-  window.addEventListener("sensorius:moon-view-change", () => {
-    updateMoonViewLabel({moon_altitude: document.getElementById("currentMoonDisk")?.dataset.moonAltitude});
-  });
+  renderStationDate(stationDate.dateTime);
   window.setInterval(refreshAstronomy, 5 * 60 * 1000);
+  window.setInterval(refreshSkyPositions, 5 * 60 * 1000);
   document.addEventListener("visibilitychange", () => {
     refreshAstronomy();
+    refreshSkyPositions();
     if (document.hidden) return;
     void refreshCurrentReadings();
     if (forecastHour !== Math.floor(Date.now() / (60 * 60 * 1000))) {

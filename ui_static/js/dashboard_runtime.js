@@ -123,10 +123,18 @@ function astronomyLocalDateKey(now) {
 }
 function updateAstronomyDates(data){
   const timezoneName = String((data && (data.timezone || data.tz)) || (window.__weatherForecastPayload && window.__weatherForecastPayload.location && window.__weatherForecastPayload.location.timezone) || (biodynamicData && biodynamicData.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-  const date = localeDate(new Date(), { timeZone: timezoneName, weekday:'long', month:'long', day:'numeric' });
-  for (const id of ['moonDateLine', 'sunDateLine', 'forecastDateLine']) {
+  const now = new Date();
+  const date = localeDate(now, { timeZone: timezoneName, weekday:'long', month:'long', day:'numeric' });
+  for (const id of ['moonDateLine', 'forecastDateLine']) {
     const el = document.getElementById(id);
     if (el) el.textContent = date;
+  }
+  const lunarDate = document.getElementById('caelusMoonDate');
+  if (lunarDate) {
+    lunarDate.dateTime = now.toISOString();
+    lunarDate.textContent = localeDate(now, {
+      timeZone: window.caelusMoonPopupData?.timezone || timezoneName, month:'long', day:'numeric',
+    });
   }
 }
 function updateLocalTime() {
@@ -153,614 +161,16 @@ function updateLocalTime() {
     }
   }
 }
-function makeSmoothSkyYMapper(yBase, topY, bottomY, maxElev, minElev){
-  const rawTop = Number(topY);
-  const rawBottom = Number(bottomY);
-  const top = Number.isFinite(rawTop) ? Math.min(yBase - 1, rawTop) : yBase - 1;
-  const bottom = Number.isFinite(rawBottom) ? Math.max(yBase + 1, rawBottom) : yBase + 1;
-  const abovePx = Math.max(1, yBase - top);
-  const belowPx = Math.max(1, bottom - yBase);
-  const maxE = Math.max(1, Math.abs(Number(maxElev) || 1));
-  const minE = Math.max(1, Math.abs(Number(minElev) || 1));
-  const posScale = abovePx / maxE;
-  const negScale = belowPx / minE;
-  const bandLimit = Math.max(1, Math.min(maxE, minE));
-  const band = Math.max(0.5, Math.min(bandLimit, 12, Math.max(5, bandLimit * 0.35)));
-  const hermite = (t, y0, m0, y1, m1, span) => {
-    const tt = Math.max(0, Math.min(1, t));
-    const t2 = tt * tt;
-    const t3 = t2 * tt;
-    return ((2 * t3 - 3 * t2 + 1) * y0) + ((t3 - 2 * t2 + tt) * span * m0) + ((-2 * t3 + 3 * t2) * y1) + ((t3 - t2) * span * m1);
-  };
-  const midSlope = -((posScale + negScale) / 2);
-  return (e) => {
-    const elev = Number(e);
-    if (!Number.isFinite(elev)) return yBase;
-    if (elev >= band) return yBase - (Math.min(elev, maxE) * posScale);
-    if (elev <= -band) return yBase - (Math.max(elev, -minE) * negScale);
-    if (elev < 0) {
-      const t = (elev + band) / band;
-      return hermite(t, yBase + (band * negScale), -negScale, yBase, midSlope, band);
-    }
-    return hermite(elev / band, yBase, midSlope, yBase - (band * posScale), -posScale, band);
-  };
-}
 function pickMoonEventRaw(sameDay, nearest){
   const dayVal = typeof sameDay === 'string' ? sameDay.trim() : '';
   if (dayVal) return dayVal;
   return typeof nearest === 'string' ? nearest.trim() : '';
 }
-function drawSunPath(data){
-  updateAstronomyDates(data);
-  const c = document.getElementById('sunPathCanvas');
-  const meta = document.getElementById('sunMeta');
-  const riseEl = document.getElementById('sunTimeRise');
-  const noonEl = document.getElementById('sunTimeNoon');
-  const setEl = document.getElementById('sunTimeSet');
-  const moonMeta = document.getElementById('moonPositionMeta');
-  const moonRiseEl = document.getElementById('moonTimeRise');
-  const moonSetEl = document.getElementById('moonTimeSet');
-  if (!c || !meta || !riseEl || !noonEl || !setEl || !moonMeta || !moonRiseEl || !moonSetEl) return;
-  if (typeof setAstroCardsLoading === 'function') setAstroCardsLoading(isDashboardWarmingPayload(data));
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0,0,c.width,c.height);
-  const toMin = (hhmm) => {
-    if (typeof hhmm === 'number' && Number.isFinite(hhmm)) return Math.max(0, Math.min(1440, hhmm));
-    const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
-    if (!m) return null;
-    const hh = parseInt(m[1], 10);
-    const mm = parseInt(m[2], 10);
-    if (hh === 24 && mm === 0) return 1440;
-    return Math.max(0, Math.min(1440, (hh * 60) + mm));
-  };
-  const fmtSun = (hhmm) => {
-    const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
-    if (!m) return '--';
-    const time = new Date(Date.UTC(2000, 0, 1, Number(m[1]), Number(m[2])));
-    return localeDate(time, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
-  };
-  const placeLabel = (el, minutes, fallback) => {
-    const raw = Number.isFinite(minutes) ? minutes : fallback;
-    const p = Number.isFinite(raw) ? (raw / 1440) : 0.5;
-    const clamped = Math.max(0.06, Math.min(0.94, p));
-    el.style.left = `${(clamped * 100).toFixed(2)}%`;
-  };
-  const pointMinute = (p) => {
-    const raw = Number(p && p.m);
-    if (Number.isFinite(raw)) return Math.max(0, Math.min(1440, raw));
-    return toMin(p && p.t);
-  };
-  const pointList = (items) => {
-    if (!Array.isArray(items)) return [];
-    return items.map((p) => ({m: pointMinute(p), e: Number(p && p.e)})).filter((p) => Number.isFinite(p.m) && Number.isFinite(p.e)).sort((a,b) => a.m - b.m);
-  };
-  const interpPointValue = (pts, minutes, key) => {
-    if (!Array.isArray(pts) || !pts.length || !Number.isFinite(minutes)) return NaN;
-    const first = Number(pts[0] && pts[0][key]);
-    if (minutes <= pts[0].m) return Number.isFinite(first) ? first : NaN;
-    for (let i = 1; i < pts.length; i++) {
-      if (minutes <= pts[i].m) {
-        const a = pts[i-1], b = pts[i];
-        const av = Number(a && a[key]);
-        const bv = Number(b && b[key]);
-        if (!Number.isFinite(av) || !Number.isFinite(bv)) return NaN;
-        const span = Math.max(1, b.m - a.m);
-        const f = (minutes - a.m) / span;
-        return av + ((bv - av) * f);
-      }
-    }
-    const last = Number(pts[pts.length - 1] && pts[pts.length - 1][key]);
-    return Number.isFinite(last) ? last : NaN;
-  };
-  const interpElev = (pts, minutes) => interpPointValue(pts, minutes, 'e');
-  const interpY = (pts, minutes) => interpPointValue(pts, minutes, 'y');
-  const sr = toMin(data && data.sunrise);
-  const ss = toMin(data && data.sunset);
-  const nn = toMin(data && data.sun_noon);
-  const mrRaw = pickMoonEventRaw(data && data.moon_rise_today, data && data.moon_rise);
-  const msRaw = pickMoonEventRaw(data && data.moon_set_today, data && data.moon_set);
-  const mr = toMin(mrRaw);
-  const ms = toMin(msRaw);
-  riseEl.textContent = fmtSun(data && data.sunrise);
-  noonEl.textContent = fmtSun(data && data.sun_noon);
-  setEl.textContent = fmtSun(data && data.sunset);
-  moonRiseEl.textContent = fmtSun(mrRaw);
-  moonSetEl.textContent = fmtSun(msRaw);
-  placeLabel(riseEl, sr, 360);
-  placeLabel(noonEl, Number.isFinite(nn) ? nn : 720, 720);
-  placeLabel(setEl, ss, 1080);
-  placeLabel(moonRiseEl, mr, 390);
-  placeLabel(moonSetEl, ms, 1050);
-  const padX = 8, padY = 2;
-  const w = c.width - padX*2, h = c.height - padY*2;
-  const yBase = padY + (h * 0.54);
-  ctx.fillStyle = '#dff1ff';
-  ctx.fillRect(padX, padY, w, yBase - padY);
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(padX, yBase, w, (c.height - padY) - yBase);
-  ctx.strokeStyle = '#8fa4b3';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(padX, yBase);
-  ctx.lineTo(c.width - padX, yBase);
-  ctx.stroke();
-  const sunPoints = pointList(data && data.sun_points);
-  const moonPoints = pointList(data && data.moon_points);
-  const allElevs = sunPoints.concat(moonPoints).map((p) => p.e).filter((v) => Number.isFinite(v));
-  const maxElev = Math.max(20, ...allElevs.filter((v) => v > 0));
-  const minElev = Math.min(-18, ...allElevs.filter((v) => v < 0));
-  const abovePx = Math.max(1, yBase - padY - 2);
-  const belowPx = Math.max(1, (c.height - padY) - yBase - 2);
-  const yForElev = makeSmoothSkyYMapper(yBase, padY + 2, c.height - padY - 2, maxElev, minElev);
-  const xForMin = (m) => padX + ((Math.max(0, Math.min(1440, m)) / 1440) * w);
-  const curveHermite = (t, y0, s0, y1, s1, span) => {
-    const tt = Math.max(0, Math.min(1, t));
-    const t2 = tt * tt;
-    const t3 = t2 * tt;
-    return ((2 * t3 - 3 * t2 + 1) * y0) + ((t3 - 2 * t2 + tt) * span * s0) + ((-2 * t3 + 3 * t2) * y1) + ((t3 - t2) * span * s1);
-  };
-  const buildSunCurveKeys = () => {
-    if (!data || !data.ok || !Number.isFinite(sr) || !Number.isFinite(ss) || sr >= ss) return [];
-    const peakMin = Number.isFinite(nn) ? Math.max(sr + 1, Math.min(ss - 1, nn)) : ((sr + ss) / 2);
-    const prevSunset = ss - 1440;
-    const nextSunrise = sr + 1440;
-    const prevTrough = prevSunset + ((sr - prevSunset) / 2);
-    const nextTrough = ss + ((nextSunrise - ss) / 2);
-    const topY = yBase - abovePx;
-    const bottomY = yBase + belowPx;
-    const riseSlope = -Math.min((abovePx * Math.PI) / (2 * Math.max(1, peakMin - sr)), (belowPx * Math.PI) / (2 * Math.max(1, sr - prevTrough)));
-    const setSlope = Math.min((abovePx * Math.PI) / (2 * Math.max(1, ss - peakMin)), (belowPx * Math.PI) / (2 * Math.max(1, nextTrough - ss)));
-    return [
-      {m: prevSunset, y: yBase, s: setSlope},
-      {m: prevTrough, y: bottomY, s: 0},
-      {m: sr, y: yBase, s: riseSlope},
-      {m: peakMin, y: topY, s: 0},
-      {m: ss, y: yBase, s: setSlope},
-      {m: nextTrough, y: bottomY, s: 0},
-      {m: nextSunrise, y: yBase, s: riseSlope},
-    ];
-  };
-  const sunKeys = buildSunCurveKeys();
-  const sunYForMin = (m) => {
-    if (!sunKeys.length) return yBase;
-    const minuteRaw = Number(m);
-    const minute = Number.isFinite(minuteRaw) ? Math.max(0, Math.min(1440, minuteRaw)) : 0;
-    if (minute <= sunKeys[0].m) return sunKeys[0].y;
-    for (let i = 0; i < sunKeys.length - 1; i++) {
-      const a = sunKeys[i];
-      const b = sunKeys[i + 1];
-      if (minute <= b.m) {
-        const span = Math.max(1, b.m - a.m);
-        return curveHermite((minute - a.m) / span, a.y, a.s, b.y, b.s, span);
-      }
-    }
-    return sunKeys[sunKeys.length - 1].y;
-  };
-  const buildSunDisplayPoints = () => {
-    if (!sunKeys.length) return [];
-    const built = [];
-    for (let m = 0; m <= 1440; m += 5) {
-      built.push({m, y: sunYForMin(m)});
-    }
-    return built;
-  };
-  const smoothSampledElevationPath = (pts, stepMin) => {
-    const sorted = Array.isArray(pts) ? pts.filter((p) => Number.isFinite(p.m) && Number.isFinite(p.e)).sort((a,b) => a.m - b.m) : [];
-    if (sorted.length < 2) return [];
-    const step = Math.max(1, Number(stepMin) || 5);
-    const yVals = sorted.map((p) => yForElev(p.e));
-    const slopeAt = (idx) => {
-      if (idx > 0 && idx < sorted.length - 1) {
-        const dyPrev = yVals[idx] - yVals[idx - 1];
-        const dyNext = yVals[idx + 1] - yVals[idx];
-        if ((dyPrev < 0 && dyNext > 0) || (dyPrev > 0 && dyNext < 0)) return 0;
-      }
-      const prev = sorted[Math.max(0, idx - 1)];
-      const next = sorted[Math.min(sorted.length - 1, idx + 1)];
-      const span = Math.max(1, next.m - prev.m);
-      return ((yVals[Math.min(sorted.length - 1, idx + 1)] - yVals[Math.max(0, idx - 1)]) / span) * 0.65;
-    };
-    const slopes = sorted.map((_p, idx) => slopeAt(idx));
-    const built = [];
-    for (let i = 0; i < sorted.length - 1; i++) {
-      const a = sorted[i];
-      const b = sorted[i + 1];
-      const span = Math.max(1, b.m - a.m);
-      const start = i === 0 ? a.m : Math.ceil(a.m / step) * step;
-      const end = b.m;
-      for (let m = start; m < end; m += step) {
-        const t = (m - a.m) / span;
-        built.push({m, y: curveHermite(t, yVals[i], slopes[i], yVals[i + 1], slopes[i + 1], span)});
-      }
-    }
-    const last = sorted[sorted.length - 1];
-    built.push({m: last.m, y: yVals[yVals.length - 1]});
-    return built;
-  };
-  const softenMoonLowerExtrema = (pts) => {
-    const sorted = (Array.isArray(pts) ? pts : []).map((p) => ({m: Number(p && p.m), y: Number(p && p.y)})).filter((p) => Number.isFinite(p.m) && Number.isFinite(p.y)).sort((a,b) => a.m - b.m);
-    if (sorted.length < 5) return sorted;
-    const rounded = sorted.map((p) => ({m: p.m, y: p.y}));
-    const lastIdx = sorted.length - 1;
-    const lowerExtrema = [];
-    for (let i = 2; i < lastIdx - 1; i++) {
-      const y = sorted[i].y;
-      if (y <= yBase + 3) continue;
-      const leftY = sorted[i - 1].y;
-      const rightY = sorted[i + 1].y;
-      if (y >= leftY && y >= rightY && (y > leftY || y > rightY)) {
-        const prevIdx = lowerExtrema.length ? lowerExtrema[lowerExtrema.length - 1] : -1;
-        if (prevIdx >= 0 && sorted[i].m - sorted[prevIdx].m < 32) {
-          if (y > sorted[prevIdx].y) lowerExtrema[lowerExtrema.length - 1] = i;
-        } else {
-          lowerExtrema.push(i);
-        }
-      }
-    }
-    lowerExtrema.forEach((idx) => {
-      const apex = sorted[idx];
-      let leftHorizon = null;
-      let rightHorizon = null;
-      for (let j = idx; j >= 0; j--) {
-        if (sorted[j].y <= yBase + 1.5) { leftHorizon = sorted[j].m; break; }
-      }
-      for (let j = idx; j <= lastIdx; j++) {
-        if (sorted[j].y <= yBase + 1.5) { rightHorizon = sorted[j].m; break; }
-      }
-      const leftRoom = Number.isFinite(leftHorizon) ? apex.m - leftHorizon : 90;
-      const rightRoom = Number.isFinite(rightHorizon) ? rightHorizon - apex.m : 90;
-      const halfWindow = Math.max(48, Math.min(420, leftRoom * 0.88, rightRoom * 0.88));
-      const leftM = Math.max(sorted[0].m, apex.m - halfWindow);
-      const rightM = Math.min(sorted[lastIdx].m, apex.m + halfWindow);
-      if (apex.m - leftM < 18 || rightM - apex.m < 18) return;
-      const leftY = interpY(sorted, leftM);
-      const rightY = interpY(sorted, rightM);
-      if (!Number.isFinite(leftY) || !Number.isFinite(rightY)) return;
-      rounded.forEach((p) => {
-        if (p.m < leftM || p.m > rightM) return;
-        if (p.m <= apex.m) {
-          const span = Math.max(1, apex.m - leftM);
-          const eased = Math.sin(((p.m - leftM) / span) * Math.PI * 0.5);
-          p.y = leftY + ((apex.y - leftY) * eased);
-        } else {
-          const span = Math.max(1, rightM - apex.m);
-          const eased = Math.cos(((p.m - apex.m) / span) * Math.PI * 0.5);
-          p.y = rightY + ((apex.y - rightY) * eased);
-        }
-      });
-    });
-    return rounded;
-  };
-  const buildMoonRiseSetDisplayPoints = () => {
-    if (!Number.isFinite(mr) || !Number.isFinite(ms) || mr === ms) return [];
-    const riseMin = mr;
-    const setMin = ms > riseMin ? ms : ms + 1440;
-    const visibleMinutes = setMin - riseMin;
-    if (visibleMinutes <= 0 || visibleMinutes >= 1440) return [];
-    const amplitude = Math.min(abovePx * 0.94, belowPx * 0.9);
-    const yAt = (minute) => {
-      const wave = Math.sin(Math.PI * (minute - riseMin) / visibleMinutes);
-      return yBase - (amplitude * wave);
-    };
-    const built = [];
-    for (let m = 0; m <= 1440; m += 2) {
-      built.push({m, y: yAt(m)});
-    }
-    return built;
-  };
-  const buildMoonDisplayPoints = () => {
-    const riseSet = buildMoonRiseSetDisplayPoints();
-    if (riseSet.length >= 2) return riseSet;
-    const sampled = smoothSampledElevationPath(moonPoints, 2);
-    if (sampled.length >= 2) return sampled;
-    return moonPoints;
-  };
-  const drawPath = (pts, color, width, dash) => {
-    if (!Array.isArray(pts) || pts.length < 2) return false;
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.setLineDash(Array.isArray(dash) ? dash : []);
-    const xy = pts.map((p) => {
-      const yRaw = Number(p && p.y);
-      const eRaw = Number(p && p.e);
-      const y = Number.isFinite(yRaw) ? yRaw : yForElev(eRaw);
-      return {x: xForMin(p && p.m), y};
-    }).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
-    if (xy.length < 2) { ctx.restore(); return false; }
-    ctx.beginPath();
-    ctx.moveTo(xy[0].x, xy[0].y);
-    const tangentAt = (idx) => {
-      const cur = xy[idx];
-      const prev = xy[Math.max(0, idx - 1)];
-      const next = xy[Math.min(xy.length - 1, idx + 1)];
-      let ty = (next.y - prev.y) * 0.38;
-      if (idx > 0 && idx < xy.length - 1) {
-        const dyPrev = cur.y - prev.y;
-        const dyNext = next.y - cur.y;
-        if ((dyPrev < 0 && dyNext > 0) || (dyPrev > 0 && dyNext < 0)) ty = 0;
-      }
-      return {x: (next.x - prev.x) * 0.38, y: ty};
-    };
-    const tangents = xy.map((_p, idx) => tangentAt(idx));
-    for (let i = 0; i < xy.length - 1; i++) {
-      const p0 = xy[i];
-      const p1 = xy[i + 1];
-      const t0 = tangents[i];
-      const t1 = tangents[i + 1];
-      ctx.bezierCurveTo(
-        p0.x + (t0.x / 3), p0.y + (t0.y / 3),
-        p1.x - (t1.x / 3), p1.y - (t1.y / 3),
-        p1.x, p1.y
-      );
-    }
-    ctx.stroke();
-    ctx.restore();
-    return true;
-  };
-  const sunDisplayPoints = buildSunDisplayPoints();
-  const moonDisplayPoints = buildMoonDisplayPoints();
-  const drewSun = drawPath(sunDisplayPoints, '#f3d34a', 2.1, []);
-  if (!drewSun && data && data.ok && Number.isFinite(sr) && Number.isFinite(ss) && sr < ss){
-    ctx.strokeStyle = '#f3d34a';
-    ctx.lineWidth = 2.1;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let m = 0; m <= 1440; m += 10){
-      const x = xForMin(m);
-      const y = sunYForMin(m);
-      if (m === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-  drawPath(moonDisplayPoints, '#69bdf2', 1.65, []);
-  const now = new Date();
-  const curMin = (now.getHours() * 60) + now.getMinutes();
-  const xNow = xForMin(curMin);
-  const sunYNow = interpY(sunDisplayPoints, curMin);
-  const yNow = Number.isFinite(sunYNow) ? sunYNow : ((Number.isFinite(sr) && Number.isFinite(ss) && sr < ss) ? sunYForMin(curMin) : yBase);
-  ctx.fillStyle = '#ffff00';
-  ctx.beginPath();
-  ctx.arc(xNow, yNow, 3.9, 0, Math.PI*2);
-  ctx.fill();
-  ctx.strokeStyle = '#ff8c00';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  const moonYNow = interpY(moonDisplayPoints, curMin);
-  if (Number.isFinite(moonYNow)){
-    const yMoonNow = moonYNow;
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,.35)';
-    ctx.shadowBlur = 2;
-    ctx.shadowOffsetY = 0.6;
-    ctx.fillStyle = '#fff8df';
-    ctx.beginPath();
-    ctx.arc(xNow, yMoonNow, 4.2, 0, Math.PI*2);
-    ctx.fill();
-    ctx.shadowColor = 'transparent';
-    ctx.strokeStyle = '#2e78a9';
-    ctx.lineWidth = 1.35;
-    ctx.stroke();
-    ctx.fillStyle = '#d9edff';
-    ctx.beginPath();
-    ctx.arc(xNow - 1.1, yMoonNow - 1.1, 1.1, 0, Math.PI*2);
-    ctx.fill();
-    ctx.restore();
-  }
-  const moonDec = Number(data && data.moon_declination);
-  const source = String((data && data.moon_position_source) || '').trim();
-  if (Number.isFinite(moonDec)) c.title = `Moon declination ${moonDec.toFixed(1)} deg${source ? ` (${source})` : ''}`; else c.removeAttribute('title');
+function drawLunarCalendarGraph(){
+  window.SensoriusSkyPositions?.drawMonth(
+    document.getElementById('sunMoon29Canvas'), document.getElementById('sunMoon29Meta'), astroData,
+  );
 }
-
-function sunMoon29IsOpen(){
-  const row = document.querySelector('.dash-top-row');
-  return !!(row && row.classList.contains('sun-moon-expanded'));
-}
-
-function sunMoon29Label(day){
-  const direct = String((day && day.label) || '').trim();
-  if (direct) return direct;
-  const raw = String((day && day.date) || '').trim();
-  const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return raw || '--';
-  const mons = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  return `${mons[Math.max(0, Math.min(11, parseInt(m[2], 10) - 1))]}${parseInt(m[3], 10)}`;
-}
-
-function drawSunMoon29Day(data){
-  const c = document.getElementById('sunMoon29Canvas');
-  const meta = document.getElementById('sunMoon29Meta');
-  if (!c || !meta) return;
-  if (typeof setAstroCardsLoading === 'function') setAstroCardsLoading(isDashboardWarmingPayload(data));
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, c.width, c.height);
-  const days = Array.isArray(data && data.position_29d) ? data.position_29d : [];
-  const padL = 30, padR = 12, padT = 8, padB = 8;
-  const graphW = Math.max(1, c.width - padL - padR);
-  const contentH = Math.max(1, c.height - padT - padB);
-  const graphH = Math.max(48, Math.round(contentH * 0.64));
-  const labelY = padT + graphH + 7;
-  const moonY = Math.min(c.height - padB - 7, labelY + 17);
-  const yBase = padT + (graphH * 0.56);
-  ctx.fillStyle = '#fff9d6';
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.fillStyle = '#dff1ff';
-  ctx.fillRect(padL, padT, graphW, Math.max(1, yBase - padT));
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(padL, yBase, graphW, Math.max(1, (padT + graphH) - yBase));
-  ctx.strokeStyle = '#8fa4b3';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(padL, yBase);
-  ctx.lineTo(c.width - padR, yBase);
-  ctx.stroke();
-  const fromSeries = (items, dayIdx) => {
-    if (!Array.isArray(items)) return [];
-    return items.map((p) => {
-      const minuteRaw = Array.isArray(p) ? p[0] : (p && p.m);
-      const elevRaw = Array.isArray(p) ? p[1] : (p && p.e);
-      const minute = Number(minuteRaw);
-      const elev = Number(elevRaw);
-      if (!Number.isFinite(minute) || !Number.isFinite(elev)) return null;
-      return { x: (dayIdx * 1440) + Math.max(0, Math.min(1440, minute)), e: elev };
-    }).filter(Boolean);
-  };
-  const sunPoints = [];
-  const moonPoints = [];
-  days.forEach((day, dayIdx) => {
-    sunPoints.push(...fromSeries(day && day.sun, dayIdx));
-    moonPoints.push(...fromSeries(day && day.moon, dayIdx));
-  });
-  const allElevs = sunPoints.concat(moonPoints).map((p) => p.e).filter((v) => Number.isFinite(v));
-  if (!days.length || !allElevs.length) {
-    meta.textContent = '29 day position data unavailable';
-    return;
-  }
-  const totalMin = Math.max(1440, days.length * 1440);
-  const maxElev = Math.max(20, ...allElevs.filter((v) => v > 0));
-  const minElev = Math.min(-18, ...allElevs.filter((v) => v < 0));
-  const xForMin = (m) => padL + ((Math.max(0, Math.min(totalMin, m)) / totalMin) * graphW);
-  const yForElev = makeSmoothSkyYMapper(yBase, padT + 2, padT + graphH - 2, maxElev, minElev);
-  const drawTinyMoonPhase = (day, cx, cy) => {
-    const rawPhase = Number(day && day.moon_phase_value);
-    if (!Number.isFinite(rawPhase)) return;
-    const phase = ((rawPhase % 28) + 28) % 28;
-    const moonPhaseCardSize = 88;
-    const r = (moonPhaseCardSize * 0.15) / 2;
-    const size = Math.max(12, Math.ceil((r * 2) + 4));
-    const x = size / 2;
-    const y = size / 2;
-    const phaseAngle = (2 * Math.PI * phase) / 28;
-    const limbStrength = Math.abs(Math.sin(phaseAngle));
-    const sx = limbStrength;
-    const sz = -Math.cos(phaseAngle);
-    const lat = Number(data && data.lat);
-    const fallbackAngle = Number.isFinite(lat) && lat < 0 ? -60 : 60;
-    const rawVisibleAngle = Number(day && day.moon_visible_angle);
-    const rotationDeg = Number.isFinite(rawVisibleAngle) ? rawVisibleAngle : fallbackAngle;
-    const phaseCanvas = document.createElement('canvas');
-    phaseCanvas.width = size;
-    phaseCanvas.height = size;
-    const phaseCtx = phaseCanvas.getContext('2d');
-    const image = phaseCtx.createImageData(size, size);
-    const pix = image.data;
-    for (let py = 0; py < size; py++) {
-      for (let px = 0; px < size; px++) {
-        const dx = (px + 0.5 - x) / r;
-        const dy = (py + 0.5 - y) / r;
-        const rr = dx * dx + dy * dy;
-        const off = (py * size + px) * 4;
-        if (rr > 1) { pix[off + 3] = 0; continue; }
-        const dz = Math.sqrt(Math.max(0, 1 - rr));
-        const dot = (dx * sx) + (dz * sz);
-        const edge = Math.max(-1, Math.min(1, dot / 0.06));
-        const blend = (edge + 1) * 0.5;
-        const litMix = Math.pow(blend, 0.82);
-        const rim = Math.pow(Math.max(0, dz), 0.65);
-        const darkR = 74, darkG = 78, darkB = 86;
-        const litR = 244, litG = 242, litB = 234;
-        pix[off + 0] = Math.round(Math.max(0, Math.min(255, darkR + ((litR - darkR) * litMix) + (rim * 8))));
-        pix[off + 1] = Math.round(Math.max(0, Math.min(255, darkG + ((litG - darkG) * litMix) + (rim * 7))));
-        pix[off + 2] = Math.round(Math.max(0, Math.min(255, darkB + ((litB - darkB) * litMix) + (rim * 5))));
-        pix[off + 3] = 255;
-      }
-    }
-    phaseCtx.putImageData(image, 0, 0);
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate((rotationDeg * Math.PI) / 180);
-    ctx.drawImage(phaseCanvas, -x, -y);
-    ctx.restore();
-    ctx.strokeStyle = '#58524a';
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-  };
-  ctx.save();
-  ctx.strokeStyle = 'rgba(39, 49, 58, 0.22)';
-  ctx.fillStyle = '#27313a';
-  ctx.font = '9px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.textBaseline = 'top';
-  for (let i = 0; i <= days.length; i++) {
-    const x = xForMin(i * 1440);
-    ctx.beginPath();
-    ctx.moveTo(x, padT);
-    ctx.lineTo(x, c.height - padB);
-    ctx.stroke();
-    if (i > 0 && i < days.length) {
-      const label = sunMoon29Label(days[i]);
-      ctx.textAlign = i === 0 ? 'left' : 'center';
-      ctx.fillText(label, i === 0 ? x + 2 : x, labelY);
-    }
-  }
-  ctx.restore();
-  days.forEach((day, dayIdx) => {
-    drawTinyMoonPhase(day, xForMin((dayIdx * 1440) + 720), moonY);
-  });
-  const drawPath = (pts, color, width) => {
-    if (!Array.isArray(pts) || pts.length < 2) return;
-    const sorted = pts.slice().sort((a, b) => a.x - b.x);
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    const xy = sorted.map((p) => ({x: xForMin(p.x), y: yForElev(p.e)})).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
-    if (xy.length < 2) { ctx.restore(); return; }
-    ctx.moveTo(xy[0].x, xy[0].y);
-    for (let i = 1; i < xy.length - 1; i++) {
-      const p = xy[i];
-      const next = xy[i + 1];
-      const midX = (p.x + next.x) / 2;
-      const midY = (p.y + next.y) / 2;
-      ctx.quadraticCurveTo(p.x, p.y, midX, midY);
-    }
-    const last = xy[xy.length - 1];
-    const prev = xy[xy.length - 2];
-    ctx.quadraticCurveTo(prev.x, prev.y, last.x, last.y);
-    ctx.stroke();
-    ctx.restore();
-  };
-  drawPath(sunPoints, '#f3d34a', 1.55);
-  drawPath(moonPoints, '#69bdf2', 1.35);
-  ctx.save();
-  ctx.font = '10px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#8d7115';
-  ctx.fillText('Sun', c.width - padR - 42, padT + 4);
-  ctx.fillStyle = '#2e78a9';
-  ctx.fillText('Moon', c.width - padR - 4, padT + 4);
-  ctx.restore();
-  const firstLabel = sunMoon29Label(days[0]);
-  const lastLabel = sunMoon29Label(days[days.length - 1]);
-  meta.textContent = `${firstLabel} - ${lastLabel}`;
-}
-
-function openSunMoon29Day(){
-  const row = document.querySelector('.dash-top-row');
-  const overlay = document.getElementById('sunMoon29Overlay');
-  if (!row || !overlay) return;
-  row.classList.add('sun-moon-expanded');
-  overlay.setAttribute('aria-hidden', 'false');
-  drawSunMoon29Day(astroData);
-  const card = document.getElementById('sunMoon29Card');
-  try { if (card) card.focus({ preventScroll: true }); } catch (_) { if (card) card.focus(); }
-}
-
-function closeSunMoon29Day(){
-  const row = document.querySelector('.dash-top-row');
-  const overlay = document.getElementById('sunMoon29Overlay');
-  if (row) row.classList.remove('sun-moon-expanded');
-  if (overlay) overlay.setAttribute('aria-hidden', 'true');
-}
-
-window.openSunMoon29Day = openSunMoon29Day;
-window.closeSunMoon29Day = closeSunMoon29Day;
 
 function caelusMoonIsOpen(){
   const overlay = document.getElementById('caelusMoonOverlay');
@@ -831,6 +241,7 @@ function renderCaelusPhaseSide(containerId, title, phases){
 function renderCaelusMoonPopup(moon){
   if (!moon || typeof moon !== 'object') return;
   window.caelusMoonPopupData = moon;
+  updateAstronomyDates(astroData);
   renderCaelusPhaseSide('caelusPreviousPhases', 'Previous phases', moon.previous_phases);
   renderCaelusPhaseSide('caelusUpcomingPhases', 'Upcoming phases', moon.upcoming_phases);
   const currentCanvas = document.getElementById('caelusCurrentMoonDisk');
@@ -874,6 +285,8 @@ async function openCaelusMoonPhases(){
   if (!overlay || !dialog) return;
   overlay.classList.add('is-open');
   overlay.setAttribute('aria-hidden', 'false');
+  dialog.scrollTop = 0;
+  drawLunarCalendarGraph();
   setCaelusMoonText('caelusMoonStatus', 'Loading observer-local Moon phases…');
   try { if (dialog) dialog.focus({preventScroll:true}); } catch (_) { dialog.focus(); }
   try {
@@ -891,6 +304,8 @@ function closeCaelusMoonPhases(){
 }
 window.openCaelusMoonPhases = openCaelusMoonPhases;
 window.closeCaelusMoonPhases = closeCaelusMoonPhases;
+window.openSunMoon29Day = openCaelusMoonPhases;
+window.closeSunMoon29Day = closeCaelusMoonPhases;
 document.addEventListener('DOMContentLoaded', function(){ refreshCaelusAstronomy().catch((error) => console.error('Failed to load eclipse information', error)); });
 
 document.addEventListener('click', function(ev){
@@ -901,47 +316,16 @@ document.addEventListener('click', function(ev){
     closeCaelusMoonPhases();
     return;
   }
-  const closeCard = target.closest('#sunMoon29Card');
-  if (closeCard) {
-    ev.preventDefault();
-    ev.stopPropagation();
-    closeSunMoon29Day();
-    return;
-  }
   if (target.closest('#moonCalendarBtn')) {
     ev.preventDefault();
     openCaelusMoonPhases();
-    return;
-  }
-  if (target.closest('.at-a-glance-order-controls')) return;
-  if (target.closest('#sunBox')) {
-    ev.preventDefault();
-    openSunMoon29Day();
   }
 });
 
 document.addEventListener('keydown', function(ev){
-  const target = ev.target instanceof Element ? ev.target : null;
   if (ev.key === 'Escape' && caelusMoonIsOpen()) {
     ev.preventDefault();
     closeCaelusMoonPhases();
-    return;
-  }
-  if (ev.key === 'Escape' && sunMoon29IsOpen()) {
-    ev.preventDefault();
-    closeSunMoon29Day();
-    return;
-  }
-  if (!target || (ev.key !== 'Enter' && ev.key !== ' ')) return;
-  if (target.closest('#sunMoon29Card')) {
-    ev.preventDefault();
-    closeSunMoon29Day();
-    return;
-  }
-  if (target.closest('.at-a-glance-order-controls')) return;
-  if (target.closest('#sunBox')) {
-    ev.preventDefault();
-    openSunMoon29Day();
   }
 });
 function getMoonViewMode(){
@@ -1661,7 +1045,8 @@ function drawBiodynamic(data){
   applyBiodynamicTextContrast([titleEl, signEl, elementEl, dateEl, windowEl, daylightEl, upcomingEl], mainTextColor, mainTextGradient);
   dateEl.textContent = fmtIsoDate(cur.timestamp);
   windowEl.textContent = buildBiodynamicWindowText(data, cur.timestamp, cur);
-  daylightEl.textContent = '';
+  const localDay = findBiodynamicDay(data, cur.timestamp);
+  daylightEl.textContent = `${tr('Sunrise')} - ${fmtHm(localDay?.sunrise)}  ${tr('Sunset')} - ${fmtHm(localDay?.sunset)}`;
   upcomingEl.textContent = '';
 }
 
@@ -2005,7 +1390,6 @@ window.openBiodynamicCalendarModal = async function(){
   }
 };
 document.addEventListener('DOMContentLoaded',()=>{
-  if (typeof drawSunPath === 'function') drawSunPath(astroData);
   if (typeof drawMoonPhase === 'function') drawMoonPhase(astroData);
   if (typeof drawBiodynamic === 'function') drawBiodynamic(biodynamicData);
   if (weatherForecastEnabled && typeof loadWeatherForecast === 'function') {
@@ -5515,7 +4899,7 @@ function setDashboardCardLoading(cardId, isLoading){
   card.setAttribute('aria-busy', isLoading ? 'true' : 'false');
 }
 function setAstroCardsLoading(isLoading){
-  ['moonBox','sunBox','sunMoon29Card'].forEach((id) => setDashboardCardLoading(id, isLoading));
+  setDashboardCardLoading('moonBox', isLoading);
 }
 function setBiodynamicCardLoading(isLoading){
   setDashboardCardLoading('bioBox', isLoading);
@@ -5529,9 +4913,8 @@ function applyAstroPayloadIfStable(payload){
   if (!payload.ok && astroData && astroData.ok && !payload.reason && !payload.cache_status) return;
   if (!warming) { delete astroData.reason; delete astroData.cache_status; }
   Object.assign(astroData, payload);
-  if (typeof drawSunPath === 'function') drawSunPath(astroData);
   if (typeof drawMoonPhase === 'function') drawMoonPhase(astroData);
-  if (typeof drawSunMoon29Day === 'function' && sunMoon29IsOpen()) drawSunMoon29Day(astroData);
+  if (caelusMoonIsOpen()) drawLunarCalendarGraph();
 }
 function applyBiodynamicPayloadIfStable(payload){
   if (!payload || typeof payload !== 'object') return;
@@ -5735,7 +5118,6 @@ window.onload = function() {
   }
   setInterval(updateLocalTime, 1000);
   setInterval(tickSwitchCountdowns, 1000);
-  setInterval(function(){ if (typeof drawSunPath === 'function') drawSunPath(astroData); if (typeof drawSunMoon29Day === 'function' && sunMoon29IsOpen()) drawSunMoon29Day(astroData); }, 60000);
   setInterval(function(){ if (typeof drawMoonPhase === 'function') drawMoonPhase(astroData); }, 3600000);
   setInterval(function(){ if (typeof drawBiodynamic === 'function') drawBiodynamic(biodynamicData); }, 60000);
   setInterval(checkAndRetryIfNoGauges, 60000);

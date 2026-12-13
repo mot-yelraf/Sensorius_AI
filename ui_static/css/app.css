@@ -233,27 +233,6 @@ body.dashboard-page .settings-title-close{
   color:var(--dashboard-card-text);
 }
 
-.dash-theme-trigger{
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  align-self:center;
-  width:auto;
-  min-width:118px;
-  margin-top:auto;
-  padding:.4rem .8rem;
-  border:1px solid var(--dashboard-card-border);
-  border-radius:999px;
-  background:var(--dashboard-card-bg);
-  color:var(--dashboard-card-text);
-  font-size:.7rem;
-  font-weight:800;
-  letter-spacing:.03em;
-  text-transform:uppercase;
-  cursor:pointer;
-}
-.dash-theme-trigger:hover,
-.dash-theme-trigger:focus-visible{filter:brightness(.96);outline:2px solid var(--dashboard-card-border);outline-offset:2px}
 body.dashboard-theme-preview-mode{overflow:hidden}
 body.dashboard-theme-preview-mode .dashboard-content{opacity:0;pointer-events:none;user-select:none}
 .dashboard-theme-view[hidden]{display:none}
@@ -353,11 +332,17 @@ body.dashboard-theme-preview-mode .dashboard-content{opacity:0;pointer-events:no
   padding:1rem;
 }
 
+.dashboard-brand{
+  position:relative;
+  width:var(--dashboard-header-width);
+  margin:5px auto;
+}
+
 body.dashboard-page #sensor_header{
   display:flex;
   align-items:center;
   justify-content:center;
-  margin:5px auto;
+  margin:0;
   padding:0;
   background:none;
   border:0;
@@ -385,37 +370,56 @@ body.dashboard-page #sensor_header{
 .dashboard-header-actions{
   display:flex;
   justify-content:center;
-  gap:12px;
-  margin-bottom:5px;
+  gap:8px;
+  width:var(--dashboard-header-width);
+  margin:0 auto;
 }
 .dashboard-header-action{
   display:inline-flex;
   align-items:center;
   justify-content:center;
-  flex:0 0 56px;
-  height:44px;
+  flex:0 0 44px;
+  height:36px;
   box-sizing:border-box;
+  padding:0;
   border:1px solid var(--dashboard-card-border);
   border-radius:999px;
   background:var(--dashboard-card-bg);
   color:var(--dashboard-card-text);
   text-decoration:none;
   font-size:1.2rem;
-}
-.dashboard-announcements{
-  padding:0;
   cursor:pointer;
 }
 .dashboard-header-action:hover{filter:brightness(.95)}
 .dashboard-header-action:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .dashboard-announcements:disabled{cursor:default;filter:grayscale(1);opacity:.55}
 
+.dashboard-location-form{
+  position:absolute;
+  inset-inline:12px;
+  /* The artwork's title and credit occupy the bottom edge. */
+  bottom:14%;
+  margin:0;
+}
+.dashboard-location-form select{
+  display:block;
+  width:100%;
+  box-sizing:border-box;
+  height:28px;
+  padding:0 8px;
+  border:1px solid var(--dashboard-card-border);
+  border-radius:6px;
+  background:var(--dashboard-card-bg);
+  color:var(--dashboard-card-text);
+  font-size:16px;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
 @media (max-width:760px){
   /* Match the moon card's 206px content, padding, and border. */
   body.dashboard-page{--dashboard-header-width:calc(206px + 1.1rem + 2px)}
   body.dashboard-page #moonBox{width:var(--dashboard-header-width);margin-inline:auto}
-  .dashboard-header-actions{gap:8px}
-  .dashboard-header-action{flex-shrink:1;min-width:32px}
 }
 
 /* Each sensor’s row of metrics */
@@ -1724,7 +1728,7 @@ select.op-select{ max-width:80px; width:100%; }
 }
 .at-a-glance-order-controls button:disabled{cursor:default;opacity:.35;}
 .at-a-glance-order-controls button:focus-visible{outline:2px solid currentColor;outline-offset:1px;}
-#moonBox,#sunBox{--at-a-glance-arrow-color:#27313a;}
+#moonBox{--at-a-glance-arrow-color:#27313a;}
 .dash-top-row .astro-box .dashboard-card-spinner{right:1.5rem;}
 .dash-top-row .moon-view-toggle{margin-right:12px;}
 

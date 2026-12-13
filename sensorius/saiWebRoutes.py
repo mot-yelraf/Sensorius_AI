@@ -1502,12 +1502,17 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             if resolved_altitude is not None:
                 obs.elevation = resolved_altitude
 
-            sun_map = _astral_sun(obs, date=now_local.date(), tzinfo=tzinfo)
-            sunrise = sun_map.get("sunrise")
-            sunset = sun_map.get("sunset")
-            noon = sun_map.get("noon")
-            if not isinstance(sunrise, datetime) or not isinstance(sunset, datetime):
-                return out
+            try:
+                sun_map = _astral_sun(obs, date=now_local.date(), tzinfo=tzinfo)
+            except ValueError:
+                from astral.sun import noon as solar_noon, sunrise as solar_rise, sunset as solar_set
+
+                sun_map = {}
+                for name, event in (("sunrise", solar_rise), ("sunset", solar_set), ("noon", solar_noon)):
+                    try:
+                        sun_map[name] = event(obs, date=now_local.date(), tzinfo=tzinfo)
+                    except ValueError:
+                        continue
 
             day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
             pts: list[dict[str, object]] = []
@@ -1854,9 +1859,9 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                     "lat": round(float(resolved_lat), 6),
                     "lon": round(float(resolved_lon), 6),
                     "tz": resolved_tz,
-                    "sunrise": sunrise.strftime("%H:%M"),
-                    "sunset": sunset.strftime("%H:%M"),
-                    "sun_noon": noon.strftime("%H:%M") if isinstance(noon, datetime) else "",
+                    "sunrise": sun_map["sunrise"].strftime("%H:%M") if "sunrise" in sun_map else "",
+                    "sunset": sun_map["sunset"].strftime("%H:%M") if "sunset" in sun_map else "",
+                    "sun_noon": sun_map["noon"].strftime("%H:%M") if "noon" in sun_map else "",
                     "sun_points": pts,
                     "moon_points": moon_points,
                     "moon_phase_value": round(moon_val, 2),
@@ -4594,6 +4599,15 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         if service is None or not service.dismiss_alert(alert_id):
             return JSONResponse({"ok": False}, status_code=404)
         return JSONResponse({"ok": True})
+
+    @router.get("/api/sky-positions", response_class=JSONResponse)
+    async def api_sky_positions():
+        payload = await _get_cached_astro_payload_async()
+        keys = (
+            "ok", "lat", "tz", "sunrise", "sun_noon", "sunset", "moon_rise_today", "moon_set_today",
+            "sun_points", "moon_points", "position_29d",
+        )
+        return JSONResponse({key: payload[key] for key in keys if key in payload})
 
     @router.get("/api/weather-forecast", response_class=JSONResponse)
     async def api_weather_forecast(

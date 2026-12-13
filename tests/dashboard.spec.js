@@ -67,7 +67,7 @@ test('renders the Sensorius dashboard and expands additional metrics', async ({ 
   expect(response?.ok()).toBeTruthy();
   await expect(page).toHaveTitle(/Sensorius/i);
   await expect(page.locator('#update_time')).toHaveText(/^[A-Za-z]{3}, \d{2}\/\d{2}\/\d{4}, /);
-  for (const id of ['moonDateLine', 'sunDateLine', 'forecastDateLine']) {
+  for (const id of ['moonDateLine', 'forecastDateLine']) {
     await expect(page.locator(`#${id}`)).toHaveText(/^[A-Za-z]+, [A-Za-z]+ \d{1,2}$/);
   }
 
@@ -128,7 +128,11 @@ test('keeps the header image above sensors after moving the bottom sensor up', a
   expect(imageBox.y + imageBox.height).toBeLessThanOrEqual(sensorTop);
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
-    const brandBox = await image.boundingBox();
+    const brand = page.locator('.dashboard-brand');
+    await brand.scrollIntoViewIfNeeded();
+    const [brandBox, selector] = await brand.evaluate(element => {
+      return [...element.querySelectorAll('.dashboard-brand-image, select')].map(child => child.getBoundingClientRect().toJSON());
+    });
     const moonBox = await page.locator('#moonBox').boundingBox();
     expect(brandBox.width).toBeCloseTo(moonBox.width, 1);
     const clock = page.locator('#update_time');
@@ -149,17 +153,51 @@ test('keeps the header image above sensors after moving the bottom sensor up', a
       const { top, left, right } = button.getBoundingClientRect();
       return { label: button.getAttribute('aria-label'), top, left, right };
     }));
-    expect(row.map(({ label }) => label)).toEqual(['Open General Settings', 'Full Screen Graphs', 'Play announcements']);
+    expect(row.map(({ label }) => label)).toEqual([
+      'Open General Settings', 'Full Screen Graphs', 'Play announcements', 'Preview Sensorius dashboard themes',
+    ]);
     for (const action of row) {
       expect(action.top).toBeGreaterThanOrEqual(brandBox.y + brandBox.height);
       expect(action.top).toBeCloseTo(row[0].top, 0);
+      expect(action.left).toBeGreaterThanOrEqual(brandBox.x);
+      expect(action.right).toBeLessThanOrEqual(brandBox.x + brandBox.width);
     }
-    expect(row[0].right).toBeLessThan(row[1].left);
-    expect(row[1].right).toBeLessThan(row[2].left);
-    expect((row[0].left + row[2].right) / 2).toBeCloseTo(brandBox.x + brandBox.width / 2, 0);
-    await page.screenshot({ path: test.info().outputPath(`dashboard-${width}.png`) });
+    for (const [index, action] of row.entries()) {
+      if (index) expect(row[index - 1].right).toBeLessThan(action.left);
+    }
+    expect((row[0].left + row[3].right) / 2).toBeCloseTo(brandBox.x + brandBox.width / 2, 0);
+    await expect(actions.locator('#dashboardThemeBtn img')).toHaveJSProperty('naturalWidth', 88);
+    expect(selector.y).toBeGreaterThan(brandBox.y + brandBox.height / 2);
+    expect(selector.height).toBeLessThanOrEqual(28);
+    const titleSpace = brandBox.y + brandBox.height - selector.y - selector.height;
+    expect(titleSpace).toBeGreaterThanOrEqual(brandBox.height * 0.12);
+    expect(titleSpace).toBeLessThanOrEqual(brandBox.height * 0.18);
+    expect(selector.x).toBeGreaterThan(brandBox.x);
+    expect(selector.x + selector.width).toBeLessThan(brandBox.x + brandBox.width);
+    await brand.screenshot({ path: test.info().outputPath(`dashboard-brand-${width}.png`) });
   }
 
+});
+
+test('the header location selector submits the dashboard location filter', async ({ page }) => {
+  await page.goto('/?documentation=true');
+  const selector = page.getByRole('combobox', { name: 'Location', exact: true });
+  await expect(selector).toHaveValue('All');
+  await expect(page.locator('.dash-top-row select[name="sensor_id"]')).toHaveCount(0);
+  const submitted = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return request.isNavigationRequest() && url.pathname === '/' && url.searchParams.has('sensor_id');
+  });
+  await selector.selectOption({ label: 'Greenhouse' });
+  expect(new URL((await submitted).url()).searchParams.get('sensor_id')).toBe('loc:Greenhouse');
+});
+
+test('the visible part of the Sensorius graphic still refreshes the dashboard', async ({ page }) => {
+  await page.goto('/?documentation=true', { waitUntil: 'domcontentloaded' });
+  const refresh = page.getByRole('button', { name: 'Refresh Sensorius AI' });
+  const navigation = page.waitForRequest(request => request.isNavigationRequest() && request.url() === page.url());
+  await refresh.click({ position: { x: 24, y: 24 } });
+  await navigation;
 });
 
 test('shares and persists the Lunar Calendar view mode', async ({ page }) => {
@@ -255,24 +293,43 @@ test('clears stale eclipse details at the next station-local midnight', async ({
   await expect(page.locator('#moonEclipse24h')).toBeHidden();
 });
 
-test('opens the 29 day Sun/Moon graph from an aligned tile button', async ({ page }) => {
+test('shows the 29 day Sun and Moon graph below the Lunar Calendar', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-10T02:00:00Z'));
+  const astroData = {
+    ok: true, tz: 'America/Denver', position_29d: [{ label: 'Sep9', sun: [[0, -40], [720, 53], [1440, -40]],
+      moon: [[0, 40], [720, -30], [1440, 40]], moon_phase_value: 16 }],
+  };
+  await page.route('**/', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: replaceDashboardConfig(await response.text(), { astroData }) });
+  });
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-
-  const graphButton = page.locator('#sunMoon29Btn');
-  const lunarButton = page.locator('#moonCalendarBtn');
-  await expect(graphButton).toBeVisible();
-  await expect(graphButton).toHaveText('29 Day Graph');
-
-  const chartBox = await page.locator('#sunPathCanvas').boundingBox();
-  expect(chartBox?.height).toBeCloseTo(86.4, 1);
-
-  const graphButtonBox = await graphButton.boundingBox();
-  const lunarButtonBox = await lunarButton.boundingBox();
-  expect(Math.abs((graphButtonBox?.y || 0) - (lunarButtonBox?.y || 0))).toBeLessThanOrEqual(2);
-
-  await graphButton.click();
-  await expect(page.locator('#sunMoon29Overlay')).toBeVisible();
-  await expect(page.locator('#sunMoon29Overlay')).toHaveAttribute('aria-hidden', 'false');
+  await expect(page.locator('.dash-top-row > .astro-box')).toHaveCount(3);
+  await expect(page.locator('#sunBox')).toHaveCount(0);
+  const lunarButton = page.getByRole('button', { name: 'Open Lunar Calendar', exact: true });
+  await lunarButton.click();
+  const dialog = page.getByRole('dialog', { name: 'Lunar Calendar' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('#caelusMoonDate')).toHaveText('September 9');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const layout = await dialog.evaluate(element => {
+      const box = selector => element.querySelector(selector).getBoundingClientRect().toJSON();
+      return { header: box('header'), date: box('#caelusMoonDate'),
+        modes: box('.caelus-moon-view-toggle'), close: box('#caelusMoonClose') };
+    });
+    expect(layout.date.x + layout.date.width / 2).toBeCloseTo(layout.header.x + layout.header.width / 2, 0);
+    expect(layout.modes.right).toBeLessThan(layout.close.left);
+    expect(layout.close.left - layout.modes.right).toBeLessThan(16);
+    expect(layout.modes.y + layout.modes.height / 2).toBeCloseTo(layout.close.y + layout.close.height / 2, 0);
+  }
+  const chart = dialog.getByRole('img', { name: '29 day Sun and Moon position and Moon phase chart' });
+  await expect(chart).toBeVisible();
+  await expect(dialog.locator('#sunMoon29Meta')).toHaveText('Sep9 - Sep9');
+  expect((await chart.boundingBox()).y).toBeGreaterThan((await dialog.locator('.caelus-lunar-layout').boundingBox()).y);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(lunarButton).toBeFocused();
 });
 
 test('renders the integrated Biodynamic Calendar and exercises its user workflows', async ({ page }) => {
@@ -329,6 +386,11 @@ test('renders the integrated Biodynamic Calendar and exercises its user workflow
   await expect(page.locator('#monthLabel')).toHaveText('September 2026');
   await expect(page.locator('#cosmicAttributesTitle')).toHaveText('Moon Attributes - September 15');
   await expect(page.locator('#planetaryAspectsTitle')).toHaveText('Planetary Aspects - September 15');
+  for (const id of ['cosmicAttributesTitle', 'planetaryAspectsTitle']) {
+    const title = page.locator(`#${id}`);
+    await expect(title).toHaveCSS('text-align', 'left');
+    await expect(title.locator('..')).toHaveCSS('justify-content', 'flex-start');
+  }
   await page.locator('#calendar [data-date="2026-09-15"]').click();
   await expect(page.locator('#dailySummary')).toContainText('tend roots');
   await expect(page.locator('#summaryLine')).toHaveText('Taurus Moon | Earth / Root | 12:00 AM to 12:00 AM');
@@ -437,7 +499,6 @@ test('refreshes warming Sun and Moon data while a dashboard image is still loadi
     expect(await page.evaluate(() => document.readyState)).toBe('interactive');
     await expect.poll(() => extrasRequests, { timeout: 4000 }).toBeGreaterThan(0);
     await expect(page.locator('#moonBox')).toHaveAttribute('aria-busy', 'false');
-    await expect(page.locator('#sunBox')).toHaveAttribute('aria-busy', 'false');
     await expect(page.locator('#moonBox')).not.toContainText('Moon data unavailable');
     expect(await page.evaluate(() => document.readyState)).toBe('interactive');
   } finally {
@@ -489,7 +550,6 @@ for (const initialResponse of ['warming', 'failed', 'missing', 'stalled']) {
       await page.goto('/', { waitUntil: 'domcontentloaded' });
       await expect(page.locator('#moonBox')).toHaveAttribute('aria-busy', 'true');
       await expect(page.locator('#moonBox')).toHaveAttribute('aria-busy', 'false', { timeout: 20000 });
-      await expect(page.locator('#sunBox')).toHaveAttribute('aria-busy', 'false');
       await expect(page.locator('#moonBox')).not.toContainText('Moon data unavailable');
       expect(extrasRequests).toBe(3);
       expect(pageRequests).toBe(1);
