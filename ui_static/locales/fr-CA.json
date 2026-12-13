@@ -675,5 +675,6 @@
   "{plant} (estimated stage: {stage}). {alignment}": "{plant} (stade estimé : {stage}). {alignment}",
   "{plant} has an expected harvest {when}. Check ripeness before picking.": "La récolte de {plant} est prévue {when}. Vérifiez la maturité avant la cueillette.",
   "{plant} reaches its expected harvest date on the selected day. Check ripeness before picking. {alignment}": "Le jour sélectionné correspond à la date de récolte prévue pour {plant}. Vérifiez la maturité avant la cueillette. {alignment}",
-  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "Donnez la priorité à l’état réel des plantes, à l’irrigation, à la météo et à la pression des maladies avant de suivre le calendrier."
+  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "Donnez la priorité à l’état réel des plantes, à l’irrigation, à la météo et à la pression des maladies avant de suivre le calendrier.",
+  "{duration} of daylight": "{duration} de lumière du jour"
 }

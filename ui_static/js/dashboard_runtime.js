@@ -118,8 +118,14 @@ let __lastBiodynamicMinuteKey = '';
 let __lastAstronomyDateKey = '';
 function astronomyLocalDateKey(now) {
   const timezoneName = String((window.caelusMoonPopupData && window.caelusMoonPopupData.timezone) || (astroData && (astroData.timezone || astroData.tz)) || '').trim();
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: timezoneName || undefined, year:'numeric', month:'2-digit', day:'2-digit' }).format(now); }
-  catch (_) { return `${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()}`; }
+  const options = { timeZone: timezoneName || undefined, year:'numeric', month:'2-digit', day:'2-digit' };
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', options).formatToParts(now);
+    const date = Object.fromEntries(parts.map(({type, value}) => [type, value]));
+    return `${date.year}-${date.month}-${date.day}`;
+  } catch (_) {
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
 }
 function updateAstronomyDates(data){
   const timezoneName = String((data && (data.timezone || data.tz)) || (window.__weatherForecastPayload && window.__weatherForecastPayload.location && window.__weatherForecastPayload.location.timezone) || (biodynamicData && biodynamicData.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
@@ -167,8 +173,22 @@ function pickMoonEventRaw(sameDay, nearest){
   return typeof nearest === 'string' ? nearest.trim() : '';
 }
 function drawLunarCalendarGraph(){
+  const moon = window.caelusMoonPopupData;
+  const snapshots = new Map();
+  if (moon) {
+    for (const phases of [moon.previous_phases, moon.upcoming_phases]) {
+      if (!Array.isArray(phases)) continue;
+      for (const phase of phases) {
+        if (phase.representative_date && Number.isFinite(phase.illumination)) snapshots.set(phase.representative_date, phase);
+      }
+    }
+    const observedAt = new Date(moon.updated_at);
+    if (Number.isFinite(observedAt.getTime()) && Number.isFinite(moon.bright_limb_angle) && Number.isFinite(moon.illumination)) {
+      snapshots.set(astronomyLocalDateKey(observedAt), moon);
+    }
+  }
   window.SensoriusSkyPositions?.drawMonth(
-    document.getElementById('sunMoon29Canvas'), document.getElementById('sunMoon29Meta'), astroData,
+    document.getElementById('sunMoon29Canvas'), document.getElementById('sunMoon29Meta'), astroData, getMoonViewMode(), snapshots,
   );
 }
 
@@ -263,6 +283,7 @@ function renderCaelusMoonPopup(moon){
   const updated = String(moon.updated_at || '');
   setCaelusMoonText('caelusMoonUpdated', updated.length >= 16 ? `Updated ${updated.slice(11, 16)} UTC` : 'Updated now');
   setCaelusMoonText('caelusMoonStatus', 'Observer-local phase timeline');
+  drawLunarCalendarGraph();
 }
 let caelusAstronomyPromise = null;
 function loadCaelusAstronomy(){
@@ -525,6 +546,7 @@ window.addEventListener('sensorius:moon-view-change', function(ev){
   document.querySelectorAll('[data-moon-view]').forEach((button) => { const active = button.getAttribute('data-moon-view') === mode; button.classList.toggle('active', active); button.setAttribute('aria-pressed', active ? 'true' : 'false'); });
   updateCaelusMoonViewLabel(window.caelusMoonPopupData);
   if (typeof astroData !== 'undefined') drawMoonPhase(astroData);
+  if (caelusMoonIsOpen()) drawLunarCalendarGraph();
 });
 document.addEventListener('DOMContentLoaded', function(){ setMoonViewMode(getMoonViewMode()); });
 
@@ -2953,13 +2975,16 @@ const micrographPointerPosition = {
     const pointer = event.native?.touches?.[0] || event.native;
     const rect = chart.canvas.getBoundingClientRect();
     if (pointer && Number.isFinite(pointer.clientX) && Number.isFinite(pointer.clientY) && rect.width > 0 && rect.height > 0) {
-      event.x = (pointer.clientX - rect.left) * chart.width / rect.width;
+      const scaledMousePixel = rect.width < chart.width && Number.isInteger(pointer.clientX) ? 0.5 : 0;
+      event.x = (pointer.clientX + scaledMousePixel - rect.left) * chart.width / rect.width;
       event.y = (pointer.clientY - rect.top) * chart.height / rect.height;
     }
     const area = chart.chartArea;
     if (!area || !Number.isFinite(event.x) || !Number.isFinite(event.y)) return;
     if (event.x < area.left - 6 || event.x > area.right + 6 || event.y < area.top - 6 || event.y > area.bottom + 6) return;
-    event.x = Math.max(area.left, Math.min(area.right, event.x));
+    const edgeTolerance = rect.width > 0 ? 1.5 * chart.width / rect.width : 0;
+    if (event.x <= area.left + edgeTolerance) event.x = area.left;
+    else if (event.x >= area.right - edgeTolerance) event.x = area.right;
     event.y = Math.max(area.top, Math.min(area.bottom, event.y));
     args.inChartArea = true;
   }

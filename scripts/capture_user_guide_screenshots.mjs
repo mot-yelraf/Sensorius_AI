@@ -1,6 +1,7 @@
-/** Recapture documentation UI with synthetic data, never a running hub.
+/** Recapture documentation UI from an isolated fixture.
  * Usage: npm run docs:screenshots -- --output-dir /absolute/staging/directory
  * Optionally pass --only filename.png,another.png to refresh selected captures.
+ * The desktop Caelus capture also loads the public Windy map using example coordinates.
  * Reserved example.com names and 192.0.2.0/24 addresses are intentional.
  */
 import assert from 'node:assert/strict';
@@ -135,7 +136,7 @@ try {
       url.searchParams.set('documentation', 'true');
       return route.continue({url: url.toString()});
     }
-    if (url.pathname === '/' || url.pathname.startsWith('/ui_static/')) return route.continue();
+    if (['/', '/calendar', '/weather-forecast', '/api/weather-climate'].includes(url.pathname) || url.pathname.startsWith('/ui_static/')) return route.continue();
     // Background API requests receive empty fixture data, never live services.
     return route.fulfill({json: {ok: true, active: false, events: [], rules: [], items: []}});
   });
@@ -148,7 +149,7 @@ try {
     return page;
   }
 
-  async function auditAndCapture(page, locator, filename) {
+  async function auditAndCapture(page, locator, filename, frame) {
     await locator.waitFor({state: 'visible'});
     await page.evaluate(() => document.fonts.ready);
     // Check the rendered data before encoding pixels, including visible controls.
@@ -167,8 +168,120 @@ try {
     assert(!/\b[\w-]+\.local\b|\/Users\/|\/home\/|\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b/i.test(text), `${filename}: private host/path/device identity detected`);
     const domains = text.match(/\b(?:[A-Za-z0-9-]+\.)+(?:com|net|org|arpa|test)\b/gi) || [];
     for (const domain of domains) assert(domain === 'example.com' || domain.endsWith('.example.com'), `${filename}: unexpected hostname detected`);
-    await locator.screenshot({path: path.join(output, filename), animations: 'disabled'});
+    const options = {path: path.join(output, filename), animations: 'disabled'};
+    if (frame) await page.screenshot({...options, ...(frame === 'viewport' ? {} : {clip: frame})});
+    else await locator.screenshot(options);
     console.log(`Captured and checked ${filename}`);
+  }
+
+  async function astronomy(view) {
+    const response = await context.request.get(`${origin}/documentation-capture/astronomy?view=${view}`);
+    assert(response.ok(), 'Example astronomy request failed');
+    return response.json();
+  }
+
+  const calendarFile = 'biodynamic-calendar-overview.png';
+  const mobileFile = 'sai_mobile_dashboard.png';
+  if (shouldCapture(calendarFile) || shouldCapture(mobileFile)) {
+    const example = await astronomy('dashboard');
+    assert(example.biodynamic.ok && example.astro.ok && example.astro.cosmic_attributes?.planet_zodiac?.length,
+      'The example calendar requires the bundled ephemeris');
+    if (shouldCapture(calendarFile)) {
+      const page = await context.newPage();
+      await page.setViewportSize({width: 1540, height: 1170});
+      await page.clock.setFixedTime(now);
+      await page.route('**/api/biodynamic-calendar-app/calendar', route => route.fulfill({json: example.biodynamic}));
+      await page.route('**/api/biodynamic-calendar-app/calendar-range?*', route => route.fulfill({json: {
+        ok: true, months: [example.biodynamic],
+      }}));
+      await page.route('**/api/biodynamic-calendar-app/daily-summary?*', route => route.fulfill({json: {
+        ok: true, summary: 'Biodynamic Hints\nCheck young plants and keep the garden beds evenly watered.',
+      }}));
+      await page.goto(`${origin}/calendar?documentation=true`);
+      await page.locator('#calendar .selected[data-date="2026-10-14"]').waitFor();
+      await page.locator('#planetaryAttributes .cosmic-group').first().waitFor();
+      await auditAndCapture(page, page.locator('main.page'), calendarFile, 'viewport');
+      await page.close();
+    }
+    if (shouldCapture(mobileFile)) {
+      const page = await context.newPage();
+      await page.setViewportSize({width: 393, height: 1300});
+      await page.clock.setFixedTime(now);
+      await page.route('**/*json_only=true*', route => route.fulfill({json: {...example, values: {}}}));
+      await page.route('**/api/weather-forecast?*', route => route.fulfill({json: {
+        ok: true, provider: 'open_meteo', location: {timezone: 'America/Denver'},
+        current_24h: {overall: 'Partly cloudy', temp_range: '44–68°F', rh_range: '36–73%',
+          wind: 'Northwest at 4–9 mph', precip_probability: 10},
+      }}));
+      await page.goto(`${origin}/?documentation=true`);
+      await page.waitForFunction(() => document.getElementById('update_time')?.textContent.includes('2026'));
+      await page.waitForFunction(() => window.__updateGaugesLastOk);
+      await page.waitForFunction(() => document.getElementById('bioDaylightLine')?.textContent.includes('Sunrise'));
+      await page.waitForFunction(() => document.getElementById('forecastOverall')?.textContent === 'Partly cloudy');
+      const sensorGroup = await page.locator('#group_lux-demo01').boundingBox();
+      await auditAndCapture(page, page.locator('body'), mobileFile, {
+        x: 0, y: 0, width: 393, height: Math.ceil(sensorGroup.y + sensorGroup.height + 8),
+      });
+      await page.close();
+    }
+  }
+
+  const caelusFiles = ['weather-forecast-overview.png', 'weather-forecast-mobile.png', 'weather-forecast-mobile-metrics.png'];
+  if (caelusFiles.some(shouldCapture)) {
+    const positions = await astronomy('caelus');
+    assert(positions.ok && positions.sun_points.length && positions.moon_points.length, 'Caelus sky positions are missing');
+    for (const filename of caelusFiles.filter(shouldCapture)) {
+      const mobile = filename.includes('-mobile');
+      const width = mobile ? 393 : 1540;
+      const page = await context.newPage();
+      await page.setViewportSize({width, height: mobile ? 1100 : 1800});
+      if (mobile) await page.clock.setFixedTime(Date.parse('2026-09-09T15:20:00Z'));
+      if (!mobile) {
+        await page.route(/^https:\/\/(?:[a-z0-9-]+\.)*windy\.com\//i, route =>
+          ['GET', 'HEAD'].includes(route.request().method()) ? route.continue() : route.abort());
+      }
+      await page.route('**/api/sky-positions', route => route.fulfill({json: positions}));
+      await page.route('**/api/weather-climate', async route => {
+        const response = await route.fetch();
+        await route.fulfill({response, json: {...await response.json(), date: positions.date}});
+      });
+      await page.goto(`${origin}/weather-forecast?documentation=true&metrics=true&station=ecowitt-demo&battery=OK`);
+      if (!mobile || filename.endsWith('-metrics.png')) {
+        if (mobile) await page.locator('#stationMetricsToggle').click();
+        const metrics = page.locator('.station-metrics');
+        if (mobile) {
+          await metrics.scrollIntoViewIfNeeded();
+          await page.locator('#stationMetricGrid .metric-container').first().scrollIntoViewIfNeeded();
+        }
+        await page.waitForFunction(() => {
+          const gauges = [...document.querySelectorAll('#stationMetricGrid .gauge-view canvas')].slice(0, 6);
+          return gauges.length === 6 && gauges.every(canvas => canvas.getContext('2d')
+            .getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0));
+        });
+        const section = await metrics.boundingBox();
+        const lastCard = await metrics.locator('.metric-container').nth(5).boundingBox();
+        if (!mobile) {
+          await page.waitForFunction(() => document.getElementById('solarNoonTime')?.textContent.includes(':'));
+          await page.locator('[data-weather-history][data-status="ready"]').waitFor();
+          const map = page.frameLocator('[data-windy-map]');
+          await map.locator('img.leaflet-tile-loaded').first().waitFor({state: 'attached'});
+          await map.getByText('it appears that you are offline', {exact: false}).waitFor({state: 'hidden'});
+        }
+        const y = mobile ? Math.floor(section.y) : 0;
+        await auditAndCapture(page, mobile ? metrics : page.locator('main.dashboard-shell'), filename, {
+          x: 0, y, width, height: Math.ceil(lastCard.y + lastCard.height - y + (mobile ? 3 : 12)),
+        });
+      } else {
+        await page.waitForFunction(() => document.getElementById('solarNoonTime')?.textContent.includes(':'));
+        await page.locator('[data-weather-history][data-status="ready"]').waitFor();
+        const panel = page.locator(mobile ? '.readings-panel' : '#conditions');
+        const bounds = await panel.boundingBox();
+        await auditAndCapture(page, panel, filename, {
+          x: 0, y: 0, width, height: Math.ceil(bounds.y + bounds.height + 10),
+        });
+      }
+      await page.close();
+    }
   }
 
   async function systemCapture(filename, pane, section, prepare) {
@@ -361,7 +474,7 @@ try {
     await page.close();
   }
   assert.equal(blockedWrites, 0, 'A documentation capture attempted to mutate runtime state');
-  console.log('Documentation screenshots recaptured from isolated, read-only example data.');
+  console.log('Documentation screenshots recaptured using the isolated documentation fixture.');
 } finally {
   await browser?.close();
   host.kill('SIGTERM');

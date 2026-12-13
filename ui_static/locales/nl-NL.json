@@ -650,5 +650,6 @@
   "{plant} was started {when}{stage}; check establishment, moisture consistency, and early vigor. {alignment}": "De teelt van {plant} ging {when} van start{stage}. Controleer de vestiging, de gelijkmatigheid van de vochtigheid en de eerste groei. {alignment}",
   "{plant}: {details}": "{plant} en {details}",
   "{plant} reaches its expected harvest date on the selected day. Check ripeness before picking. {alignment}": "De geplande oogstdatum voor {plant} valt op de geselecteerde dag. Controleer de rijpheid voordat je plukt. {alignment}",
-  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "Geef de werkelijke plantgezondheid, watervoorziening, het weer en de ziektedruk voorrang op de kalender."
+  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "Geef de werkelijke plantgezondheid, watervoorziening, het weer en de ziektedruk voorrang op de kalender.",
+  "{duration} of daylight": "{duration} daglicht"
 }

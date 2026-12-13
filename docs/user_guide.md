@@ -51,6 +51,7 @@
 - [Caelus Weather Forecast](#caelus-weather-forecast)
 - [Ponoma Features](#ponoma-features)
 - [Mobile Operations](#mobile-operations)
+  - [Mobile Caelus](#mobile-caelus)
 - [Good Operating Habits](#good-operating-habits)
 - [Opening Sensorius](#opening-sensorius)
 - [Where Sensorius Gets Its Information](#where-sensorius-gets-its-information)
@@ -186,10 +187,14 @@ current dashboard view.
    the next sunrise, with sunrise and sunset on the Sun row and chronologically
    interlaced moonrise and moonset markers on the Moon row. The header centers
    the current month and day in the station's time zone. Beside the close
-   button, use **Local** for the observer's sky orientation or **Ref** for a
-   lunar-north-up reference view. The **29 Day Sun & Moon
-   Graph** below the calendar plots both bodies' positions and daily Moon
-   phases. On narrow screens, swipe horizontally on the graph to read every date.
+   button, use **Local** for the sky orientation at the hub's configured
+   Astral location or **Ref** for a north-up reference view. The selection
+   applies to the live Moon, the phase timeline, and the daily Moon disks in
+   the **29 Day Sun & Moon Graph** below the calendar. The graph uses the same
+   Moon orientation and illumination for the live observation date and the
+   dates shown in the phase timeline. For other dates, it shows the Moon's
+   orientation near lunar transit. On narrow screens, swipe horizontally on
+   the graph to read every date.
 
    Sun and Moon data may briefly show a loading indicator while astronomy
    calculations finish. The dashboard automatically retries warming or failed
@@ -520,8 +525,8 @@ cards. Available arrows are blue; unavailable directions are dimmed and disabled
   **Theme**, **Chrome**, **Brass**, or **Brass & Mahogany** for the Weather Station
   tiles below Caelus’s map. These tiles show metrics for the
   Current Readings sensor, with supported Display Metrics first.
-  Caelus shows six tiles per row on desktop and fewer on narrower
-  screens. Select the station heading to expand beyond the first row.
+  Caelus shows six tiles per row on desktop and three on phones.
+  Select the station heading to expand beyond the first row.
   The tiles include units, trend arrows, and 24-hour Min/Avg/Max values with
   extrema timestamps, matching the Sensorius Dashboard. Graphs use the same
   metric color bands and average line; Wind Direction graphs use the same
@@ -2060,6 +2065,8 @@ Advisories, statements, test messages, and other forecast providers do not
 activate this condition. See [Severe Weather automation behavior](automations.md#severe-weather)
 for delay, reversion, and delivery details.
 
+<!-- pdf-keep-together:start -->
+
 <a id="caelus-weather-forecast"></a>
 
 ## Caelus Weather Forecast
@@ -2072,10 +2079,18 @@ Select **Theme** beside the **Living Weather** heading to hide the
 forecast tiles and preview the five scenery choices from the bottom toolbar.
 Select **Return to Forecast** to restore the saved Caelus theme.
 
+[![Caelus desktop app showing Current Readings, the forecast, Sun &amp; Moon, the Weather in motion radar map, and the first row of station metrics](../assets/screenshots/weather-forecast-overview.png)](../assets/screenshots/weather-forecast-overview.png)
+
+*Caelus app on desktop. See [Mobile Caelus](#mobile-caelus) for the phone views.*
+
+<!-- pdf-keep-together:end -->
+
 The weather display uses the existing Sensorius Astral latitude, longitude,
 timezone, and optional Community/Location Name. Its top row presents the selected sensor's latest current
 readings, the canonical Sensorius forecast, and the **Sun & Moon** tile dated
-for the station's local day. The chart draws smooth Sun and Moon paths over a
+for the station's local day. The Current Readings icon follows the current
+hourly forecast. Sun & Moon shows the daylight duration in hours and minutes,
+for example **09h 47m of daylight**. The chart draws smooth Sun and Moon paths over a
 light upper half and a dark lower half. Sunrise, solar noon, and sunset
 appear above the chart, with moonrise and moonset below. Colored ticks mark
 each event on the time axis. The tile also shows the next seasonal event and
@@ -2278,10 +2293,11 @@ not add offline operation; the phone still needs access to the running hub.
 ### Mobile Dashboard
 
 <p align="center">
-  <a href="../assets/screenshots/sai_mobile_dashboard.png"><img src="../assets/screenshots/sai_mobile_dashboard.png" alt="Mobile dashboard with navigation icons, overview tiles, and sensor groups" width="280"></a>
+  <a href="../assets/screenshots/sai_mobile_dashboard.png"><img src="../assets/screenshots/sai_mobile_dashboard.png" alt="Mobile dashboard with four navigation icons, three At a Glance tiles across, and sensor metrics in rows of three" width="280"></a>
 </p>
 
-The dashboard is the starting point for readings, settings, and history.
+The three **At a Glance** tiles share one row. Each sensor group displays its
+metrics in rows of three.
 
 - Tap the **Sensorius AI image** at the top to refresh the app. Save any pending
   settings changes before refreshing.
@@ -2298,6 +2314,25 @@ The dashboard is the starting point for readings, settings, and history.
 - Use the named buttons on the overview tiles to open Caelus Forecast, the
   Biodynamic Calendar, or the Lunar Calendar. The 29-day graph sits below the
   Lunar Calendar. Use each view's close or return control to come back.
+
+<!-- pdf-keep-together:start -->
+
+<a id="mobile-caelus"></a>
+
+### Mobile Caelus
+
+Tap **Caelus Forecast** on the dashboard to open the app. Scroll below
+**Weather in motion** to see the station metrics. Tap the station heading to
+expand the three-column grid.
+
+<table width="100%" style="table-layout: fixed;">
+  <tr>
+    <td width="50%" align="center"><a href="../assets/screenshots/weather-forecast-mobile.png"><img src="../assets/screenshots/weather-forecast-mobile.png" alt="Caelus app on a phone showing the Living Weather header and Current Readings" width="240"></a><br><strong>Current Readings</strong></td>
+    <td width="50%" align="center"><a href="../assets/screenshots/weather-forecast-mobile-metrics.png"><img src="../assets/screenshots/weather-forecast-mobile-metrics.png" alt="Caelus station metrics showing three cards per row on a phone" width="240"></a><br><strong>Station metrics</strong></td>
+  </tr>
+</table>
+
+<!-- pdf-keep-together:end -->
 
 ### Mobile Settings
 

@@ -50,10 +50,45 @@ test('moves tiles both ways, preserves order on reload, and isolates tile action
   boxes.forEach((box, i) => {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.right).toBeLessThanOrEqual(390);
-    if (i) expect(box.y).toBeGreaterThan(boxes[i - 1].y);
+    if (i) {
+      expect(box.y).toBeCloseTo(boxes[0].y, 0);
+      expect(box.x).toBeGreaterThan(boxes[i - 1].right);
+    }
   });
   await page.screenshot({ path: 'test-results/at-a-glance-mobile.png', fullPage: true });
 });
+
+for (const width of [320, 390, 844]) {
+  test(`the phone dashboard fits three overview and metric tiles per row at ${width}px`, async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ baseURL, isMobile: true, hasTouch: true, viewport: { width, height: 844 } });
+    try {
+      await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
+      await page.goto('/?gauge_size=Large', { waitUntil: 'domcontentloaded' });
+      expect(await page.evaluate(() => innerWidth)).toBe(width);
+      const bounds = locator => locator.evaluateAll(elements => elements.map(element => {
+        const {left, right, top, bottom} = element.getBoundingClientRect();
+        return {left, right, top, bottom};
+      }));
+      const assertRow = tiles => {
+        expect(tiles).toHaveLength(3);
+        tiles.forEach((tile, i) => {
+          expect(tile.top).toBeCloseTo(tiles[0].top, 0);
+          expect(tile.left).toBeGreaterThanOrEqual(0);
+          expect(tile.right).toBeLessThanOrEqual(width);
+          if (i) expect(tile.left).toBeGreaterThan(tiles[i - 1].right);
+        });
+      };
+      assertRow(await bounds(page.locator(tileSelector)));
+      const metrics = await bounds(page.locator('#row_aht-pr-check .metric-container').filter({visible: true}));
+      assertRow(metrics.slice(0, 3));
+      assertRow(metrics.slice(3, 6));
+      expect(metrics[3].top).toBeGreaterThan(metrics[0].bottom);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    } finally {
+      await page.close();
+    }
+  });
+}
 
 test('ignores invalid storage and tolerates unavailable browser storage', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('sensorius.atAGlanceOrder', '{invalid'));

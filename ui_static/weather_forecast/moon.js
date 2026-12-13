@@ -2,12 +2,13 @@
   const MOON_VIEW_STORAGE_KEY = "sensorius.moonViewMode";
   const moonSurfaceImage = new Image();
   const moonRenders = new Map();
+  let viewMode = readViewMode();
 
   function normalizeViewMode(mode) {
     return mode === "reference" ? "reference" : "local";
   }
 
-  function getViewMode() {
+  function readViewMode() {
     try {
       return normalizeViewMode(window.localStorage.getItem(MOON_VIEW_STORAGE_KEY));
     } catch (_error) {
@@ -15,20 +16,35 @@
     }
   }
 
+  function getViewMode() {
+    return viewMode;
+  }
+
   function renderAllMoonDisks() {
-    moonRenders.forEach((moon, canvas) => renderMoonDisk(canvas, moon));
+    moonRenders.forEach((moon, canvas) => {
+      if (canvas.isConnected) renderMoonDisk(canvas, moon);
+      else moonRenders.delete(canvas);
+    });
   }
 
   function setViewMode(mode) {
     const nextMode = normalizeViewMode(mode);
+    viewMode = nextMode;
     try {
       window.localStorage.setItem(MOON_VIEW_STORAGE_KEY, nextMode);
-    } catch (_error) {
-      // A private browsing policy may make localStorage unavailable.
-    }
+    } catch (_error) {}
     renderAllMoonDisks();
     window.dispatchEvent(new CustomEvent("sensorius:moon-view-change", {detail: {mode: nextMode}}));
     return nextMode;
+  }
+
+  function moonLightVector(illumination, moon, viewMode) {
+    const localAngle = Number(moon.bright_limb_angle ?? 0);
+    const referenceAngle = Number(moon.reference_bright_limb_angle ?? (localAngle - Number(moon.disk_rotation ?? 0)));
+    const angle = (viewMode === "reference" ? referenceAngle : localAngle) * Math.PI / 180;
+    const z = 2 * Math.max(0, Math.min(1, illumination)) - 1;
+    const across = Math.sqrt(Math.max(0, 1 - z * z));
+    return {x: Math.sin(angle) * across, y: Math.cos(angle) * across, z};
   }
 
   function renderMoonDisk(canvas, moon, requestedMode) {
@@ -46,10 +62,7 @@
     }
     const illumination = Math.max(0, Math.min(100, illuminationPercent)) / 100;
     const viewMode = normalizeViewMode(requestedMode || getViewMode());
-    const localBrightLimbAngle = Number(moon.bright_limb_angle || 0);
     const localDiskRotation = Number(moon.disk_rotation || 0);
-    const referenceBrightLimbAngle = localBrightLimbAngle - localDiskRotation;
-    const angle = (viewMode === "reference" ? referenceBrightLimbAngle : localBrightLimbAngle) * Math.PI / 180;
     const diskRotation = (viewMode === "reference" ? 0 : localDiskRotation) * Math.PI / 180;
     const rotationCosine = Math.cos(diskRotation);
     const rotationSine = Math.sin(diskRotation);
@@ -58,10 +71,7 @@
     const centerX = width / 2;
     const centerY = height / 2;
     const radius = Math.min(width, height) * 0.455;
-    const lightDepth = 2 * illumination - 1;
-    const lightAcross = Math.sqrt(Math.max(0, 1 - lightDepth * lightDepth));
-    const lightX = Math.sin(angle) * lightAcross;
-    const lightY = Math.cos(angle) * lightAcross;
+    const light = moonLightVector(illumination, moon, viewMode);
     const pixels = context.createImageData(width, height);
     let surfacePixels = null;
     if (moonSurfaceImage.complete && moonSurfaceImage.naturalWidth > 0) {
@@ -82,7 +92,7 @@
         const distanceSquared = x * x + y * y;
         if (distanceSquared > 1.025) continue;
         const z = Math.sqrt(Math.max(0, 1 - Math.min(1, distanceSquared)));
-        const sunlight = x * lightX + y * lightY + z * lightDepth;
+        const sunlight = x * light.x + y * light.y + z * light.z;
         const terminator = Math.max(0, Math.min(1, (sunlight + 0.018) / 0.036));
         const texture = 0.92 + 0.045 * Math.sin(pixelX * 0.31 + pixelY * 0.17)
           + 0.025 * Math.sin(pixelX * 0.08 - pixelY * 0.23);
@@ -120,9 +130,10 @@
   });
   window.addEventListener("storage", (event) => {
     if (event.key !== MOON_VIEW_STORAGE_KEY) return;
+    viewMode = normalizeViewMode(event.newValue);
     renderAllMoonDisks();
     window.dispatchEvent(new CustomEvent("sensorius:moon-view-change", {detail: {mode: getViewMode()}}));
   });
   moonSurfaceImage.src = "/ui_static/weather_forecast/moon-surface.png?v=1";
-  window.CaelusMoon = Object.freeze({getViewMode, renderAllMoonDisks, renderMoonDisk, setViewMode});
+  window.CaelusMoon = Object.freeze({getViewMode, moonLightVector, renderAllMoonDisks, renderMoonDisk, setViewMode});
 })();

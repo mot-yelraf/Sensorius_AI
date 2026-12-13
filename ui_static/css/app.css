@@ -417,9 +417,8 @@ body.dashboard-page #sensor_header{
 }
 
 @media (max-width:760px){
-  /* Match the moon card's 206px content, padding, and border. */
+  .dashboard{padding:.5rem}
   body.dashboard-page{--dashboard-header-width:calc(206px + 1.1rem + 2px)}
-  body.dashboard-page #moonBox{width:var(--dashboard-header-width);margin-inline:auto}
 }
 
 /* Each sensor’s row of metrics */
@@ -583,6 +582,31 @@ body.dashboard-page #sensor_header{
   margin-top:6px; margin-bottom:1rem;
 }
 .metric-stats div{ flex:1; text-align:center; }
+
+@media (max-width:900px){
+  .dashboard .sensor-group[data-sensor-id] > .sensor-row{
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,var(--container-width)));
+    align-items:stretch;
+    gap:.4rem;
+  }
+  .dashboard .sensor-row > .metric-container{
+    width:100%;min-width:0;margin:0;padding:.35rem;
+  }
+  .dashboard .metric-container :is(.gauge-view,.graph-view) canvas{
+    height:auto !important;
+  }
+  .dashboard .metric-title{overflow-wrap:anywhere}
+  .dashboard .metric-stats{width:100%;margin:.2rem 0;overflow-wrap:anywhere}
+  .dashboard .metric-stats div{min-width:0}
+}
+@media (max-width:620px){
+  .dashboard .metric-title{font-size:.68rem;margin-bottom:.15rem}
+  .dashboard .metric-current-value{font-size:.95rem;gap:.2rem}
+  .dashboard .metric-stats{font-size:.61rem}
+  .dashboard .metric-stats small{font-size:inherit}
+  .dashboard .metric-current-value .trend-arrow{width:.55rem;height:1rem}
+}
 
 /* Gauge / graph / switch panes */
 .gauge-view, .graph-view, .switch-view{

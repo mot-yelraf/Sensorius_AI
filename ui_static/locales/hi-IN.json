@@ -650,5 +650,6 @@
   "{plant} was started {when}{stage}; check establishment, moisture consistency, and early vigor. {alignment}": "{plant} की खेती {when} शुरू हुई{stage}। पौधे का जमाव, नमी की एकरूपता और शुरुआती बढ़त जाँचें। {alignment}",
   "{plant}: {details}": "{plant}: {details}",
   "{plant} reaches its expected harvest date on the selected day. Check ripeness before picking. {alignment}": "चुनी गई तारीख {plant} की कटाई की अनुमानित तारीख है। तोड़ने से पहले पकने की जाँच करें। {alignment}",
-  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "कैलेंडर के समय से पहले पौधों की वास्तविक सेहत, सिंचाई की स्थिति, मौसम और रोग के दबाव को प्राथमिकता दें।"
+  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "कैलेंडर के समय से पहले पौधों की वास्तविक सेहत, सिंचाई की स्थिति, मौसम और रोग के दबाव को प्राथमिकता दें।",
+  "{duration} of daylight": "{duration} की दिन की रोशनी"
 }

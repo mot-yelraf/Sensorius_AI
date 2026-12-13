@@ -343,6 +343,8 @@
           const currentPanel = document.querySelector(".forecast-panel");
           if (nextPanel && currentPanel) {
             currentPanel.replaceWith(nextPanel);
+            const nextReadingsIcon = nextDocument.querySelector("[data-readings-weather-icon]");
+            if (nextReadingsIcon) document.querySelector("[data-readings-weather-icon]")?.replaceWith(nextReadingsIcon);
             localizeForecastDates(nextPanel);
             window.renderSevereWeather?.();
             initializeHourlyCarousels(nextPanel);
@@ -513,7 +515,13 @@
       renderStationDate(moon.updated_at);
       skyAstronomy = moon;
       renderSkyTimes();
-      document.getElementById("daylightDuration").textContent = moon.daylight_duration;
+      const minutes = moon.daylight_minutes;
+      const daylight = Number.isInteger(minutes)
+        ? t("{duration} of daylight", {
+          duration: `${String(Math.floor(minutes / 60)).padStart(2, "0")}h ${String(minutes % 60).padStart(2, "0")}m`,
+        })
+        : "—";
+      document.getElementById("daylightDuration").textContent = daylight;
       document.getElementById("nextSeasonLabel").textContent = t(moon.next_season_label ?? "—");
       const nextSeasonDate = document.getElementById("nextSeasonDate");
       nextSeasonDate.textContent = moon.next_season_date ?? "—";

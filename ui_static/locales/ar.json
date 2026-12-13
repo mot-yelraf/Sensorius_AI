@@ -650,5 +650,6 @@
   "{plant} was started {when}{stage}; check establishment, moisture consistency, and early vigor. {alignment}": "بدأت زراعة {plant} {when}{stage}؛ تحقّق من استقرار النبات وانتظام الرطوبة وقوة نموّه المبكر. {alignment}",
   "{plant}: {details}": "{plant}: {details}",
   "{plant} reaches its expected harvest date on the selected day. Check ripeness before picking. {alignment}": "يوافق اليوم المحدد موعد الحصاد المتوقع للنبات {plant}. تحقق من النضج قبل القطف. {alignment}",
-  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "أعطِ الأولوية لصحة النباتات الفعلية وحالة الري والطقس وضغط الأمراض قبل توقيت التقويم."
+  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "أعطِ الأولوية لصحة النباتات الفعلية وحالة الري والطقس وضغط الأمراض قبل توقيت التقويم.",
+  "{duration} of daylight": "{duration} من ضوء النهار"
 }

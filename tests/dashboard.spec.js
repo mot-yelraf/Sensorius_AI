@@ -134,7 +134,12 @@ test('keeps the header image above sensors after moving the bottom sensor up', a
       return [...element.querySelectorAll('.dashboard-brand-image, select')].map(child => child.getBoundingClientRect().toJSON());
     });
     const moonBox = await page.locator('#moonBox').boundingBox();
-    expect(brandBox.width).toBeCloseTo(moonBox.width, 1);
+    if (width === 1280) {
+      expect(brandBox.width).toBeCloseTo(moonBox.width, 1);
+    } else {
+      expect(brandBox.width).toBeGreaterThan(moonBox.width);
+      expect(brandBox.x + brandBox.width / 2).toBeCloseTo(moonBox.x + moonBox.width / 2, 0);
+    }
     const clock = page.locator('#update_time');
     for (const text of ['Tue 2026/10/13 01:11:11 AM', 'Wed 2026/12/30 08:58:58 PM']) {
       await clock.evaluate((element, value) => { element.textContent = value; }, text);
@@ -200,33 +205,82 @@ test('the visible part of the Sensorius graphic still refreshes the dashboard', 
   await navigation;
 });
 
-test('shares and persists the Lunar Calendar view mode', async ({ page }) => {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => localStorage.removeItem('sensorius.moonViewMode'));
-  await page.reload({ waitUntil: 'domcontentloaded' });
-
-  await page.locator('#moonCalendarBtn').click();
-  await expect.poll(() => page.locator('#caelusMoonDialog').evaluate((element) => getComputedStyle(element).borderRadius)).toBe('16px');
-  await expect(page.locator('#caelusMoonViewLocal')).toHaveAttribute('aria-pressed', 'true');
-  await page.locator('#caelusCurrentMoonDisk').evaluate((canvas) => {
-    window.CaelusMoon.renderMoonDisk(canvas, {
-      name: 'First quarter',
-      illumination: 50,
-      bright_limb_angle: 135,
-      disk_rotation: 42,
-    });
+test('the graph matches the calendar bright limb by station date in both orientations', async ({ page }) => {
+  const orientation = {
+    name: 'First quarter', illumination: 50, bright_limb_angle: 0, disk_rotation: 270,
+    reference_bright_limb_angle: 90, index: 2,
+  };
+  const upcoming = {
+    ...orientation, bright_limb_angle: 270, reference_bright_limb_angle: 180,
+    representative_date: '2026-09-10',
+  };
+  await page.route('**/api/weather-forecast-app/astronomy', route => route.fulfill({ json: {
+    ...orientation, timezone: 'America/Denver', updated_at: '2026-09-10T03:00:00Z',
+    previous_phases: [orientation], upcoming_phases: [upcoming],
+  } }));
+  await page.route('**/', async route => {
+    const response = await route.fetch();
+    const position_29d = ['2026-09-09', '2026-09-10', '2026-09-11'].map(date => ({
+      date, moon_phase_value: 7, moon_visible_angle: 90, moon_reference_angle: 180,
+      sun: [[0, -40], [720, 53], [1440, -40]], moon: [[0, 40], [720, -30], [1440, 40]],
+    }));
+    const astroData = {ok: true, tz: 'America/Denver', position_29d};
+    await route.fulfill({ response, body: replaceDashboardConfig(await response.text(), { astroData }) });
   });
-  const localDisk = await page.locator('#caelusCurrentMoonDisk').evaluate((canvas) => canvas.toDataURL());
+  const brightSide = () => page.evaluate(() => {
+    const readDisk = (canvas, x, y, offset) => {
+      const context = canvas.getContext('2d');
+      const red = (px, py) => context.getImageData(px, py, 1, 1).data[0];
+      const vertical = red(x, y - offset) - red(x, y + offset);
+      const horizontal = red(x + offset, y) - red(x - offset, y);
+      if (Math.abs(vertical) > Math.abs(horizontal)) return vertical > 0 ? 'top' : 'bottom';
+      return horizontal > 0 ? 'right' : 'left';
+    };
+    const disks = Array.from(document.querySelectorAll('#caelusCurrentMoonDisk, .caelus-lunar-step canvas'));
+    const graph = document.getElementById('sunMoon29Canvas');
+    return [
+      ...disks.map(disk => readDisk(disk, disk.width / 2, disk.height / 2, disk.width / 4)),
+      ...[210, 569, 928].map(x => readDisk(graph, x, 118, 4)),
+    ];
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.locator('#moonCalendarBtn').click();
+  const live = page.locator('#caelusCurrentMoonDisk');
+  await expect(live).toHaveAttribute('aria-label', /Observer-local view/);
+  await expect.poll(brightSide).toEqual(['top', 'top', 'left', 'top', 'left', 'bottom']);
 
   await page.locator('#caelusMoonViewReference').click();
   await expect(page.locator('#caelusMoonViewReference')).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('sensorius.moonViewMode'))).toBe('reference');
-  const referenceDisk = await page.locator('#caelusCurrentMoonDisk').evaluate((canvas) => canvas.toDataURL());
-  expect(referenceDisk).not.toBe(localDisk);
-  await expect(page.locator('#caelusCurrentMoonDisk')).toHaveAttribute('aria-label', /Reference north-up view/);
-
+  await expect(live).toHaveAttribute('aria-label', /Reference north-up view/);
+  await expect.poll(brightSide).toEqual(['right', 'right', 'bottom', 'right', 'bottom', 'left']);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('#moonViewReference')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#moonCalendarBtn').click();
+  await expect.poll(brightSide).toEqual(['right', 'right', 'bottom', 'right', 'bottom', 'left']);
+
+  await page.locator('#caelusMoonViewLocal').click();
+  await expect.poll(brightSide).toEqual(['top', 'top', 'left', 'top', 'left', 'bottom']);
+});
+
+test('the lunar calendar can change orientation when saving the preference is blocked', async ({ page }) => {
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'sensorius.moonViewMode') throw new DOMException('Blocked by browser settings', 'SecurityError');
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.route('**/api/weather-forecast-app/astronomy', route => route.fulfill({ json: {
+    name: 'First quarter', illumination: 50, bright_limb_angle: 0, disk_rotation: 270,
+  } }));
+  await page.goto('/');
+  await page.locator('#moonCalendarBtn').click();
+  const live = page.locator('#caelusCurrentMoonDisk');
+  await expect(live).toHaveAttribute('aria-label', /Observer-local view/);
+  await page.locator('#caelusMoonViewReference').click();
+  await expect(live).toHaveAttribute('aria-label', /Reference north-up view/);
+  await expect(page.locator('#caelusMoonViewReference')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('shows eclipse details in the Moon tile and Lunar Calendar', async ({ page }) => {

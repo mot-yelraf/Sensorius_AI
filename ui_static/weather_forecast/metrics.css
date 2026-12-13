@@ -28,11 +28,16 @@
 @media (max-width: 1079px) {
   .station-metric-grid { --metric-columns: 4; }
 }
-@media (max-width: 759px) {
-  .station-metric-grid { --metric-columns: 2; }
+@media (max-width: 900px) {
+  .station-metric-grid { --metric-columns: 3; align-items: stretch; gap: .4rem; }
+  .station-metrics .metric-container { padding: .35rem; overflow-wrap: anywhere; }
+  .station-metrics .metric-stats { margin: .25rem 0; }
 }
-@media (max-width: 479px) {
-  .station-metric-grid { --metric-columns: 1; }
+@media (max-width: 620px) {
+  .station-metrics .metric-title { margin-bottom: .15rem; font-size: .68rem; }
+  .station-metrics .metric-current-value { gap: .2rem; font-size: .95rem; }
+  .station-metrics .metric-trend { margin-left: 0; font-size: .75rem; }
+  .station-metrics .metric-stats { gap: .15rem; font-size: .61rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .station-metrics * { animation: none !important; }

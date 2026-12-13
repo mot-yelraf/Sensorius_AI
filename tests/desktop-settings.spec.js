@@ -130,7 +130,7 @@ for (const screenWidth of [1, 600]) {
         }
         await page.goto('/', { waitUntil: 'domcontentloaded' });
       }
-      await expect(page.locator('meta[name="viewport"]')).toHaveCount(0);
+      await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', 'width=device-width, initial-scale=1');
     } finally {
       await page.close();
     }

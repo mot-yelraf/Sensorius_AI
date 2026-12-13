@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
+test.use({ hasTouch: true });
+
 test('Caelus places a newly reported metric in its saved position', async ({ page }) => {
   await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
   await page.route('**/api/weather-forecast-app/current-readings', route => route.fulfill({status: 503, body: ''}));
@@ -94,8 +96,35 @@ for (const finish of ['Theme', 'Chrome', 'Brass', 'Mahogany & Brass']) {
     await page.reload();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await toggle.click();
+    const visible = cards.filter({visible: true});
+    for (const width of [320, 390, 844]) {
+      await page.setViewportSize({width, height: 844});
+      await expect(visible).toHaveCount(3);
+      const boxes = await visible.evaluateAll(nodes => nodes.map(node => {
+        const {left, right, top} = node.getBoundingClientRect();
+        return {left, right, top};
+      }));
+      boxes.forEach((box, index) => {
+        expect(box.top).toBe(boxes[0].top);
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(width);
+        if (index) expect(box.left).toBeGreaterThan(boxes[index - 1].right);
+      });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
     await page.setViewportSize({width: 390, height: 844});
-    await expect(cards.filter({visible: true})).toHaveCount(1);
+    await toggle.tap();
+    await expect(visible).toHaveCount(10);
+    const phoneRows = await visible.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+    expect(phoneRows.slice(0, 3)).toEqual(Array(3).fill(phoneRows[0]));
+    expect(phoneRows.slice(3, 6)).toEqual(Array(3).fill(phoneRows[3]));
+    expect(phoneRows[3]).toBeGreaterThan(phoneRows[0]);
+    await expect.poll(() => first.locator('.gauge-view canvas').evaluate(painted)).toBe(true);
+    await first.tap();
+    await expect(first).toHaveAttribute('data-display-style', 'Graph24hr');
+    await expect.poll(() => first.locator('.graph-view canvas').evaluate(painted)).toBe(true);
+    await toggle.tap();
+    await expect(visible).toHaveCount(3);
     await expect(errors).toEqual([]);
   });
 }

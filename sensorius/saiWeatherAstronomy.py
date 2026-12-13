@@ -158,6 +158,33 @@ def local_lunar_north_angle(observer: Any, at: datetime) -> float:
     return round(clockwise_from_up % 360.0, 2)
 
 
+def moon_orientation(observer: Any, at: datetime) -> dict[str, float]:
+    """Return observer-local and north-up Moon angles, clockwise from screen up."""
+    bright_limb = local_bright_limb_angle(observer, at)
+    north = local_lunar_north_angle(observer, at)
+    return {
+        "bright_limb_angle": bright_limb,
+        "disk_rotation": north,
+        "reference_bright_limb_angle": round((bright_limb - north) % 360.0, 2),
+    }
+
+
+def graph_moon_angles(
+    observer: Any, day_start: datetime, moon_samples: list[list[float | int]]
+) -> tuple[float, float]:
+    """Return chart angles clockwise from screen right at the day's highest lunar sample."""
+    minute, _ = max(
+        (sample for sample in moon_samples if sample[0] < 1440),
+        key=lambda sample: sample[1],
+        default=(0, 0),
+    )
+    orientation = moon_orientation(observer, day_start + timedelta(minutes=minute))
+    return (
+        round((orientation["bright_limb_angle"] - 90) % 360, 2),
+        round((orientation["reference_bright_limb_angle"] - 90) % 360, 2),
+    )
+
+
 def _best_local_view(observer: Any, local_date: Any, tzinfo: ZoneInfo) -> datetime:
     """Choose the hourly instant when the Moon is highest on the local date."""
     midnight = datetime.combine(local_date, datetime.min.time(), tzinfo=tzinfo)
@@ -197,8 +224,7 @@ def _phase_event(
         "glyph": PHASES[index][1],
         "index": index,
         "illumination": round((1 - math.cos(2 * math.pi * target_age / 28.0)) * 50),
-        "bright_limb_angle": local_bright_limb_angle(observer, view_at),
-        "disk_rotation": local_lunar_north_angle(observer, view_at),
+        **moon_orientation(observer, view_at),
         "altitude": round(_moon_elevation(observer, view_at), 1),
         "representative_date": phase_date.isoformat(),
         "date_label": f"{phase_date.strftime('%b')} {phase_date.day}",
@@ -245,8 +271,7 @@ def local_phase_cycle(
                 "active": index == current_index,
                 "index": index,
                 "illumination": illumination,
-                "bright_limb_angle": local_bright_limb_angle(observer, view_at),
-                "disk_rotation": local_lunar_north_angle(observer, view_at),
+                **moon_orientation(observer, view_at),
                 "altitude": round(_moon_elevation(observer, view_at), 1),
                 "representative_date": view_at.date().isoformat(),
             }
@@ -608,6 +633,7 @@ def astronomy_context(settings: Any, at: datetime | None = None) -> dict[str, An
             moonset_display=_clock_label(local_moonset) if local_moonset else "No set today",
             solar_noon_display=_clock_label(local_solar_noon) if local_solar_noon else "Solar noon unavailable",
             daylight_hours=round(daylight_seconds / 3600, 2),
+            daylight_minutes=daylight_minutes,
             daylight_duration=f"{daylight_minutes // 60}h {daylight_minutes % 60:02d}m",
             north_pole_daylight=_polar_daylight_duration(observed_at.date(), 90.0),
             south_pole_daylight=_polar_daylight_duration(observed_at.date(), -90.0),
@@ -619,10 +645,9 @@ def astronomy_context(settings: Any, at: datetime | None = None) -> dict[str, An
             daylight_progress=daylight_progress,
             sun_is_up=sun_is_up,
             moon_altitude=round(_moon_elevation(location.observer, observed_at), 1),
-            bright_limb_angle=local_bright_limb_angle(location.observer, observed_at),
-            disk_rotation=local_lunar_north_angle(location.observer, observed_at),
             cycle=local_phase_cycle(location.observer, tzinfo, observed_at, result["age_days"]),
             timezone=timezone_name,
+            **moon_orientation(location.observer, observed_at),
         )
         previous_phases, upcoming_phases = local_phase_timeline(
             location.observer, tzinfo, observed_at, result["age_days"]
@@ -654,6 +679,7 @@ def astronomy_context(settings: Any, at: datetime | None = None) -> dict[str, An
             moonset_display="—",
             solar_noon_display="—",
             daylight_hours=None,
+            daylight_minutes=None,
             daylight_duration="—",
             north_pole_daylight="—",
             south_pole_daylight="—",
