@@ -548,7 +548,7 @@ def test_notifications_ui_has_email_only_layout_and_test_recipient():
     source = Path(__file__).resolve().parents[1] / "ui_templates" / "modals" / "system_settings.html"
     text = source.read_text(encoding="utf-8")
 
-    email_start = text.index('data-runtime-section="system-notifications"')
+    email_start = text.index('data-runtime-section="notification-email"')
     assert "<summary>Notification Rules</summary>" not in text
     assert text.index('id="email_smtp_host"', email_start) < text.index('id="email_smtp_port"', email_start)
     assert text.index('id="email_smtp_port"', email_start) < text.index('id="email_security"', email_start)

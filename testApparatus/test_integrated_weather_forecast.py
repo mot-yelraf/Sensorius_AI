@@ -1109,7 +1109,7 @@ def test_hourly_thermal_metrics_use_unrounded_forecast_inputs(units, expected):
 def test_usb_console_current_readings_expose_health_and_retrieval_interval(kind, device, section):
     from types import SimpleNamespace
 
-    sensor_id = kind + "-fixture"
+    sensor_id = kind + "-550e8400-e29b-41d4-a716-446655440000"
     settings = _Settings()
     settings.values = {("WeatherForecast", "CURRENT_SENSOR_ID"): sensor_id, (section, "POLL_INTERVAL_SEC"): 300}
     logger = SimpleNamespace(
@@ -1128,6 +1128,8 @@ def test_usb_console_current_readings_expose_health_and_retrieval_interval(kind,
     )
     payload = service.current_readings()
     assert payload["is_usb_weather"]
+    assert payload["sensor_id"] == sensor_id
+    assert payload["sensor_label"] == kind.upper() + "-440000"
     assert not payload["is_ecowitt"] and not payload["is_acurite"]
     assert payload["battery_status"] == "UNKNOWN"
     assert payload["refresh_interval_sec"] == 300

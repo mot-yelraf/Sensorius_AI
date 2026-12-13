@@ -14,10 +14,11 @@
     - [Sensorius Dashboard Theme](#sensorius-dashboard-theme)
     - [Caelus Theme](#caelus-theme)
     - [Biodynamic Calendar Theme](#biodynamic-calendar-theme)
-    - [Voice Announcements](#voice-announcements)
   - [Network Settings](#network-settings)
   - [Nodus Wifi Update](#nodus-wifi-update)
-  - [Notifications](#notifications)
+  - [Notifications & Announcements](#notifications-announcements)
+    - [Notifications](#notifications)
+    - [Announcements](#voice-announcements)
   - [Weather Forecast](#weather-forecast)
 - [Automations](#automations-pane)
   - [Automation Library](#automation-library)
@@ -86,7 +87,8 @@ theme, and displayed values vary by installation.
 The clock appears above the Sensorius image. A row below the image shows the
 General Settings gear, Graphum icon, announcement megaphone, and Theme palette
 from left to right. The location selector sits over the image, just above its
-printed title. Use it to filter Sensor Groups and Switch Tiles by location.
+printed title and uses the same theme color as the clock and dashboard buttons.
+Use it to filter Sensor Groups and Switch Tiles by location.
 Choose **All Locations** to show every device.
 
 The dashboard presents:
@@ -468,7 +470,7 @@ switch ordering independently. Both default to **Location, then device name
 (A–Z)**. Select **Keep existing order** to use saved positions instead, then
 select **Save** to apply the sorting choice.
 
-![Display settings with Dashboard Order expanded and Voice Announcements listed below the themes](<../assets/screenshots/system-settings-display-order.png>)
+![Display settings with Dashboard Order expanded](<../assets/screenshots/system-settings-display-order.png>)
 
 Use **Move up** and **Move down** in this dialog to arrange dashboard rows,
 including the combined Switches row, or the location-grouped switch cards.
@@ -569,14 +571,6 @@ cards. Available arrows are blue; unavailable directions are dimmed and disabled
 - **Save**: writes the display defaults. Reload the dashboard to see changes
   that are not applied immediately.
 
-##### Voice Announcements
-
-Choose a voice in **General Settings → Display → Voice Announcements** and use
-the **Save** button for Display. **Preview voice** plays through your browser.
-**Test host audio** plays through the Sensorius hub's default audio output.
-See [Announce Actions](#announce-actions) for voice engines, playback behavior,
-and how to build an announcement.
-
 <a id="network-settings"></a>
 
 #### Network Settings
@@ -666,9 +660,16 @@ storage, logs, or metadata shadows. The credential-read response and the
 non-retained MQTT command necessarily carry the values in transit; enable MQTT
 TLS and protect access to the Sensorius web UI.
 
+<a id="notifications-announcements"></a>
+
+#### Notifications & Announcements
+
+Expand **Notifications** for email settings or **Announcements** for voice
+settings. Both sections start collapsed and have their own **Save** button.
+
 <a id="notifications"></a>
 
-#### Notifications
+##### Notifications
 
 ![Notifications section open](<../assets/screenshots/system-settings-notifications.png>)
 
@@ -702,7 +703,7 @@ after 2-Step Verification is enabled.
 5. Copy the generated 16-character App Password immediately. Google displays
    it only once. Sensorius accepts it with or without the spaces shown by
    Google.
-6. In Sensorius, open **General Settings > Notifications** and
+6. In Sensorius, open **General Settings > Notifications & Announcements > Notifications** and
    enter:
 
    - **SMTP Server**: `smtp.gmail.com`
@@ -735,6 +736,15 @@ App Passwords are permitted. Google revokes existing App Passwords when the
 main Google Account password changes; create and save a new App Password if
 email delivery stops afterward. Revoke the Sensorius App Password from the
 Google Account when the hub is retired or no longer uses that account.
+
+<a id="voice-announcements"></a>
+
+##### Announcements
+
+Choose a voice in **General Settings > Notifications & Announcements > Announcements** and select **Save**.
+**Preview voice** plays through your browser. **Test host audio** plays through
+the Sensorius hub's default audio output. See [Announce Actions](#announce-actions)
+for voice engines, playback behavior, and how to build an announcement.
 
 <a id="weather-forecast"></a>
 
@@ -945,7 +955,7 @@ numbers below explain behavior; choose targets for your own equipment and plants
    timestamp across a normal reporting interval to confirm new readings arrive.
    For network devices, **Sensor Info** also reports packet timing and counts
    where supported. A steady reading can be fresh; a visible old value can be stale.
-3. For email, configure **General Settings > Notifications** and use **Send Test
+3. For email, open **General Settings > Notifications & Announcements > Notifications** and use **Send Test
    Email** first. You can use dashboard **Alert** actions without configuring email.
 
 ##### Import And Test A Monitoring Rule
@@ -1180,7 +1190,7 @@ An **Announce** action speaks through the Sensorius hub's default audio output,
 even when the dashboard is closed. A rule can announce on its own or alongside
 switch, Alert, and Notify actions.
 
-1. Open **General Settings → Display → Voice Announcements**, select
+1. Open **General Settings > Notifications & Announcements > Announcements**, select
    **Default**, **Female**, or **Male**, and save Display. **Off** pauses all
    announcements. Use **Preview voice** to hear the selected voice in your
    browser and **Test host audio** to check the hub's speaker.
@@ -1474,12 +1484,13 @@ blank for one console, or specify it when multiple consoles are attached.
 
 USB requests follow the configured retrieval interval. Alternating weather fields
 may need two retrievals to arrive; the same interval also controls saved snapshots.
-The console becomes a separate station on the dashboard alongside Ecowitt and
-Nodus devices. Ecowitt and AcuRite dashboard headers show only the final six
-characters of their UUID; their full IDs remain in settings and history. For example,
-`ECOWITT-F85B1B51804C` displays as `ECOWITT-51804C`, and
-`ACURITE-B6A529FFB882C4F` displays as `ACURITE-882C4F`. **Disable** retains its settings and history. Use the current
-platform installer for USB dependencies and permissions. See [AcuRite USB](acurite_usb.md)
+USB consoles appear as separate stations on the Sensorius dashboard after their
+first readings are saved. The dashboard adds the metrics on its next live update,
+normally within 15 seconds. Sensorius and Caelus show the final six characters
+of long weather station UUIDs and keep the complete IDs in settings and history.
+For example, `ACURITE-B6A529FFB882C4F` displays as `ACURITE-882C4F`.
+**Disable** retains console settings and history. Use the current platform
+installer for USB dependencies and permissions. See [AcuRite USB](acurite_usb.md)
 for setup, supported fields and physical-validation limitations.
 
 <a id="davis-vue-usb-console"></a>
@@ -2343,7 +2354,7 @@ Sensor Settings and Switch Settings, with options appropriate to each device.
 <table width="100%" style="table-layout: fixed;">
   <tr>
     <td width="25%" align="center"><a href="../assets/screenshots/sai_mobile_settings_1.png"><img src="../assets/screenshots/sai_mobile_settings_1.png" alt="Mobile settings menu with General Settings, Automations, device management, Integrations, and Advanced" width="100%"></a><br><strong>1. Settings menu</strong></td>
-    <td width="25%" align="center"><a href="../assets/screenshots/sai_mobile_settings_2.png"><img src="../assets/screenshots/sai_mobile_settings_2.png" alt="General Settings submenu with Astral, Display, Network Settings, Nodus Wifi Update, Notifications, and Weather Forecast" width="100%"></a><br><strong>2. General Settings</strong></td>
+    <td width="25%" align="center"><a href="../assets/screenshots/sai_mobile_settings_2.png"><img src="../assets/screenshots/sai_mobile_settings_2.png" alt="General Settings submenu with Astral, Display, Network Settings, Nodus Wifi Update, Notifications &amp; Announcements, and Weather Forecast" width="100%"></a><br><strong>2. General Settings</strong></td>
     <td width="25%" align="center"><a href="../assets/screenshots/sai_mobile_settings_4.png"><img src="../assets/screenshots/sai_mobile_settings_4.png" alt="Display settings with units, metric set, display style, theme submenus, and Save" width="100%"></a><br><strong>3. Display</strong></td>
     <td width="25%" align="center"><a href="../assets/screenshots/sai_mobile_settings_5.png"><img src="../assets/screenshots/sai_mobile_settings_5.png" alt="Sensorius Dashboard Theme choices with Back and Save controls" width="100%"></a><br><strong>4. Theme selection</strong></td>
   </tr>

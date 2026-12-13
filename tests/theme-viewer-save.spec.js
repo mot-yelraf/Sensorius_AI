@@ -34,6 +34,7 @@ for (const viewer of [
     if (viewer.section === 'sensorius') {
       const colors = {leaf: 'rgb(196, 220, 248)', root: 'rgb(239, 226, 198)', 'leaf-crop': 'rgb(220, 239, 212)', flower: 'rgb(204, 204, 255)', fruit: 'rgb(253, 225, 211)'};
       await expect(page.locator('.metric-container').first()).toHaveCSS('background-color', colors[viewer.theme]);
+      await expect(page.getByRole('combobox', { name: 'Location', exact: true })).toHaveCSS('background-color', colors[viewer.theme]);
     }
     const resolved = viewer.theme === 'auto' ? 'autumn' : viewer.theme;
     await expect(page.locator('body')).toHaveClass(new RegExp(`\\b${viewer.bodyPrefix}${resolved}\\b`));
@@ -66,8 +67,9 @@ for (const custom of [false, true]) {
     if (custom) {
       await page.evaluate(() => {
         document.body.classList.replace('dashboard-theme-leaf', 'dashboard-theme-custom');
-        document.body.setAttribute('style', '--dashboard-card-bg: #123456; --dashboard-card-border: #654321; --dashboard-card-text: #ffffff; background-image: none');
+        document.body.setAttribute('style', '--dashboard-card-bg: #123456; --dashboard-card-border: #654321; --dashboard-card-text: #ffffff; background-color: #123456; background-image: none');
       });
+      await expect(page.getByRole('combobox', { name: 'Location', exact: true })).toHaveCSS('background-color', 'rgb(18, 52, 86)');
     }
     const { display } = await openDashboardDisplay(page);
     await page.route('**/submit-pi-setup', route => route.fulfill({ json: { ok: true } }));

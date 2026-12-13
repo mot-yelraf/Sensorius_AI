@@ -846,7 +846,8 @@ def test_system_settings_display_has_conditional_gauge_size_and_theme_thumbnails
     assert '<legend class="theme-selector-legend">{{ tr(\'Biodynamic Calendar Theme\') }}</legend>' in display_section
     for section in ('dashboard', 'caelus', 'calendar'):
         assert f'<details class="theme-section" data-runtime-section="display-{section}-theme">' in display_section
-    assert display_section.count('<div class="theme-section-content">') == 5
+    assert display_section.count('<div class="theme-section-content">') == 4
+    assert 'id="announcement_voice"' not in display_section
     assert '#setupPiModal .theme-section > summary {' in text
     assert '#setupPiModal .theme-section > summary::before {' in text
     assert '#setupPiModal .theme-section[open] > summary::before' in text
@@ -914,19 +915,20 @@ def test_system_settings_sections_match_integration_accordions():
         'data-runtime-section="system-astral"',
         'data-runtime-section="system-display"',
         'data-runtime-section="display-calendar-theme"',
-        'data-runtime-section="display-announcements"',
         'data-runtime-section="system-general"',
         'data-runtime-section="system-wifi"',
         'data-runtime-section="system-notifications"',
+        'data-runtime-section="notification-email"',
+        'data-runtime-section="notification-announcements"',
         'data-runtime-section="system-weather-forecast"',
     )
     assert [text.index(item) for item in expected_order] == sorted(
         text.index(item) for item in expected_order
     )
-    assert text.count('class="button blue btn-system-save"') == 5
+    assert text.count('class="button blue btn-system-save"') == 6
     system_pane = text[text.index('<div class="settings-pane" id="pane-system">'):text.index('<div class="settings-pane" id="pane-automations"')]
     assert 'class="button black btn-back-system">Dashboard</button>' not in system_pane
-    assert system_pane.count('class="pane-footer section-action-footer"') == 6
+    assert system_pane.count('class="pane-footer section-action-footer"') == 7
     assert 'class="pane-footer pane-global-footer"' not in system_pane
     assert 'id="btn-system-save"' not in text
 
@@ -945,8 +947,8 @@ def test_notifications_has_one_email_action_row():
     text = source.read_text(encoding="utf-8")
 
     email_section = text[
-        text.index('data-runtime-section="system-notifications"'):
-        text.index('data-runtime-section="system-weather-forecast"')
+        text.index('data-runtime-section="notification-email"'):
+        text.index('data-runtime-section="notification-announcements"')
     ]
     assert "<summary>Notification Rules</summary>" not in email_section
     assert 'class="pane-footer section-action-footer"' in email_section

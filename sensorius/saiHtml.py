@@ -55,11 +55,17 @@ GAUGE_SIZES = {
 }
 
 
-def dashboard_sensor_label(sensor_id: str) -> str:
+def dashboard_sensor_label(sensor_id: str, *, weather_station: bool = False) -> str:
     """Shorten weather station UUIDs for display without changing canonical IDs."""
     label = str(sensor_id or "").upper()
     match = re.fullmatch(r"(ECOWITT|ACURITE|DAVIS|OREGON)-([A-Z0-9]+)", label)
-    return f"{match[1]}-{match[2][-6:]}" if match else label
+    if match:
+        return f"{match[1]}-{match[2][-6:]}"
+    if weather_station or label.startswith(("ECOWITT-", "ACURITE-", "DAVIS-", "OREGON-", "WEEWX-")):
+        match = re.fullmatch(r"(.*-)?(?:[0-9A-F]{32}|[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})", label)
+        if match:
+            return f"{match[1] or ''}{label[-6:]}"
+    return label
 
 
 def _json_script(element_id: str, payload: dict) -> str:
@@ -272,8 +278,9 @@ def normalize_dashboard_metric_set(value: object) -> str:
     return "All" if compact in {"all", "showall"} else "Pick 6"
 
 
-def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_ingest, switch_controllers=None, sensor_locations=None, gauge_config=None, gauge_size="Small", expected_gauge_map=None, expected_display_style_map=None, display_style=None, astro_payload=None, biodynamic_payload=None, weather_forecast_provider="met_no", weather_forecast_theme="pollinator", dashboard_background_theme="leaf", dashboard_metric_set="Pick 6", dashboard_custom_theme_style="", pressure_altitude=None, pressure_sensor_context=None, battery_statuses=None, dashboard_row_order=None, switch_row_order="location_device", switch_card_order=None, runtime_sensor_map: "SensorMap | None" = None, sensor_statuses=None, metric_tile_style_map=None, switch_tile_style_map=None, display_locale=DisplayLocale(), display_timezone=None):
+def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_ingest, switch_controllers=None, sensor_locations=None, gauge_config=None, gauge_size="Small", expected_gauge_map=None, expected_display_style_map=None, display_style=None, astro_payload=None, biodynamic_payload=None, weather_forecast_provider="met_no", weather_forecast_theme="pollinator", dashboard_background_theme="leaf", dashboard_metric_set="Pick 6", dashboard_custom_theme_style="", pressure_altitude=None, pressure_sensor_context=None, battery_statuses=None, dashboard_row_order=None, switch_row_order="location_device", switch_card_order=None, runtime_sensor_map: "SensorMap | None" = None, sensor_statuses=None, metric_tile_style_map=None, switch_tile_style_map=None, display_locale=DisplayLocale(), display_timezone=None, weather_station_labels=None):
     """Yield the complete Sensorius dashboard HTML document."""
+    weather_station_labels = weather_station_labels or {}
     def tr(message, **values):
         return escape(display_locale.translate(message, **values))
 
@@ -1971,7 +1978,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     # Per-sensor gauge blocks
     for sid, sensor_metrics in expected_gauge_map.items():
         sidLower = sid.lower()
-        sidUpper = dashboard_sensor_label(sid)
+        sidUpper = weather_station_labels.get(sid) or dashboard_sensor_label(sid)
         values = all_values.get(sid) or {}
         stats  = all_stats.get(sid)  or {}
         topic = f"sensor/{sid}/data"
@@ -2011,7 +2018,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 battery_status = "UNKNOWN"
             yield f"<img class='sensor-battery-icon' id='{sid}_battery' src='/ui_static/icons/battery-{battery_status.lower()}.svg' alt='Battery Status: {battery_status}' title='Battery Status: {battery_status}' width='26' height='18' style='vertical-align:middle;margin-right:6px'>"
         yield f" {sidUpper} "
-        yield f"  <a href='#' onclick=\"window.editSensorSettings && window.editSensorSettings('{sidLower}'); return false;\" title='Open {sid} Settings' style='margin-left:2px; margin-right:8px; text-decoration:none; font-size:0.8em; vertical-align:middle;'>"
+        yield f"  <a href='#' onclick=\"window.editSensorSettings && window.editSensorSettings('{sidLower}'); return false;\" title='Open {sidUpper} Settings' style='margin-left:2px; margin-right:8px; text-decoration:none; font-size:0.8em; vertical-align:middle;'>"
         yield from _settings_gear_svg_lines(indent="    ")
         yield "  </a>"
         yield (f"{location}")
@@ -2211,6 +2218,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
         "currentValues": all_values,
         "sensorStats": all_stats,
         "expectedGaugeMap": expected_gauge_map,
+        "weatherStationLabels": weather_station_labels,
         "expectedDisplayStyleMap": expected_display_style_map or {},
         "metricTileStyleMap": metric_tile_style_map,
         "dashboardMetricSet": normalize_dashboard_metric_set(dashboard_metric_set),

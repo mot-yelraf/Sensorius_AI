@@ -93,7 +93,7 @@ test('nested theme views retain the Display Save button and edited values', asyn
   await page.screenshot({ path: testInfo.outputPath('mobile-settings-menu.png') });
 });
 
-test('Voice Announcements uses the Display save on mobile', async ({ page }) => {
+test('Notifications and Announcements save independently on mobile', async ({ page }) => {
   let saved;
   await page.route('**/submit-pi-setup', async route => {
     saved = new URLSearchParams(route.request().postData());
@@ -101,12 +101,26 @@ test('Voice Announcements uses the Display save on mobile', async ({ page }) => 
   });
   const root = await openGeneral(page);
   await root.getByRole('button', { name: 'General Settings', exact: true }).tap();
-  await root.locator('summary').filter({ hasText: /^Display$/ }).tap();
-  await root.getByText('Voice Announcements', { exact: true }).tap();
-  await root.getByLabel('Announcement voice').selectOption('female');
+  await root.getByText('Notifications & Announcements', { exact: true }).tap();
+  const group = root.locator('[data-runtime-section="system-notifications"]');
+  await expect(group.locator('details[open]')).toHaveCount(0);
+  await group.getByText('Announcements', { exact: true }).tap();
+  const announcements = group.locator('[data-runtime-section="notification-announcements"]');
+  await announcements.getByLabel('Announcement voice').selectOption('female');
+  await page.evaluate(() => {
+    window.addEventListener('sensorius:announcements-changed', () => { document.body.dataset.voiceUpdated = 'true'; }, { once: true });
+  });
   await assertFits(root);
-  await root.locator('[data-runtime-section="system-display"]').getByRole('button', { name: 'Save', exact: true }).tap();
-  await expect.poll(() => saved?.get('announcement_voice')).toBe('female');
+  await announcements.getByRole('button', { name: 'Save', exact: true }).tap();
+  await expect.poll(() => saved && [...saved]).toEqual([['announcement_voice', 'female']]);
+  await expect(page.locator('body')).toHaveAttribute('data-voice-updated', 'true');
+
+  await group.getByText('Notifications', { exact: true }).tap();
+  const notifications = group.locator('[data-runtime-section="notification-email"]');
+  await assertFits(root);
+  await notifications.getByRole('button', { name: 'Save', exact: true }).tap();
+  await expect.poll(() => saved?.get('email_enabled')).toBeTruthy();
+  expect(saved.has('announcement_voice')).toBe(false);
 });
 
 test('desktop settings retain their side menu and expansion state across resize', async ({ browser, baseURL }) => {

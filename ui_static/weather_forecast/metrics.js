@@ -299,7 +299,7 @@ function update(payload) {
     stationExpanded = false;
     try { stationExpanded = sessionStorage.getItem(expansionKey()) === 'true'; } catch (_) {}
   }
-  const label = String(payload.sensor_id || '').toUpperCase().replace(/^(ECOWITT|ACURITE)-([A-Z0-9]+)$/, (_, prefix, id) => `${prefix}-${id.slice(-6)}`);
+  const label = payload.sensor_label || String(payload.sensor_id || '').toUpperCase();
   if (stationLabel) stationLabel.textContent = label ? `${label} · ${payload.location || t('Weather Station')}` : t('Weather Station metrics');
   if (stationToggle) stationToggle.dataset.tileStyle = payload.metric_tile_style || 'Theme';
   const layout = payload.metric_layout || {};

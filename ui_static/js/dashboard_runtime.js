@@ -3,11 +3,10 @@ import { renderWindRose, gaugeZonesBackgroundMicro } from './metric_visuals.js';
 export function initializeDashboard(config, { pressureGaugeConfig, startRainGauges }) {
 const locale = window.sensoriusLocale;
 const { translate: tr, number: localeNumber, date: localeDate } = locale;
+const weatherStationLabels = Object.assign(Object.create(null), config.weatherStationLabels);
 
 function displaySensorId(sid) {
-  const label = String(sid || '').toUpperCase();
-  const match = label.match(/^(ECOWITT|ACURITE)-([A-Z0-9]+)$/);
-  return match ? `${match[1]}-${match[2].slice(-6)}` : label;
+  return weatherStationLabels[sid] || String(sid || '').toUpperCase();
 }
 let pressureAltitude = config.pressureAltitude;
 let pressureSensorContext = config.pressureSensorContext;
@@ -1453,10 +1452,23 @@ function ensureSensorInSelector(sid) {
     sel.appendChild(opt);
   }
 }
+function ensureWeatherLocation(locationText) {
+  const selector = document.getElementById('sensor_id');
+  const location = String(locationText || '').trim();
+  if (!selector || !location) return;
+  const key = `loc:${location.toLowerCase()}`;
+  const options = Array.from(selector.options).filter(option => option.value.startsWith('loc:'));
+  if (options.some(option => option.value.toLowerCase() === key)) return;
+  const before = options.find(option => location.toLowerCase() !== 'unknown' &&
+    (option.text.toLowerCase() === 'unknown' || option.text.localeCompare(location, undefined, { sensitivity: 'base' }) > 0));
+  selector.add(new Option(location, `loc:${location}`), before || null);
+}
 function ensureSensorUI(sid, metricList, locationText) {
  if (!sid) return;
  const pageSensor = document.getElementById('sensor_id')?.value || 'All';
- if (pageSensor !== 'All' && pageSensor !== sid) return;
+ if (pageSensor.startsWith('loc:')) {
+   if (pageSensor.slice(4).trim().toLowerCase() !== String(locationText || '').trim().toLowerCase()) return;
+ } else if (pageSensor !== 'All' && pageSensor !== sid) return;
 
  const safeId = (x) => x.replace(/[^a-zA-Z0-9_\-]/g,'_');
  const toSafeMetric = (m) => (typeof toSafe === 'function' ? toSafe(m) : safeId(m));
@@ -1488,7 +1500,7 @@ function ensureSensorUI(sid, metricList, locationText) {
     const headerWrap = document.createElement('div');
     headerWrap.className = 'sensor-group-header';
     headerWrap.dataset.tileStyle = normalizeTileStyle(metricTileStyleMap[sid]);
-    const locText = (locationText || displaySensorId(sid));
+    const locText = locationText || '';
     const sidUpper = displaySensorId(sid);
     const sidLower = (sid || '').toLowerCase();
     const pendingColor = '#ffc107';
@@ -1517,6 +1529,21 @@ function ensureSensorUI(sid, metricList, locationText) {
     header.appendChild(settingsLink);
     header.appendChild(document.createTextNode(locText));
     headerWrap.appendChild(header);
+    const order = document.createElement('div');
+    order.className = 'sensor-order-wrap';
+    order.dataset.sensorOrder = sid;
+    for (const [move, arrow] of [['up', '↑'], ['down', '↓']]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sensor-order-item';
+      button.dataset.move = move;
+      button.dataset.sensorId = sid;
+      button.textContent = arrow;
+      button.title = `Move ${sidUpper} row ${move}`;
+      button.setAttribute('aria-label', button.title);
+      order.appendChild(button);
+    }
+    headerWrap.appendChild(order);
     group.appendChild(headerWrap);
   } else {
     const hdr = document.getElementById(headerId);
@@ -1584,6 +1611,7 @@ function ensureSensorUI(sid, metricList, locationText) {
     }
   });
   if (window.scheduleSensorRowCollapseRefresh) window.scheduleSensorRowCollapseRefresh(group);
+  return row;
 }
 window.ensureSensorCollapseToggle = function(group){
   if (!group) return null;
@@ -2248,8 +2276,9 @@ function scheduleLayoutRefresh(reason, sig) {
   setTimeout(() => window.location.reload(), 350);
   return true;
 }
-function shouldRefreshForLayoutDrift(available, nextExpMap, renderableSwitches, selectedView) {
+function shouldRefreshForLayoutDrift(available, nextExpMap, renderableSwitches) {
   for (const sid of (available || [])) {
+    if (weatherStationLabels[sid]) continue;
     const expected = _asStringSet(Array.isArray(nextExpMap?.[sid]) ? nextExpMap[sid] : []);
     if (!expected.size) continue;
     const row = document.getElementById(`row_${sid}`);
@@ -2267,6 +2296,29 @@ function shouldRefreshForLayoutDrift(available, nextExpMap, renderableSwitches, 
     }
   }
   return null;
+}
+
+function syncWeatherStationRow(sid, metrics, styles, location) {
+  const rendered = _renderedMetricsForSensor(sid);
+  if (metrics.length === rendered.length && metrics.every((metric, index) => metric === rendered[index])) return false;
+  expectedGaugeMap[sid] = metrics;
+  expectedDisplayStyleMap[sid] = styles;
+  const row = ensureSensorUI(sid, metrics, location);
+  if (!row) return false;
+  const cards = new Map(Array.from(row.children, card => [card.dataset.metric, card]));
+  metrics.forEach((metric, index) => {
+    const card = cards.get(metric);
+    row.appendChild(card);
+    if (index < 6 && card.dataset.lazyMetricVisual === '1') window.materializeMetricVisual(card);
+    cards.delete(metric);
+  });
+  for (const card of cards.values()) {
+    releaseMetricVisual(card);
+    delete window.metricDisplayStyles[card.id];
+    card.remove();
+  }
+  ensureWeatherLocation(location);
+  return true;
 }
 
 window.__updateGaugesInFlight = window.__updateGaugesInFlight || false;
@@ -2380,11 +2432,6 @@ async function updateGauges() {
     if (pressureContextChanged) initGauge();
     __lastJsonOnly = d;
     __lastJsonOnlyAtMs = Date.now();
-    try {
-      if (typeof applySensorStatuses === 'function') applySensorStatuses(d);
-    } catch (e) {
-      console.warn('updateGauges: status update failed', e);
-    }
     if (typeof refreshAndApplySwitchStatus === 'function') {
       try {
         const nowMs = Date.now();
@@ -2405,13 +2452,15 @@ async function updateGauges() {
   const available = Array.isArray(d.available) ? d.available : [];
   const nextExpMap = d.expected_gauge_map || {};
   const nextStyleMap = d.expected_display_style_map || {};
+  Object.assign(weatherStationLabels, d.weather_station_labels || {});
+  Object.assign(gaugeConfig, d.weather_gauge_config || {});
   Object.assign(metricTileStyleMap, d.metric_tile_style_map || {});
   if (d.switch_tile_style_map) window.applySwitchTileStyles(d.switch_tile_style_map, true);
   const renderableSwitches = Array.isArray(d.renderable_switches_view) ? d.renderable_switches_view : (Array.isArray(d.renderable_switches) ? d.renderable_switches : []);
   const locations  = d.locations || {};
   let layoutDrift = null;
   try {
-    layoutDrift = shouldRefreshForLayoutDrift(available, nextExpMap, renderableSwitches, sensorId);
+    layoutDrift = shouldRefreshForLayoutDrift(available, nextExpMap, renderableSwitches);
   } catch (e) {
     console.warn('updateGauges: layout drift check failed', e);
   }
@@ -2433,33 +2482,38 @@ async function updateGauges() {
   }
 
 
+  let weatherLayoutChanged = false;
   for (const sid of available) {
     try {
-    const metrics = Array.isArray(nextExpMap[sid]) ? nextExpMap[sid] : [];
-    const header = document.getElementById(`${sid}_header`)?.closest('.sensor-group-header');
-    if (header) header.dataset.tileStyle = normalizeTileStyle(metricTileStyleMap[sid]);
-    if (!metrics.length) continue;
+      const metrics = Array.isArray(nextExpMap[sid]) ? nextExpMap[sid] : [];
+      const header = document.getElementById(`${sid}_header`)?.closest('.sensor-group-header');
+      if (header) header.dataset.tileStyle = normalizeTileStyle(metricTileStyleMap[sid]);
+      if (!metrics.length) continue;
 
-    if (!knownSensors.has(sid)) {
-      ensureSensorInSelector(sid);
-      expectedGaugeMap[sid] = metrics;
-      expectedDisplayStyleMap[sid] = nextStyleMap[sid] || expectedDisplayStyleMap[sid] || {};
-      ensureSensorUI(sid, metrics, locations[sid]);
-      try { initGauge(); }
-      catch (e) { console.error('initGauge() failed for new sensor', sid, e); }
-      knownSensors.add(sid);
-      refreshOnceAfterSensorAdded();
-    } else {
-      const needsNewUI = metrics.some(m => {
-        const safeM = (typeof toSafe === 'function') ? toSafe(m) : m.replace(/[^a-zA-Z0-9_\-]/g,'_');
-        return !document.getElementById(`${sid}_${safeM}_container`);
-      });
-      if (needsNewUI) {
+      if (weatherStationLabels[sid]) {
+        if (syncWeatherStationRow(sid, metrics, nextStyleMap[sid] || {}, locations[sid])) weatherLayoutChanged = true;
+      } else if (!knownSensors.has(sid)) {
+        ensureSensorInSelector(sid);
         expectedGaugeMap[sid] = metrics;
         expectedDisplayStyleMap[sid] = nextStyleMap[sid] || expectedDisplayStyleMap[sid] || {};
         ensureSensorUI(sid, metrics, locations[sid]);
         try { initGauge(); }
-        catch (e) { console.error('initGauge() failed while extending metrics', sid, e); }
+        catch (e) { console.error('initGauge() failed for new sensor', sid, e); }
+        knownSensors.add(sid);
+        refreshOnceAfterSensorAdded();
+        continue;
+      } else {
+        const needsNewUI = metrics.some(m => {
+          const safeM = (typeof toSafe === 'function') ? toSafe(m) : m.replace(/[^a-zA-Z0-9_\-]/g,'_');
+          return !document.getElementById(`${sid}_${safeM}_container`);
+        });
+        if (needsNewUI) {
+          expectedGaugeMap[sid] = metrics;
+          expectedDisplayStyleMap[sid] = nextStyleMap[sid] || expectedDisplayStyleMap[sid] || {};
+          ensureSensorUI(sid, metrics, locations[sid]);
+          try { initGauge(); }
+          catch (e) { console.error('initGauge() failed while extending metrics', sid, e); }
+        }
       }
       const styleMap = nextStyleMap[sid] || {};
       metrics.forEach((metric, idx) => {
@@ -2474,12 +2528,17 @@ async function updateGauges() {
           window.registerContainerStyle(container, nextStyle);
         }
       });
-    }
     } catch (e) {
       console.warn('updateGauges: sensor UI sync failed', sid, e);
     }
   }
   if (Array.isArray(d.dashboard_row_order)) window.applySensorGroupOrder(d.dashboard_row_order);
+  if (weatherLayoutChanged) {
+    initGauge();
+    window.updateSensorOrderButtons();
+  }
+  try { applySensorStatuses(d); }
+  catch (e) { console.warn('updateGauges: status update failed', e); }
 
   const values     = d.values      || {};
   const stats      = d.stats       || {};
@@ -3020,29 +3079,30 @@ window.materializeExpandedMetricVisuals = function(group) {
     });
   }, 0);
 };
+function releaseMetricVisual(container) {
+  const sensor = String(container.dataset.sensor || '').trim();
+  const metric = String(container.dataset.metric || '').trim();
+  const safe = `${sensor}_${toSafe(metric)}`;
+  const graphCanvas = container.querySelector('.micrograph-canvas');
+  const chart = graphCanvas ? chartMap.get(graphCanvas) : null;
+  if (chart && typeof chart.destroy === 'function') chart.destroy();
+  if (graphCanvas) chartMap.delete(graphCanvas);
+  const gaugeObject = window[`${safe}_gauge`];
+  if (gaugeObject && gaugeObject.__sensoriusCanvas && container.contains(gaugeObject.__sensoriusCanvas)) {
+    delete window[`${safe}_gauge`];
+  }
+  delete window[`${safe}_compass`];
+  const gauge = container.querySelector('.gauge-container');
+  const graph = container.querySelector('.graph-container');
+  if (gauge) gauge.innerHTML = '';
+  if (graph) graph.innerHTML = '';
+  container.dataset.lazyMetricVisual = '1';
+  window.__micrographDataCache.delete(`${sensor}::${metric}::6h`);
+  window.__micrographDataCache.delete(`${sensor}::${metric}::24h`);
+}
 window.releaseCollapsedMetricVisuals = function(group) {
   if (!group) return;
-  group.querySelectorAll('.metric-container.sensor-metric-overflow').forEach((container) => {
-    const sensor = String(container.dataset.sensor || '').trim();
-    const metric = String(container.dataset.metric || '').trim();
-    const safe = `${sensor}_${toSafe(metric)}`;
-    const graphCanvas = container.querySelector('.micrograph-canvas');
-    const chart = graphCanvas ? chartMap.get(graphCanvas) : null;
-    if (chart && typeof chart.destroy === 'function') chart.destroy();
-    if (graphCanvas) chartMap.delete(graphCanvas);
-    const gaugeObject = window[`${safe}_gauge`];
-    if (gaugeObject && gaugeObject.__sensoriusCanvas && container.contains(gaugeObject.__sensoriusCanvas)) {
-      delete window[`${safe}_gauge`];
-    }
-    delete window[`${safe}_compass`];
-    const gauge = container.querySelector('.gauge-container');
-    const graph = container.querySelector('.graph-container');
-    if (gauge) gauge.innerHTML = '';
-    if (graph) graph.innerHTML = '';
-    container.dataset.lazyMetricVisual = '1';
-    window.__micrographDataCache.delete(`${sensor}::${metric}::6h`);
-    window.__micrographDataCache.delete(`${sensor}::${metric}::24h`);
-  });
+  group.querySelectorAll('.metric-container.sensor-metric-overflow').forEach(releaseMetricVisual);
 };
 const sensorUnits = config.sensorUnits;
 window.handleMetricContainerClick = function(container) {

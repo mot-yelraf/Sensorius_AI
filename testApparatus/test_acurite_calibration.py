@@ -135,6 +135,8 @@ async def test_acurite_calibration_modal_and_apply_use_system_altitude_and_no_mq
     ("ecowitt-f85b1b51804c", "ECOWITT-51804C"),
     ("acurite-b6a529ffb882c4f", "ACURITE-882C4F"),
     ("davis-b6a529ffb882c4f", "DAVIS-882C4F"),
+    ("davis-550e8400-e29b-41d4-a716-446655440000", "DAVIS-440000"),
+    ("weewx-550e8400-e29b-41d4-a716-446655440001", "WEEWX-440001"),
     ("oregon-b6a529ffb882c4f", "OREGON-882C4F"),
     ("davis-123456", "DAVIS-123456"),
     ("oregon-123", "OREGON-123"),

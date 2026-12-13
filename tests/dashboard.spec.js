@@ -179,6 +179,8 @@ test('keeps the header image above sensors after moving the bottom sensor up', a
     expect(titleSpace).toBeLessThanOrEqual(brandBox.height * 0.18);
     expect(selector.x).toBeGreaterThan(brandBox.x);
     expect(selector.x + selector.width).toBeLessThan(brandBox.x + brandBox.width);
+    expect(selector.width).toBeLessThan(brandBox.width * 0.75);
+    expect(selector.x + selector.width / 2).toBeCloseTo(brandBox.x + brandBox.width / 2, 0);
     await brand.screenshot({ path: test.info().outputPath(`dashboard-brand-${width}.png`) });
   }
 

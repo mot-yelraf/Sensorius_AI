@@ -441,6 +441,8 @@
 #setupPiModal .notification-subsection[open] > summary::before { transform: rotate(90deg); }
 #setupPiModal .notification-subsection[open] > summary { border-bottom: 1px solid #e6ece8; }
 #setupPiModal .notification-subsection-content { padding: .75rem; }
+#setupPiModal.mobile-settings .notification-subsection > summary { min-height:44px; box-sizing:border-box; }
+#setupPiModal.mobile-settings .notification-subsection > summary::before { display:block; }
 #setupPiModal .email-grid-two {
   display: grid;
   gap: .5rem .9rem;
@@ -1316,24 +1318,6 @@
                   <div class="theme-section-toolbar"><button type="button" class="button green open-custom-theme" data-theme-section="biodynamic">{{ tr('Custom Theme') }}</button></div>
                 </div>
               </details>
-              <details class="theme-section" data-runtime-section="display-announcements">
-                <summary>{{ tr('Voice Announcements') }}</summary>
-                <div class="theme-section-content">
-                  <div class="field-stack">
-                    <label for="announcement_voice">{{ tr('Announcement voice') }}</label>
-                    <select id="announcement_voice" name="announcement_voice">
-                      {% for value, label in [('default', 'Default'), ('female', 'Female'), ('male', 'Male'), ('off', 'Off')] %}
-                        <option value="{{ value }}"{% if announcement_voice | default('default') == value %} selected{% endif %}>{{ tr(label) }}</option>
-                      {% endfor %}
-                    </select>
-                  </div>
-                  <div class="inline-actions announcement-audio-actions">
-                    <button type="button" class="button neutral" id="btn-announcement-preview">{{ tr('Preview voice') }}</button>
-                    <button type="button" class="button neutral" id="btn-announcement-host">{{ tr('Test host audio') }}</button>
-                  </div>
-                  <div class="status-text sai-live-status" id="announcement-test-status" role="status"></div>
-                </div>
-              </details>
                     <div class="pane-footer section-action-footer">
                       <button type="button" class="button blue btn-system-save">{{ tr('Save') }}</button>
                     </div>
@@ -1428,8 +1412,11 @@
                   </div>
                 </details>
                 <details class="integration-block system-section-block" data-runtime-section="system-notifications">
-                  <summary>{{ tr('Notifications') }}</summary>
+                  <summary>{{ tr('Notifications & Announcements') }}</summary>
                   <div class="integration-block-content">
+                    <details class="notification-subsection system-section-block" data-runtime-section="notification-email" data-mobile-inline>
+                      <summary>{{ tr('Notifications') }}</summary>
+                      <div class="notification-subsection-content">
                         <div class="email-grid-two email-server-grid">
                           <div class="field-stack">
                             <label for="email_smtp_host">SMTP Server</label>
@@ -1485,6 +1472,29 @@
                         <div class="pane-footer section-action-footer">
                           <button type="button" class="button blue btn-system-save">Save</button>
                         </div>
+                      </div>
+                    </details>
+                    <details class="notification-subsection system-section-block" data-runtime-section="notification-announcements" data-mobile-inline>
+                      <summary>{{ tr('Announcements') }}</summary>
+                      <div class="notification-subsection-content">
+                        <div class="field-stack">
+                          <label for="announcement_voice">{{ tr('Announcement voice') }}</label>
+                          <select id="announcement_voice" name="announcement_voice">
+                            {% for value, label in [('default', 'Default'), ('female', 'Female'), ('male', 'Male'), ('off', 'Off')] %}
+                              <option value="{{ value }}"{% if announcement_voice | default('default') == value %} selected{% endif %}>{{ tr(label) }}</option>
+                            {% endfor %}
+                          </select>
+                        </div>
+                        <div class="inline-actions announcement-audio-actions">
+                          <button type="button" class="button neutral" id="btn-announcement-preview">{{ tr('Preview voice') }}</button>
+                          <button type="button" class="button neutral" id="btn-announcement-host">{{ tr('Test host audio') }}</button>
+                        </div>
+                        <div class="status-text sai-live-status" id="announcement-test-status" role="status"></div>
+                        <div class="pane-footer section-action-footer">
+                          <button type="button" class="button blue btn-system-save">{{ tr('Save') }}</button>
+                        </div>
+                      </div>
+                    </details>
                   </div>
                 </details>
                 <details class="integration-block system-section-block" data-runtime-section="system-weather-forecast">
@@ -2223,7 +2233,7 @@
       control.checked = control.value === window.__savedDashboardThemeSelection;
     });
   }
-  const savedDisplayValues = new Map(Array.from(root.querySelectorAll('[data-runtime-section="system-display"] [name]'))
+  const trackedSettingsValues = new Map(Array.from(root.querySelectorAll('[data-runtime-section="system-display"] [name], #announcement_voice'))
     .filter(control => !["radio", "checkbox"].includes(control.type) || control.checked)
     .map(control => [control.name, control.value]));
   document.addEventListener("dashboard-theme-saved", event => {
@@ -2231,7 +2241,7 @@
     root.querySelectorAll('input[name="dashboard_background_theme"]').forEach(control => {
       control.checked = control.value === theme;
     });
-    savedDisplayValues.set("dashboard_background_theme", theme);
+    trackedSettingsValues.set("dashboard_background_theme", theme);
   });
 
 
@@ -3329,7 +3339,7 @@
       setStatus("system-status", {{ tr("Saving...") | tojson }});
       syncNotificationRulesInput();
       const body = sectionFormBody(section);
-      const changedDisplayFields = new Set([...body.keys()].filter(name => savedDisplayValues.has(name) && savedDisplayValues.get(name) !== body.get(name)));
+      const changedSettings = new Set([...body.keys()].filter(name => trackedSettingsValues.has(name) && trackedSettingsValues.get(name) !== body.get(name)));
       const resp = await fetch(form.action, {
         method: "POST",
         headers: {
@@ -3343,7 +3353,7 @@
       if (!resp.ok || js.ok === false) {
         throw new Error(String(js.error || js.message || ("HTTP " + resp.status)));
       }
-      if (changedDisplayFields.has("announcement_voice")) {
+      if (changedSettings.has("announcement_voice")) {
         window.dispatchEvent(new Event("sensorius:announcements-changed"));
       }
       const astral = js && typeof js.astral === "object" ? js.astral : null;
@@ -3355,19 +3365,19 @@
       const savedMessage = String(js.message || "Saved.");
       setStatus("system-status", savedMessage);
       showSettingsToast(savedMessage, "ok");
-      if (changedDisplayFields.has("weather_forecast_provider") || changedDisplayFields.has("weather_forecast_theme")) {
+      if (changedSettings.has("weather_forecast_provider") || changedSettings.has("weather_forecast_theme")) {
         applyDashboardWeatherForecastChange(body.get("weather_forecast_provider"));
       }
-      if (changedDisplayFields.has("dashboard_background_theme")) {
+      if (changedSettings.has("dashboard_background_theme")) {
         const selectedDashboardTheme = String(body.get("dashboard_background_theme") || "");
         if (selectedDashboardTheme.startsWith("custom:")) scheduleDashboardReloadAfterSettingsSave();
         else applyDashboardBackgroundTheme(selectedDashboardTheme);
       }
-      if (["language_mode", "metric_set", "unit_system", "display_style", "gauge_size", "sensor_row_order", "switch_row_order"].some(name => changedDisplayFields.has(name))) {
+      if (["language_mode", "metric_set", "unit_system", "display_style", "gauge_size", "sensor_row_order", "switch_row_order"].some(name => changedSettings.has(name))) {
         scheduleDashboardReloadAfterSettingsSave();
       }
       for (const [name, value] of body) {
-        if (savedDisplayValues.has(name)) savedDisplayValues.set(name, value);
+        if (trackedSettingsValues.has(name)) trackedSettingsValues.set(name, value);
       }
     } catch (e) {
       console.error(e);
