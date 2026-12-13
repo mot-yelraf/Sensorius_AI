@@ -122,23 +122,6 @@ Home Assistant option:
       +---------------+                 +----------------+
 ```
 
-farmOS export option:
-
-```text
-                  +------------------------+      +------------------+
-                  |      Sensorius Hub     |----->|      farmOS      |
-                  |  (FastAPI + MQTT + DB) |      |    (optional)    |
-                  +------------------------+      +------------------+
-                      ^                 ^
-                      |                 |
-              +-------+                 +-------+
-              |                                 |
-              v                                 v
-      +---------------+                 +----------------+
-      | Nodus Sensor  |                 | Nodus Switch   |
-      +---------------+                 +----------------+
-```
-
 ## Documentation
 
 - Setup: `docs/setup.md`
