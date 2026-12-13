@@ -8,22 +8,46 @@ from __future__ import annotations
 from testApparatus.webui_contract_helpers import dashboard_sources
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
+from astral import Observer
 from fastapi import APIRouter, FastAPI
 from fastapi.templating import Jinja2Templates
 
 import sensorius.saiWeatherForecastApp as weather_app
 from sensorius.saiSensorSettingsManager import SensorSettingsManager
-from sensorius.saiWeatherAstronomy import astronomy_context
+from sensorius.saiWeatherAstronomy import astronomy_context, graph_moon_angles, moon_orientation
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_moon_limb_moves_with_observer_but_has_a_consistent_north_up_reference():
+    at = datetime(2026, 12, 13, 14, 13, tzinfo=timezone.utc)
+    northern = moon_orientation(Observer(32.77, -108.28), at)
+    southern = moon_orientation(Observer(-33.87, 151.21), at)
+
+    assert abs(northern["bright_limb_angle"] - southern["bright_limb_angle"]) > 90
+    assert northern["reference_bright_limb_angle"] == pytest.approx(southern["reference_bright_limb_angle"], abs=1)
+    assert northern["reference_bright_limb_angle"] == pytest.approx(
+        (northern["bright_limb_angle"] - northern["disk_rotation"]) % 360, abs=0.01,
+    )
+
+
+def test_graph_moon_angles_use_the_highest_sample_on_the_station_date():
+    day_start = datetime(2026, 12, 13, tzinfo=timezone(timedelta(hours=-7)))
+    observer = Observer(32.77, -108.28)
+    samples = [[0, -40], [720, 45], [840, 42], [1440, 50]]
+    local, reference = graph_moon_angles(observer, day_start, samples)
+    orientation = moon_orientation(observer, day_start + timedelta(hours=12))
+
+    assert (local + 90) % 360 == pytest.approx(orientation["bright_limb_angle"], abs=0.01)
+    assert (reference + 90) % 360 == pytest.approx(orientation["reference_bright_limb_angle"], abs=0.01)
 
 
 def test_caelus_pollinator_theme_is_supported_and_default():

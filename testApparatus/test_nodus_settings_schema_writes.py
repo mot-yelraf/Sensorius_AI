@@ -4419,8 +4419,10 @@ async def test_dashboard_include_extras_astro_payload_is_single_flight_and_nonbl
     build_calls = []
 
     class _FakeLocationInfo:
-        def __init__(self, *args, **kwargs):
-            self.observer = SimpleNamespace(elevation=0.0)
+        def __init__(self, *, latitude, longitude, **kwargs):
+            from astral import Observer
+
+            self.observer = Observer(latitude, longitude)
 
     class _FakeMoon:
         @staticmethod
@@ -4489,7 +4491,10 @@ async def test_dashboard_include_extras_astro_payload_is_single_flight_and_nonbl
     assert positions.json()["sunrise"] == "06:00"
     assert positions.json()["sun_points"]
     assert positions.json()["moon_points"]
-    assert len(positions.json()["position_29d"]) == 29
+    days = positions.json()["position_29d"]
+    assert len(days) == 29
+    assert all(0 <= day["moon_reference_angle"] <= 360 for day in days)
+    assert any(day["moon_visible_angle"] != day["moon_reference_angle"] for day in days)
     assert len(build_calls) == 1
     assert elapsed < 0.18
 

@@ -1757,6 +1757,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
 
             position_29d: list[dict[str, object]] = []
             try:
+                from .saiWeatherAstronomy import graph_moon_angles
+
                 sample_minutes = range(0, 1441, 120)
                 range_start = day_start
                 moon_el_fn = getattr(_astral_moon, "elevation", None)
@@ -1789,6 +1791,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                     graph_moon_phase: float | None = None
                     graph_moon_lit_pct: int | None = None
                     graph_moon_visible_angle: float | None = None
+                    graph_moon_reference_angle = None
                     for minute in sample_minutes:
                         sample_dt = graph_day_start + timedelta(minutes=minute)
                         try:
@@ -1822,22 +1825,11 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                         graph_moon_lit_pct = None
 
                     try:
-                        moon_az_fn = getattr(_astral_moon, "azimuth", None)
-                        moon_el_fn_for_angle = getattr(_astral_moon, "elevation", None)
-                        graph_moon_dt = graph_day_start.astimezone(timezone.utc)
-                        graph_moon_az = float(moon_az_fn(obs, graph_moon_dt)) if callable(moon_az_fn) else float("nan")
-                        graph_moon_el = (
-                            float(moon_el_fn_for_angle(obs, graph_moon_dt))
-                            if callable(moon_el_fn_for_angle)
-                            else float("nan")
+                        graph_moon_visible_angle, graph_moon_reference_angle = graph_moon_angles(
+                            obs, graph_day_start, moon_day
                         )
-                        graph_sun_az = float(_astral_azimuth(obs, graph_day_start))
-                        graph_sun_el = float(_astral_elevation(obs, graph_day_start))
-                        graph_angle = _moon_local_canvas_angle(graph_moon_az, graph_moon_el, graph_sun_az, graph_sun_el)
-                        if graph_angle is not None:
-                            graph_moon_visible_angle = round(graph_angle, 2)
                     except Exception:
-                        graph_moon_visible_angle = None
+                        pass
 
                     position_29d.append(
                         {
@@ -1848,6 +1840,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                             "moon_phase_value": round(graph_moon_phase, 2) if graph_moon_phase is not None else None,
                             "moon_lit_pct": graph_moon_lit_pct,
                             "moon_visible_angle": graph_moon_visible_angle,
+                            "moon_reference_angle": graph_moon_reference_angle,
                         }
                     )
             except Exception:

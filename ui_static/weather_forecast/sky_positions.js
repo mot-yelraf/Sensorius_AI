@@ -41,7 +41,7 @@ function sunMoon29Label(day){
   return `${mons[Math.max(0, Math.min(11, parseInt(m[2], 10) - 1))]}${parseInt(m[3], 10)}`;
 }
 
-function drawMonth(c, meta, data){
+function drawMonth(c, meta, data, viewMode = 'local', moonSnapshots = new Map()){
   if (!c || !meta) return;
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, c.width, c.height);
@@ -93,22 +93,28 @@ function drawMonth(c, meta, data){
   const xForMin = (m) => padL + ((Math.max(0, Math.min(totalMin, m)) / totalMin) * graphW);
   const yForElev = makeSmoothSkyYMapper(yBase, padT + 2, padT + graphH - 2, maxElev, minElev);
   const drawTinyMoonPhase = (day, cx, cy) => {
-    const rawPhase = Number(day && day.moon_phase_value);
-    if (day?.moon_phase_value == null || !Number.isFinite(rawPhase)) return;
+    if (!day) return;
+    const snapshot = moonSnapshots.get(day.date);
+    const rawPhase = Number(day.moon_phase_value);
+    if (!snapshot && (day.moon_phase_value == null || !Number.isFinite(rawPhase))) return;
     const phase = ((rawPhase % 28) + 28) % 28;
     const moonPhaseCardSize = 88;
     const r = (moonPhaseCardSize * 0.15) / 2;
     const size = Math.max(12, Math.ceil((r * 2) + 4));
     const x = size / 2;
     const y = size / 2;
-    const phaseAngle = (2 * Math.PI * phase) / 28;
-    const limbStrength = Math.abs(Math.sin(phaseAngle));
-    const sx = limbStrength;
-    const sz = -Math.cos(phaseAngle);
     const lat = Number(data && data.lat);
-    const fallbackAngle = Number.isFinite(lat) && lat < 0 ? -60 : 60;
-    const rawVisibleAngle = Number(day && day.moon_visible_angle);
-    const rotationDeg = day?.moon_visible_angle != null && Number.isFinite(rawVisibleAngle) ? rawVisibleAngle : fallbackAngle;
+    const localFallback = Number.isFinite(lat) && lat < 0 ? -60 : 60;
+    const referenceFallback = phase > 14 ? 180 : 0;
+    const orientation = snapshot ?? {
+      bright_limb_angle: 90 + (day.moon_visible_angle ?? (referenceFallback + localFallback)),
+      reference_bright_limb_angle: 90 + (day.moon_reference_angle ?? referenceFallback),
+    };
+    const illumination = snapshot
+      ? snapshot.illumination / 100
+      : (1 - Math.cos(2 * Math.PI * phase / 28)) / 2;
+    const light = window.CaelusMoon?.moonLightVector(illumination, orientation, viewMode);
+    if (!light) return;
     const phaseCanvas = document.createElement('canvas');
     phaseCanvas.width = size;
     phaseCanvas.height = size;
@@ -118,12 +124,12 @@ function drawMonth(c, meta, data){
     for (let py = 0; py < size; py++) {
       for (let px = 0; px < size; px++) {
         const dx = (px + 0.5 - x) / r;
-        const dy = (py + 0.5 - y) / r;
+        const dy = (y - py - 0.5) / r;
         const rr = dx * dx + dy * dy;
         const off = (py * size + px) * 4;
         if (rr > 1) { pix[off + 3] = 0; continue; }
         const dz = Math.sqrt(Math.max(0, 1 - rr));
-        const dot = (dx * sx) + (dz * sz);
+        const dot = dx * light.x + dy * light.y + dz * light.z;
         const edge = Math.max(-1, Math.min(1, dot / 0.06));
         const blend = (edge + 1) * 0.5;
         const litMix = Math.pow(blend, 0.82);
@@ -137,11 +143,7 @@ function drawMonth(c, meta, data){
       }
     }
     phaseCtx.putImageData(image, 0, 0);
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate((rotationDeg * Math.PI) / 180);
-    ctx.drawImage(phaseCanvas, -x, -y);
-    ctx.restore();
+    ctx.drawImage(phaseCanvas, cx - x, cy - y);
     ctx.strokeStyle = '#58524a';
     ctx.lineWidth = 0.75;
     ctx.beginPath();

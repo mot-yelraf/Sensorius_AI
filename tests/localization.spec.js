@@ -304,7 +304,7 @@ test.describe('French integrated views', () => {
     await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
     await page.route('**/api/weather-forecast-app/astronomy', route => route.fulfill({ json: {
       name: 'Full moon', illumination: 100, age_days: 14,
-      next_season_label: 'December Solstice', updated_at: '2026-11-28T12:00:00Z',
+      next_season_label: 'December Solstice', updated_at: '2026-11-28T12:00:00Z', daylight_minutes: 720,
     } }));
     await page.goto('/weather-forecast?metrics=true');
     await expect(page).toHaveTitle('Prévisions météo playwright');
@@ -312,6 +312,7 @@ test.describe('French integrated views', () => {
     await expect(page.locator('.forecast-panel .eyebrow')).toHaveText('Prévisions pour le mercredi 9 septembre 2026');
     await expect(page.locator('.forecast-panel h3')).toHaveText('Prévisions de maintenant à minuit');
     await expect(page.locator('.daylight-card .eyebrow')).toHaveText('Soleil et Lune - 9 septembre');
+    await expect(page.locator('#daylightDuration')).toHaveText('09h 47m de lumière du jour');
     await expect(page.locator('#nextSeasonHeading')).toHaveText('Prochain changement de saison');
     await expect(page.locator('.map-card .eyebrow')).toHaveText('La météo en mouvement');
     await expect(page.locator('[data-reset-windy]')).toHaveText('Recharger');
@@ -321,5 +322,6 @@ test.describe('French integrated views', () => {
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect(page.locator('.readings-panel .eyebrow')).toHaveText('Relevés actuels - 28 novembre');
     await expect(page.locator('.daylight-card .eyebrow')).toHaveText('Soleil et Lune - 28 novembre');
+    await expect(page.locator('#daylightDuration')).toHaveText('12h 00m de lumière du jour');
   });
 });

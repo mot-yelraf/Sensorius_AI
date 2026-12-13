@@ -650,5 +650,6 @@
   "{plant} was started {when}{stage}; check establishment, moisture consistency, and early vigor. {alignment}": "Вирощування рослини {plant} розпочалося {when}{stage}. Перевірте приживлення, рівномірність зволоження й початковий ріст. {alignment}",
   "{plant}: {details}": "{plant}: {details}",
   "{plant} reaches its expected harvest date on the selected day. Check ripeness before picking. {alignment}": "На вибраний день припадає очікувана дата збору врожаю рослини {plant}. Перед збором перевірте стиглість. {alignment}",
-  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "Стан рослин, полив, погода й загроза хвороб мають пріоритет над календарними термінами."
+  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "Стан рослин, полив, погода й загроза хвороб мають пріоритет над календарними термінами.",
+  "{duration} of daylight": "{duration} світлового дня"
 }

@@ -650,5 +650,6 @@
   "{plant} was started {when}{stage}; check establishment, moisture consistency, and early vigor. {alignment}": "Die Kultur von {plant} wurde {when} begonnen{stage}. Prüfen Sie Anwachsen, gleichmäßige Feuchtigkeit und die Kraft der jungen Pflanzen. {alignment}",
   "{plant}: {details}": "{plant} und {details}",
   "{plant} reaches its expected harvest date on the selected day. Check ripeness before picking. {alignment}": "Am ausgewählten Tag ist die Ernte von {plant} vorgesehen. Prüfe vor dem Pflücken die Reife. {alignment}",
-  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "Der tatsächliche Zustand der Pflanzen, die Wasserversorgung, das Wetter und der Krankheitsdruck haben Vorrang vor dem Kalender."
+  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "Der tatsächliche Zustand der Pflanzen, die Wasserversorgung, das Wetter und der Krankheitsdruck haben Vorrang vor dem Kalender.",
+  "{duration} of daylight": "{duration} Tageslicht"
 }

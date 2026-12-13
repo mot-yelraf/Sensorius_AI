@@ -9,8 +9,10 @@ from __future__ import annotations
 import os
 import tempfile
 from pathlib import Path
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +25,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from fastapi.templating import Jinja2Templates  # noqa: E402
 
+from sensorius import __version__  # noqa: E402
 from sensorius.saiHtml import get_gauge_config, render_dashboard  # noqa: E402
 from sensorius.saiDisplayUnits import apply_display_units_to_gauge_config  # noqa: E402
 from sensorius.saiLocalization import resolve_display_locale  # noqa: E402
@@ -43,6 +46,30 @@ def healthz() -> str:
 def documentation_capture() -> dict:
     """Identify this isolated capture host without reading machine settings."""
     return {"capture_id": os.environ.get("SENSORIUS_DOCS_CAPTURE_ID", "")}
+
+
+@app.get("/documentation-capture/astronomy")
+@lru_cache(maxsize=2)
+def documentation_astronomy(view: str = "dashboard") -> dict:
+    """Calculate example astronomy and calendar data from the bundled ephemeris."""
+    from sensorius.biodynamic_calendar import BiodynamicConfig, get_astro_payload, get_biodynamic_payload
+
+    config = BiodynamicConfig(latitude=39.7, longitude=-104.9, timezone_name="America/Denver")
+    if view == "caelus":
+        return get_astro_payload(config=config, target_date=date(2026, 9, 9))
+
+    example_date = date(2026, 10, 14)
+    astro = get_astro_payload(config=config, target_date=example_date, include_graphs=False)
+    calendar = get_biodynamic_payload(example_date, config=config)
+    example_day = example_date.isoformat()
+    for day in calendar["calendar"]:
+        day["is_today"] = day["date"] == example_day
+        if day["is_today"]:
+            segment = next(item for item in day["segments"] if item["start"] <= "06:00" < item["end"])
+            calendar["current"] = {**segment, "window_start_hm": segment["start"], "window_end_hm": segment["end"]}
+    calendar["astro"] = astro
+    calendar["location"] = {"ok": True, "latitude": config.latitude, "longitude": config.longitude}
+    return {"astro": astro, "biodynamic": calendar}
 
 
 @app.get("/switch/history")
@@ -79,6 +106,7 @@ def dashboard(request: Request, battery: str = "", station: str = "", documentat
     }
     if documentation:
         sensor_id = "avpd-demo02"
+        metrics.update({"Temperature": 22.4, "Temperature_F": 72.3})
     if soil:
         sensor_id = "soil-pr-check"
         metrics = {"Soil Temperature": 14.8, "Soil Moisture": 49.0}
@@ -90,6 +118,10 @@ def dashboard(request: Request, battery: str = "", station: str = "", documentat
         selected_metrics = ["Temperature_F", "Dew Point_F", "Plant Temperature_F", "Plant Dew Point_F", "Soil-Temp_F", "SMD", "SSI", "Bar-Pressure"]
     available = ["lux-demo01", sensor_id] if documentation else [sensor_id]
     values = {sid: dict(metrics) for sid in available}
+    stats = {sid: {"Temperature": {
+        "min": 17.5, "avg": 21.2, "max": 25.0,
+        "min_ts": "2026-10-14T10:00:00Z", "max_ts": "2026-10-13T21:00:00Z",
+    }} for sid in available} if documentation else {}
     controllers = {
         "switch-pr-check": SimpleNamespace(
             is_present=True, switch_id="switch-pr-check", location="Test room",
@@ -115,7 +147,7 @@ def dashboard(request: Request, battery: str = "", station: str = "", documentat
             None,
             available,
             values,
-            {},
+            stats,
             SimpleNamespace(expected_gauge_map={}),
             switch_controllers=controllers,
             sensor_locations={"lux-demo01": "Garden Beds", "avpd-demo02": "Greenhouse"} if documentation else None,
@@ -129,7 +161,7 @@ def dashboard(request: Request, battery: str = "", station: str = "", documentat
             display_style="Gauge",
             gauge_size=gauge_size,
             display_locale=locale,
-            display_timezone="UTC",
+            display_timezone="America/Denver" if documentation else "UTC",
             dashboard_background_theme="fruit" if documentation else "leaf",
             astro_payload={"ok": False, "reason": "documentation_fixture"} if documentation else None,
             biodynamic_payload={"ok": False, "reason": "documentation_fixture"} if documentation else None,
@@ -139,7 +171,7 @@ def dashboard(request: Request, battery: str = "", station: str = "", documentat
 
 
 @app.get("/calendar", response_class=HTMLResponse)
-def biodynamic_calendar(request: Request):
+def biodynamic_calendar(request: Request, documentation: bool = False):
     """Render the real integrated calendar shell for browser interaction tests."""
     locale = resolve_display_locale("system", request.headers.get("accept-language", ""))
     return templates.TemplateResponse(
@@ -149,10 +181,10 @@ def biodynamic_calendar(request: Request):
             "config": None,
             "display_locale": locale,
             "plantings": [],
-            "app_version": "playwright",
+            "app_version": __version__ if documentation else "playwright",
             "sensorius_launch": True,
-            "biodynamic_calendar_theme": "garden_tools",
-            "biodynamic_calendar_resolved_theme": "garden_tools",
+            "biodynamic_calendar_theme": "autumn" if documentation else "garden_tools",
+            "biodynamic_calendar_resolved_theme": "autumn" if documentation else "garden_tools",
             "biodynamic_calendar_automatic_theme": "autumn",
             "biodynamic_calendar_theme_style": "",
             "runtime_instance_id": "playwright",
@@ -298,18 +330,19 @@ def weather_alerts():
 
 
 @app.get("/weather-forecast", response_class=HTMLResponse)
-def weather_forecast(request: Request, units: str = "Metric", native: bool = False, battery: str = "", station: str = "ecowitt-pr-check", thermal: bool = False, metrics: bool = False, tile_style: str = "Theme", gauge_size: str = "Small"):
+def weather_forecast(request: Request, units: str = "Metric", native: bool = False, battery: str = "", station: str = "ecowitt-pr-check", thermal: bool = False, metrics: bool = False, tile_style: str = "Theme", gauge_size: str = "Small", documentation: bool = False):
     """Render the real Caelus page with a complete, deterministic six-day outlook."""
     from sensorius.saiWeatherForecastApp import build_weather_display_forecast
 
     locale = resolve_display_locale("system", request.headers.get("accept-language", ""))
     start = datetime(2026, 9, 9, 15, tzinfo=timezone.utc)
+    station_timezone = ZoneInfo("America/Denver") if documentation else timezone.utc
     forecast = build_weather_display_forecast({
         "ok": True, "provider": "us" if native else "open_meteo",
         "current_24h": {"overall": "Cloudy early, clearing late", "precip_probability": 55, "rh_range": "35-85%", "wind": "Mostly light\n1-8 m/s / 2-18 mph"},
         "hourly": [{
             "time": (start + timedelta(hours=hour)).isoformat(),
-            "local_time": (start + timedelta(hours=hour)).isoformat(),
+            "local_time": (start + timedelta(hours=hour)).astimezone(station_timezone).isoformat(),
             "temp_c": 30 - hour / 2, "precip_probability": 55,
             "narrative": "Sunny, with a high near 80. West wind 5 to 10 mph. " * 12 if native else "",
             "narrative_period": "This Afternoon",
@@ -351,11 +384,23 @@ def weather_forecast(request: Request, units: str = "Metric", native: bool = Fal
                 for name, value in values.items() if value is not None
             }),
         ).current_readings()
+    location = {"name": "Greenhouse", "latitude": 39.7, "longitude": -104.9, "timezone": "America/Denver"}
+    moon = {"updated_at": start.isoformat(), "daylight_minutes": 587}
+    windy_iframe_url = ""
+    if documentation:
+        from sensorius.saiWeatherForecastApp import _windy_url
+        from sensorius.saiWeatherAstronomy import astronomy_context
+
+        moon = astronomy_context(SimpleNamespace(location_name=location["name"], **location), at=start)
+        windy_iframe_url = _windy_url(location["latitude"], location["longitude"], units)
+        if battery in {"OK", "LOW"}:
+            latest["battery_status"] = battery
     return templates.TemplateResponse(request, "weather_forecast/index.html", {
         "settings": {"theme": "pollinator", "theme_class": "pollinator"},
-        "location": {"name": "Greenhouse", "latitude": 39.7, "longitude": -104.9, "timezone": "America/Denver"},
-        "latest": latest, "moon": {"updated_at": start.isoformat()},
+        "location": location,
+        "latest": latest, "moon": moon,
         "forecast": forecast, "display_locale": locale, "app_version": "playwright",
+        "windy_iframe_url": windy_iframe_url,
     }, headers=locale.headers())
 
 

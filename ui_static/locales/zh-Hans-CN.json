@@ -650,5 +650,6 @@
   "{plant} was started {when}{stage}; check establishment, moisture consistency, and early vigor. {alignment}": "{plant}于{when}开始种植{stage}。检查成活情况、水分是否均匀以及早期长势。{alignment}",
   "{plant}: {details}": "{plant}:{details}",
   "{plant} reaches its expected harvest date on the selected day. Check ripeness before picking. {alignment}": "所选日期是{plant}的预计收获日。采收前请检查成熟度。 {alignment}",
-  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "应优先考虑植物的实际健康状况、灌溉情况、天气和病害压力。"
+  "Check plant health, irrigation, weather, and disease pressure before following calendar timing.": "应优先考虑植物的实际健康状况、灌溉情况、天气和病害压力。",
+  "{duration} of daylight": "白昼时长 {duration}"
 }

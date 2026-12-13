@@ -163,6 +163,25 @@ test('current readings show the station ID and measurement time through live upd
   await expect(current).toBeEmpty();
 });
 
+test('the Current Readings icon follows the refreshed hourly forecast', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-09-09T15:58:00Z') });
+  await page.clock.pauseAt(new Date('2026-09-09T15:58:30Z'));
+  await page.route('**/weather-forecast?force_refresh=true', async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replaceAll('/partly-cloudy.svg?', '/rain.svg?');
+    await route.fulfill({ response, body });
+  });
+  await page.goto('/weather-forecast', { waitUntil: 'domcontentloaded' });
+  const readingsIcon = page.locator('[data-readings-weather-icon] img');
+  const forecastIcon = page.locator('.forecast-main-icon img');
+  await expect(readingsIcon).toHaveAttribute('src', /\/partly-cloudy\.svg\?/);
+  await expect(readingsIcon).toHaveAttribute('src', await forecastIcon.getAttribute('src'));
+  await expect(page.locator('#daylightDuration')).toHaveText('09h 47m of daylight');
+  await page.clock.fastForward(90_100);
+  await expect(readingsIcon).toHaveAttribute('src', /\/rain\.svg\?/);
+  await expect(readingsIcon).toHaveAttribute('src', await forecastIcon.getAttribute('src'));
+});
+
 test('the full-width Windy map reloads and Caelus headings use the station-local date', async ({ page }) => {
   let windyLoads = 0;
   await page.route('https://embed.windy.com/**', route => {
@@ -225,7 +244,7 @@ test('Caelus draws a day and night chart with aligned event times', async ({ pag
   } }));
   await page.route('**/api/weather-forecast-app/astronomy', route => route.fulfill({ json: {
     updated_at: '2026-09-09T16:24:00Z', sunrise: '06:00', solar_noon: '12:00', sunset: '18:00',
-    moonrise: '17:30', moonset: '04:10', daylight_duration: '12h 00m',
+    moonrise: '17:30', moonset: '04:10', daylight_minutes: 720,
   } }));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/weather-forecast');
@@ -234,6 +253,7 @@ test('Caelus draws a day and night chart with aligned event times', async ({ pag
   await expect(page.locator('#solarNoonTime')).toHaveText('12:00 PM');
   await expect(page.locator('#mapMoonriseTime')).toHaveText('5:30 PM');
   await expect(page.locator('#mapMoonsetTime')).toHaveText('4:10 AM');
+  await expect(page.locator('#daylightDuration')).toHaveText('12h 00m of daylight');
   const graph = await chart.boundingBox();
   expect((await page.locator('#mapSunsetTime').boundingBox()).y).toBeLessThan(graph.y);
   expect((await page.locator('#mapMoonriseTime').boundingBox()).y).toBeGreaterThan(graph.y + graph.height);

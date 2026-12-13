@@ -193,7 +193,44 @@
 .moon-view-toggle{display:inline-flex;align-items:center;gap:.14rem;padding:.06rem;border:1px solid #d7cfb8;border-radius:999px;background:#f7f1c9;flex-shrink:0;}
 .moon-view-btn{border:0;border-radius:999px;background:transparent;color:#4f5961;padding:.07rem .38rem;font-size:.54rem;font-weight:700;letter-spacing:.02em;cursor:pointer;line-height:1.1;}
 .moon-view-btn.active{background:#2e4f89;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18);}
-@media (max-width: 760px){.dash-top-row{grid-template-columns:1fr;justify-items:center}.astro-card{min-width:120px}.astro-box{min-height:unset}#moonBox .astro-card,#bioBox .astro-card,#weatherForecastBox .astro-card{width:206px;min-width:0}.moon-layout{grid-template-columns:minmax(0,1fr) 78px minmax(0,1fr);column-gap:.2rem}#moonPhaseCanvas{width:78px;height:78px}.moon-side{font-size:.6rem}#moonMeta{font-size:.64rem}.forecast-open-btn{min-width:128px;font-size:.62rem}.bio-day{min-height:39px;height:39px}.bio-modal .modal-body{grid-template-columns:1fr}.bio-modal-side{grid-template-columns:1fr;grid-template-rows:auto 190px 190px}.bio-note-input{height:auto;max-height:none;font-size:.47rem}.bio-summary-card .bio-summary-output{height:auto;max-height:none;min-height:68px}.bio-summary-output{font-size:.47rem}}
+@media (max-width:760px){
+  .dash-top-row{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,230px);column-gap:.4rem}
+  .dash-top-row > :is(#bioBox,#moonBox,#weatherForecastBox){width:100%;min-width:0}
+  .dash-top-row .moon-layout{grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr);column-gap:.2rem}
+  .dash-top-row #moonPhaseCanvas{width:58px;height:58px}
+  .dash-top-row #moonMeta{white-space:normal}
+  .dash-top-row :is(.bio-open-btn,.forecast-open-btn){min-width:0;white-space:normal}
+  .bio-day{min-height:39px;height:39px}
+  .bio-modal .modal-body{grid-template-columns:1fr}
+  .bio-modal-side{grid-template-columns:1fr;grid-template-rows:auto 190px 190px}
+  .bio-note-input{height:auto;max-height:none;font-size:.47rem}
+  .bio-summary-card .bio-summary-output{height:auto;max-height:none;min-height:68px}
+  .bio-summary-output{font-size:.47rem}
+}
+@media (max-width:620px){
+  .dash-top-row .astro-box{padding:.3rem}
+  .dash-top-row .astro-title{
+    box-sizing:border-box;width:100%;padding-inline-end:.85rem;
+    font-size:.62rem;line-height:1.15;text-align:center;overflow-wrap:anywhere;
+  }
+  .dash-top-row :is(.astro-date,#bioDateLine,#bioCurrentSign,#bioCurrentElement){font-size:.66rem}
+  .dash-top-row #bioWindow{white-space:pre-line;overflow-wrap:anywhere;font-size:.62rem}
+  .dash-top-row .moon-head{flex-direction:column;gap:.15rem}
+  .dash-top-row .moon-view-toggle{margin:0}
+  .dash-top-row .moon-layout{grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:.18rem}
+  .dash-top-row #moonPhaseCanvas{
+    grid-column:1/-1;grid-row:1;justify-self:center;margin:0;
+    width:clamp(2.4rem,12vw,3.6rem);height:auto;aspect-ratio:1;
+  }
+  .dash-top-row .moon-side{font-size:.59rem;white-space:normal;overflow-wrap:anywhere}
+  .dash-top-row #moonMeta{font-size:.61rem;min-height:0}
+  .dash-top-row .forecast-current{padding:.3rem;gap:.25rem}
+  .dash-top-row .forecast-current-grid{gap:.15rem .24rem;font-size:.59rem}
+  .dash-top-row .forecast-status{white-space:normal}
+  .dash-top-row :is(.bio-open-btn,.forecast-open-btn){
+    width:100%;min-height:2rem;padding:.2rem;font-size:.61rem;line-height:1.1;
+  }
+}
 @media (max-width:760px){.caelus-moon-overlay{padding:.35rem}.caelus-moon-dialog{width:100%;max-height:96vh}.caelus-lunar-layout{grid-template-columns:1fr;gap:.8rem;min-height:28rem;padding:1rem .65rem 5rem}.caelus-lunar-side{width:100%;max-width:34rem;margin:0 auto}.caelus-lunar-current{order:0}.caelus-lunar-side-left{order:-1}.caelus-lunar-side-right{order:1}.caelus-lunar-footer{left:.6rem;right:.6rem;grid-template-columns:1fr}.caelus-lunar-footer>small{display:none}.caelus-lunar-timeline-row{grid-template-columns:2rem minmax(0,1fr);gap:.35rem}.caelus-lunar-marker{min-width:3.7rem}.caelus-lunar-marker span{font-size:.42rem}}
 @media (max-width:520px){
   .caelus-moon-dialog-head{grid-template-columns:minmax(0,1fr) auto;}

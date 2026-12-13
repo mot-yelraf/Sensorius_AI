@@ -741,6 +741,8 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
 
             position_29d = []
             try:
+                from .saiWeatherAstronomy import graph_moon_angles
+
                 sample_minutes = range(0, 1441, 120)
                 range_start = day_start
                 moon_el_fn = getattr(_astral_moon, "elevation", None)
@@ -773,6 +775,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                     graph_moon_phase = None
                     graph_moon_lit_pct = None
                     graph_moon_visible_angle = None
+                    graph_moon_reference_angle = None
                     for minute in sample_minutes:
                         sample_dt = graph_day_start + timedelta(minutes=minute)
                         try:
@@ -806,22 +809,11 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                         graph_moon_lit_pct = None
 
                     try:
-                        moon_az_fn = getattr(_astral_moon, "azimuth", None)
-                        moon_el_fn_for_angle = getattr(_astral_moon, "elevation", None)
-                        graph_moon_dt = graph_day_start.astimezone(timezone.utc)
-                        graph_moon_az = float(moon_az_fn(obs, graph_moon_dt)) if callable(moon_az_fn) else float("nan")
-                        graph_moon_el = (
-                            float(moon_el_fn_for_angle(obs, graph_moon_dt))
-                            if callable(moon_el_fn_for_angle)
-                            else float("nan")
+                        graph_moon_visible_angle, graph_moon_reference_angle = graph_moon_angles(
+                            obs, graph_day_start, moon_day
                         )
-                        graph_sun_az = float(_astral_azimuth(obs, graph_day_start))
-                        graph_sun_el = float(_astral_elevation(obs, graph_day_start))
-                        graph_angle = _moon_local_canvas_angle(graph_moon_az, graph_moon_el, graph_sun_az, graph_sun_el)
-                        if graph_angle is not None:
-                            graph_moon_visible_angle = round(graph_angle, 2)
                     except Exception:
-                        graph_moon_visible_angle = None
+                        pass
 
                     position_29d.append({
                         "date": graph_date.isoformat(),
@@ -831,6 +823,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                         "moon_phase_value": round(graph_moon_phase, 2) if graph_moon_phase is not None else None,
                         "moon_lit_pct": graph_moon_lit_pct,
                         "moon_visible_angle": graph_moon_visible_angle,
+                        "moon_reference_angle": graph_moon_reference_angle,
                     })
             except Exception:
                 position_29d = []
@@ -1268,6 +1261,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield "<!DOCTYPE html>"
     yield f"<html lang='{display_locale.language}' dir='{display_locale.direction}'><head><title>{APP_NAME_LONG}</title>"
     yield "<meta charset='UTF-8'>"
+    yield "<meta name='viewport' content='width=device-width, initial-scale=1'>"
     yield "<link rel='manifest' href='/ui_static/manifest.webmanifest'>"
     yield "<link rel='icon' href='/ui_static/icons/sensorius-192.png' type='image/png' sizes='192x192'>"
     yield "<link rel='icon' href='/ui_static/favicon.svg' type='image/svg+xml'>"

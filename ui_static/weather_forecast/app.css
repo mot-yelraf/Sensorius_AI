@@ -465,11 +465,8 @@ body.caelus-theme-preview-mode .dashboard-return { opacity: 0; pointer-events: n
 .current-thermal strong { margin-top: 0.15rem; font-size: 0.9rem; }
 .thermal-legend { margin: 0.4rem 1.4rem 0; text-align: right; color: var(--muted); font-size: 0.5rem; }
 .thermal-legend + .hourly-carousel { margin-top: 0.35rem; }
-.weather-symbol.compact-symbol { position: relative; top: auto; left: auto; width: 8rem; height: 7rem; transform: none; }
-.compact-symbol .symbol-sun { width: 5rem; height: 5rem; }
-.compact-symbol .symbol-cloud { width: 6.5rem; height: 2.4rem; bottom: 0.6rem; }
-.compact-symbol .symbol-cloud::before { width: 3.5rem; height: 3.5rem; top: -1.8rem; }
-.compact-symbol .symbol-cloud::after { width: 3.8rem; height: 3.8rem; top: -1.45rem; }
+.readings-weather-icon { display: grid; place-items: center; }
+.readings-weather-icon .forecast-glyph { width: min(100%, 6rem); height: auto; }
 .current-reading-list { display: grid; grid-template-columns: 1fr 1fr; }
 .current-reading-list div { min-width: 0; padding: 0.9rem 0.45rem; border-bottom: 1px solid var(--line); }
 .current-reading-list div:nth-child(odd) { border-right: 1px solid var(--line); }
