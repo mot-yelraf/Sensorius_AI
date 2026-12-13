@@ -126,6 +126,7 @@ from .saiHtml import (
     DASHBOARD_METRIC_SETS,
     _json_script,
     canonicalize_metric_name,
+    dashboard_sensor_label,
     extend_gauge_config_for_metrics,
     get_gauge_config,
     normalize_dashboard_background_theme,
@@ -2842,7 +2843,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
 
         display_settings = _get_cached_display_settings()
         gaugeSize = str(display_settings.get("gauge_size") or "Small")
-        gauge_config = dict(display_settings.get("gauge_config") or {})
+        base_gauge_config = display_settings.get("gauge_config") or {}
+        gauge_config = dict(base_gauge_config)
         displayStyle = str(display_settings.get("display_style") or "Gauge")
         dashboardMetricSet = normalize_dashboard_metric_set(display_settings.get("metric_set") or "Pick 6")
         all_metrics_mode = dashboardMetricSet == "All"
@@ -2883,6 +2885,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         from .saiCalibration import CalibrationManager
         sensor_mgr = sensor_settings_mgr or _get_sensor_settings_manager()
         expected_gauge_map = {}
+        weather_station_labels = {}
         expected_display_style_map = {}
         metric_tile_style_map = {}
         switch_style_mgr = _get_switch_settings_manager()
@@ -2908,6 +2911,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             vals = all_values.get(sid) or {}
             weather_station = is_weather_station_sensor(sid, configured_weewx_id)
             if weather_station:
+                weather_station_labels[sid] = dashboard_sensor_label(sid, weather_station=True)
                 deduped, _ = weather_station_gauge_metrics(
                     gauge_config, [*(configured_metrics or []), *extra_layout], vals, all_stats.get(sid) or {},
                 )
@@ -3346,6 +3350,13 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 "timestamp": get_timestamp(),
                 "locations": sensor_locations,
                 "expected_gauge_map": expected_gauge_map,
+                "weather_station_labels": weather_station_labels,
+                "weather_gauge_config": {
+                    metric: gauge_config[metric]
+                    for sid in weather_station_labels
+                    for metric in expected_gauge_map[sid]
+                    if metric not in base_gauge_config
+                },
                 "expected_display_style_map": expected_display_style_map,
                 "metric_tile_style_map": metric_tile_style_map,
                 "switch_tile_style_map": switch_tile_style_map,
@@ -3426,6 +3437,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 pressure_altitude=display_settings.get("pressure_altitude"),
                 pressure_sensor_context=pressure_sensor_context,
                 expected_gauge_map = expected_gauge_map,
+                weather_station_labels=weather_station_labels,
                 expected_display_style_map = expected_display_style_map,
                 metric_tile_style_map = metric_tile_style_map,
                 switch_tile_style_map = switch_tile_style_map,

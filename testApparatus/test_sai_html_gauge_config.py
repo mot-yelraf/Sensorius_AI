@@ -661,7 +661,7 @@ def test_dashboard_gauge_refresh_applies_sensor_statuses():
     start = html.index("async function updateGauges()")
     end = html.index("function refreshOnceAfterSensorAdded")
     block = html[start:end]
-    assert "if (typeof applySensorStatuses === 'function') applySensorStatuses(d);" in block
+    assert block.index("syncWeatherStationRow(") < block.index("applySensorStatuses(d);")
 
 
 def test_dashboard_metric_refresh_isolates_bad_cards():

@@ -1,8 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 const stations = [
   ['ecowitt-f85b1b51804c', 'ECOWITT-51804C'],
   ['acurite-b6a529ffb882c4f', 'ACURITE-882C4F'],
+  ['davis-550e8400-e29b-41d4-a716-446655440000', 'DAVIS-440000'],
+  ['oregon-b6a529ffb882c4f', 'OREGON-882C4F'],
 ];
 
 for (const width of [1440, 390]) {
@@ -27,30 +30,60 @@ for (const width of [1440, 390]) {
   }
 }
 
-test('newly discovered weather rows use short labels and Station Pressure while keeping metric identity', async ({ page }) => {
-  const sid = stations[1][0];
-  await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
-  await page.route('**/*json_only=true*', route => route.fulfill({ json: {
-    available: [sid],
-    values: { [sid]: { Temperature: 21, 'Console Absolute Baro-Pressure': 826 } },
-    expected_gauge_map: { [sid]: ['Temperature', 'Console Absolute Baro-Pressure'] },
-    stats: {}, timestamps: {}, statuses: { [sid]: 'online' }, locations: { [sid]: 'Weather Station' },
-  } }));
-  await page.addInitScript(sid => {
-    sessionStorage.setItem('layoutRefreshDoneSig', JSON.stringify({
-      sensors: [{ sid, metrics: ['Temperature', 'Console Absolute Baro-Pressure'] }], switches: [],
-    }));
-  }, sid);
-  await page.goto(`/?station=${sid}`);
-  await expect.poll(() => page.evaluate(() => window.__updateGaugesFinishedSeq || 0)).toBeGreaterThan(0);
-  await page.evaluate(sid => document.getElementById(`group_${sid}`).remove(), sid);
-  await page.evaluate(() => window.updateGauges({ ignoreVisibility: true, ignoreModal: true }));
-  await expect(page.locator(`#${sid}_header`)).toContainText(stations[1][1]);
-  await expect(page.locator(`#${sid}_header`)).not.toContainText(sid.toUpperCase());
-  const pressure = page.locator(`#group_${sid} .metric-container[data-metric="Console Absolute Baro-Pressure"]`);
-  await expect(pressure.locator('.metric-title')).toContainText('Station Pressure');
-  await expect(pressure).toHaveAttribute('data-sensor', sid);
-});
+for (const [sid, label] of stations.slice(1)) {
+  test(`dashboard polling adds and updates ${label} without reloading`, async ({ page }) => {
+    const filtered = sid.startsWith('davis-');
+    const location = filtered ? 'Greenhouse' : 'Weather Station';
+    const pressureMetric = 'Console Absolute Baro-Pressure';
+    let values = {};
+    let navigations = 0;
+    page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++; });
+    await page.clock.install();
+    await page.route('https://cdn.jsdelivr.net/**', route => {
+      if (!route.request().url().includes('gaugeJS')) return route.fulfill({ body: '' });
+      return route.fulfill({ contentType: 'application/javascript', body: readFileSync('node_modules/gaugeJS/dist/gauge.min.js') });
+    });
+    await page.route('**/*json_only=true*', route => {
+      const view = new URL(route.request().url()).searchParams.get('sensor_id');
+      const metrics = Object.keys(values);
+      if (!view || !metrics.length) return route.fulfill({ json: { available: [], values: {} } });
+      expect(view).toBe(filtered ? 'loc:Greenhouse' : 'All');
+      return route.fulfill({ json: {
+        available: [sid], values: { [sid]: values },
+        weather_station_labels: { [sid]: label },
+        expected_gauge_map: { [sid]: metrics },
+        statuses: { [sid]: 'online' }, battery_statuses: { [sid]: 'LOW' }, locations: { [sid]: location },
+      } });
+    });
+
+    await page.goto(filtered ? '/?documentation=true&sensor_id=loc:Greenhouse' : '/');
+    await expect.poll(() => page.evaluate(() => window.__updateGaugesFinishedSeq || 0)).toBeGreaterThan(0);
+    const group = page.locator(`#group_${sid}`);
+    await expect(group).toHaveCount(0);
+    values = { Temperature: 21 };
+    await page.clock.fastForward(15000);
+    await expect(group).toHaveAttribute('data-sensor-id', sid);
+    await expect(group.locator('.sensor-group-title')).toContainText(label);
+    await expect(group.locator('.sensor-group-title')).not.toContainText(sid.toUpperCase());
+    await expect(group.locator('.sensor-status-dot')).toHaveAttribute('aria-label', 'Measurement status: online');
+    await expect(group.locator('.sensor-battery-icon')).toHaveAttribute('alt', 'Battery Status: LOW');
+    await expect(page.locator(`#sensor_id option[value="loc:${location}"]`)).toHaveCount(1);
+    const temperature = group.locator('[data-metric="Temperature"].metric-container');
+    await expect.poll(() => temperature.locator('.gauge-view canvas').evaluate(canvas => {
+      return Boolean(window[`${canvas.id.slice(0, -5)}_gauge`]);
+    })).toBe(true);
+
+    values = { [pressureMetric]: 826, Temperature: 22 };
+    await page.clock.fastForward(15000);
+    const pressure = group.locator('.metric-container').first();
+    await expect(pressure).toHaveAttribute('data-metric', pressureMetric);
+    await expect(pressure.locator('.metric-title')).toContainText('Station Pressure');
+    await expect(pressure).toHaveAttribute('data-sensor', sid);
+    await page.clock.fastForward(15000);
+    await expect(group.locator('.metric-container')).toHaveCount(2);
+    expect(navigations).toBe(1);
+  });
+}
 
 for (const width of [1440, 390]) {
   test(`AcuRite Sensor Calibration has offsets and read-only altitude at ${width}px`, async ({ page }, testInfo) => {

@@ -143,7 +143,7 @@ def dashboard(request: Request, battery: str = "", station: str = "", documentat
         }
     html = "".join(
         render_dashboard(
-            "All",
+            request.query_params.get("sensor_id", "All"),
             None,
             available,
             values,

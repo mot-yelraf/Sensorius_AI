@@ -353,6 +353,7 @@ try {
     ['astral', 'Astral'], ['display', 'Display'], ['nodus-wifi-update', 'Nodus Wifi Update'],
     ['weather-forecast', 'Weather Forecast'],
   ]) await systemCapture(`system-settings-${filename}.png`, null, section, section === 'Display' ? async (page, modal) => {
+    await page.setViewportSize({width: 1200, height: 1600});
     await modal.locator('.theme-section:not(.dashboard-order-section) > summary').evaluateAll(items => items.forEach(item => item.click()));
   } : null);
   await systemCapture('system-settings-display-order.png', null, 'Display', async (page, modal) => {
@@ -432,11 +433,18 @@ try {
     });
     if (platform === 'Linux') await systemCapture('system-settings-add-device.png', 'Add Device', 'Nodus Device');
   }
-  if (shouldCapture('sai_mobile_settings_1.png')) {
+  if (shouldCapture('sai_mobile_settings_1.png') || shouldCapture('sai_mobile_settings_2.png')) {
     const mobile = await pageWithDashboard();
     await mobile.setViewportSize({width: 390, height: 844});
     await mobile.getByRole('link', {name: 'Open General Settings'}).click();
-    await auditAndCapture(mobile, mobile.locator('#setupPiModal .system-settings-shell'), 'sai_mobile_settings_1.png');
+    const modal = mobile.locator('#setupPiModal');
+    if (shouldCapture('sai_mobile_settings_1.png')) {
+      await auditAndCapture(mobile, modal.locator('.system-settings-shell'), 'sai_mobile_settings_1.png');
+    }
+    if (shouldCapture('sai_mobile_settings_2.png')) {
+      await modal.getByRole('button', {name: 'General Settings', exact: true}).click();
+      await auditAndCapture(mobile, modal.locator('.system-settings-shell'), 'sai_mobile_settings_2.png');
+    }
     await mobile.close();
   }
   if (shouldCapture('sensor-settings-display-metrics.png')) {

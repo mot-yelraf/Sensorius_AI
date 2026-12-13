@@ -797,12 +797,11 @@ class WeatherForecastAppService:
         except (FileNotFoundError, KeyError):
             pass
         payload["is_ecowitt"] = sensor_id.startswith("ecowitt-")
-        if payload["is_ecowitt"]:
-            payload["sensor_label"] = dashboard_sensor_label(sensor_id)
         payload["is_acurite"] = sensor_id.startswith("acurite-")
         payload["is_usb_weather"] = sensor_id.startswith(("davis-", "oregon-"))
         unit_system = self.settings.get_setting("Display", "unit_system", "Imperial")
         if is_weather_station_sensor(sensor_id, configured_weewx_id):
+            payload["sensor_label"] = dashboard_sensor_label(sensor_id, weather_station=True)
             tile_config = {tile["metric"]: tile["config"] for tile in payload["station_metrics"]}
             configured = (canonicalize_metric_name(metric, tile_config) for metric in configured_metrics) if tile_config else ()
             summary_metrics = list(dict.fromkeys(metric for metric in configured if metric in tile_config)) or list(tile_config)

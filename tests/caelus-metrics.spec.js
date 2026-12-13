@@ -17,6 +17,17 @@ test('Caelus places a newly reported metric in its saved position', async ({ pag
   await expect(cards.first()).toHaveAttribute('data-metric', 'Temperature');
 });
 
+test('Caelus shows the supplied display label for a USB weather station', async ({ page }) => {
+  await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
+  await page.route('**/api/weather-forecast-app/current-readings', route => route.fulfill({ status: 503, body: '' }));
+  await page.goto('/weather-forecast?metrics=true');
+  const initial = await page.locator('#caelus-metrics-config').evaluate(el => JSON.parse(el.textContent));
+  const readings = { ...initial, sensor_id: 'davis-550e8400-e29b-41d4-a716-446655440000', sensor_label: 'DAVIS-440000' };
+  await page.evaluate(detail => window.dispatchEvent(new CustomEvent('caelus-readings', { detail })), readings);
+  await expect(page.locator('#stationMetricsLabel')).toContainText('DAVIS-440000');
+  await expect(page.locator('#stationMetricsLabel')).not.toContainText('550E8400');
+});
+
 for (const finish of ['Theme', 'Chrome', 'Brass', 'Mahogany & Brass']) {
   test(`Caelus ${finish} metrics draw, expand, preserve units and cycle views`, async ({ page }) => {
     const errors = [];

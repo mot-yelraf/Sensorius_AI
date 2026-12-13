@@ -403,13 +403,15 @@ body.dashboard-page #sensor_header{
 }
 .dashboard-location-form select{
   display:block;
-  width:100%;
+  width:17ch;
+  max-width:100%;
+  margin-inline:auto;
   box-sizing:border-box;
   height:28px;
   padding:0 8px;
   border:1px solid var(--dashboard-card-border);
   border-radius:6px;
-  background:var(--dashboard-card-bg);
+  background-color:var(--dashboard-card-bg);
   color:var(--dashboard-card-text);
   font-size:16px;
   text-overflow:ellipsis;

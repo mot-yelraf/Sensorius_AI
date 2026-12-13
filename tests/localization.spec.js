@@ -170,7 +170,9 @@ test.describe('French integrated views', () => {
     await expect(section('system-astral').locator('label')).toHaveText(['Latitude', 'Longitude', 'Altitude (ft)']);
     await expect(summary('system-general')).toHaveText('Paramètres réseau');
     await expect(summary('system-wifi')).toHaveText('Mise à jour du Wi-Fi de Nodus');
-    await expect(summary('system-notifications')).toHaveText('Notifications');
+    await expect(summary('system-notifications')).toHaveText('Notifications et annonces');
+    await expect(summary('notification-email')).toHaveText('Notifications');
+    await expect(summary('notification-announcements')).toHaveText('Annonces');
 
     await summary('system-display').click();
     await expect(summary('display-dashboard-order')).toHaveText('Ordre du tableau de bord Sensorius');

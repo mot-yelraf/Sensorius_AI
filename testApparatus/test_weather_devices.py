@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 
 from sensorius.saiAcuRite import AcuRiteUsbIngest
 from sensorius.saiDataLogger import saiDataLogger
@@ -273,6 +274,36 @@ def test_dashboard_uses_acurite_health_instead_of_treating_cached_values_as_live
     ))
     assert "title='Connection status: offline'" in html
     assert f"id='{sid}_battery'" in html
+
+
+@pytest.mark.asyncio
+async def test_dashboard_poll_discovers_first_persisted_usb_console_readings(tmp_path, monkeypatch):
+    from sensorius import saiWebRoutes
+    from testApparatus.test_nodus_settings_schema_writes import _build_app
+
+    monkeypatch.setattr(saiWebRoutes, "_DASHBOARD_INVENTORY_CACHE_TTL_SEC", 0)
+    monkeypatch.setattr(saiWebRoutes, "_DASHBOARD_JSON_CACHE_TTL_SEC", 0)
+    sid = "davis-550e8400-e29b-41d4-a716-446655440000"
+    with closing(saiDataLogger(str(tmp_path / "weather.db"))) as logger:
+        app, _, _, sensor_root, _ = await _build_app(tmp_path, monkeypatch, data_logger=logger)
+        manager = SensorSettingsManager(str(sensor_root))
+        manager.save(sid, {
+            "Sensor": {"TYPE": "station", "DEVICE": "davis_vue", "LOCATION": "Greenhouse"},
+            "Display": {"METRIC_1": "Temperature"},
+        })
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            params = {"json_only": "true", "sensor_id": "loc:Greenhouse"}
+            before = await client.get("/", params=params)
+            assert before.status_code == 200
+            assert sid not in before.json()["available"]
+            assert logger.log_readings(datetime.now(timezone.utc).isoformat(), sid, {"Temperature": 21, "Wind Speed": 6})
+            after = await client.get("/", params=params)
+            assert after.status_code == 200
+            payload = after.json()
+            assert payload["available"] == [sid]
+            assert payload["weather_station_labels"] == {sid: "DAVIS-440000"}
+            assert payload["expected_gauge_map"][sid][0] == "Temperature"
+            assert payload["values"][sid]["Wind Speed"] == 6
 
 
 @pytest.mark.parametrize("exception", [ValueError("private-config-path: parser details"), TypeError("private-config-path: argument details")])

@@ -148,7 +148,7 @@ and TLS when it crosses a trusted boundary. Settings-manager secret
 obfuscation is reversible and is not encryption; protect `.env`, runtime TOML
 files, backups, and diagnostic exports as sensitive data.
 
-The **General Settings > Notifications** form writes the email
+The **General Settings > Notifications & Announcements > Notifications** form writes the email
 keys to the project-root `.env`, which is restricted to the owning user. The
 password field is never populated in HTML; leaving it blank preserves the
 current app password. `ssl` uses implicit TLS (normally port 465), while
@@ -395,8 +395,8 @@ Runtime notes:
   automation thresholds, and integration data.
 - `[Announcements].VOICE` accepts `default`, `female`, `male`, or `off`
   and defaults to `default`. The hub uses this voice for all **Announce**
-  actions and dashboard megaphone playback. Set it in **General Settings →
-  Display → Voice Announcements**.
+  actions and dashboard megaphone playback. Set it in
+  **General Settings > Notifications & Announcements > Announcements**.
 - `[Display].biodynamic_calendar_theme` independently selects the full-screen
   Biodynamic Calendar background and matching card palette: `auto`, `spring`,
   `summer`, `autumn`, `winter`, or `garden_tools`. The five concrete themes are

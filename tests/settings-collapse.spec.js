@@ -10,7 +10,7 @@ test('all settings sections start collapsed and reset when the runtime changes',
   await page.getByRole('link', { name: 'Open General Settings' }).click();
   const modal = page.locator('#setupPiModal');
   const openSections = modal.locator('details[open]');
-  await expect(modal.locator('details')).toHaveCount(26);
+  await expect(modal.locator('details')).toHaveCount(27);
   await expect(openSections).toHaveCount(0);
   const advanced = modal.getByRole('button', { name: 'Advanced', exact: true });
   await advanced.click();
@@ -19,10 +19,18 @@ test('all settings sections start collapsed and reset when the runtime changes',
   await modal.locator('[data-runtime-section="system-display"] > summary').click();
   await modal.locator('[data-runtime-section="display-dashboard-theme"] > summary').click();
   const display = modal.locator('[data-runtime-section="system-display"]');
-  const voice = display.locator('[data-runtime-section="display-announcements"]');
-  await voice.getByText('Voice Announcements', { exact: true }).click();
+  await expect(display.getByLabel('Announcement voice')).toHaveCount(0);
+  const notifications = modal.locator('[data-runtime-section="system-notifications"]');
+  await notifications.locator(':scope > summary').click();
+  await expect(notifications.locator('details[open]')).toHaveCount(0);
+  const email = notifications.locator('[data-runtime-section="notification-email"]');
+  const voice = notifications.locator('[data-runtime-section="notification-announcements"]');
+  await email.getByText('Notifications', { exact: true }).click();
+  await expect(email.getByRole('button', { name: 'Send Test Email' })).toBeVisible();
+  await email.getByText('Notifications', { exact: true }).click();
+  await expect(email.getByRole('button', { name: 'Send Test Email' })).toBeHidden();
+  await voice.getByText('Announcements', { exact: true }).click();
   await expect(voice.getByRole('button', { name: 'Test host audio' })).toBeVisible();
-  await expect(display.locator('details').last()).toHaveAttribute('data-runtime-section', 'display-announcements');
   const [selector, preview, host] = await Promise.all([
     voice.getByLabel('Announcement voice').boundingBox(),
     voice.getByRole('button', { name: 'Preview voice' }).boundingBox(),
@@ -36,9 +44,9 @@ test('all settings sections start collapsed and reset when the runtime changes',
   }
   await modal.getByRole('button', { name: 'Device Maintenance', exact: true }).click();
   await modal.locator('[data-runtime-section="device-update"] > summary').click();
-  await expect(openSections).toHaveCount(7);
+  await expect(openSections).toHaveCount(8);
   await advanced.click();
-  await expect(openSections).toHaveCount(7);
+  await expect(openSections).toHaveCount(8);
   runtime = 'after-restart';
   await advanced.click();
   await expect.poll(() => page.evaluate(() => window.__sensoriusExpandableSectionState.runtimeInstanceId)).toBe(runtime);

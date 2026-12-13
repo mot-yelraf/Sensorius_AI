@@ -382,7 +382,7 @@ announcements or the voice is set to **Off**. Manual playback leaves condition
 state and schedules alone.
 The date and time appear above the graphic.
 
-Open **General Settings → Display → Voice Announcements** to select a voice or
+Open **General Settings > Notifications & Announcements > Announcements** to select a voice or
 turn all voice announcements off. **Preview voice** uses the browser's audio
 output. **Test host audio** uses the hub's audio output. Automatic and dashboard
 megaphone playback use the hub's default output and run with the dashboard
