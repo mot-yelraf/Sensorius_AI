@@ -1182,6 +1182,9 @@
                   <select name="language_mode" id="language_mode">
                     <option value="system" {% if language_mode | default('system') == 'system' %}selected{% endif %}>{{ tr('System') }}</option>
                     <option value="english" {% if language_mode == 'english' %}selected{% endif %}>{{ tr('English') }}</option>
+                    {% for code, label in (language_options | default({})).items() %}
+                    <option value="{{ code }}" lang="{{ code }}" {% if language_mode == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
                   </select>
                 </div>
                 <div class="field-stack">

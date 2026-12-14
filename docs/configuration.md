@@ -382,12 +382,16 @@ Runtime notes:
   gauge or graph canvases. Expanding the row creates those visuals, and
   collapsing it releases them again. `All` initially expands them. The default
   is `Pick 6`.
-- `[Display].language_mode` accepts `system` or `english`. In System mode, the
+- `[Display].language_mode` accepts `system`, `english`, or a bundled locale
+  (`ar`, `de-DE`, `es-419`, `fr-CA`, `hi-IN`, `it-IT`, `ja-JP`, `nl-NL`,
+  `pl-PL`, `pt-BR`, `uk-UA`, or `zh-Hans-CN`). In System mode, the
   dashboard and General Settings resolve the viewing browser or desktop
   webview's highest-priority valid `Accept-Language` preference. The interface
   language and regional formatting can differ, for example `fr-CA` wording
-  with `fr-FR` dates and numbers. English forces US English. Existing
-  installations default to System when the setting is absent.
+  with `fr-FR` dates and numbers. Unattended voice announcements use the hub's
+  locale in System mode. A saved language applies to both the interface and
+  localized speech. English forces US English. Existing installations default
+  to System when the setting is absent.
 - `[Display].unit_system` accepts `Imperial` or `Metric` and defaults to
   `Imperial`. It overrides sensor-reported units for dashboard presentation
   and also controls Caelus forecast values and the initial Windy map units,

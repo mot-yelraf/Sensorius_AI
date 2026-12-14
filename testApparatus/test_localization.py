@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from httpx import ASGITransport, AsyncClient
 
 from sensorius import saiSettings as settings_module, saiWebRoutes
-from sensorius.saiLocalization import CATALOGS, DisplayLocale, resolve_display_locale
+from sensorius.saiLocalization import CATALOGS, DisplayLocale, resolve_announcement_locale, resolve_display_locale
 from sensorius.saiMetricNames import METRIC_FAMILIES
 from testApparatus.test_nodus_settings_schema_writes import (
     _RouteFakeSaiSettings,
@@ -31,9 +31,18 @@ from testApparatus.test_nodus_settings_schema_writes import (
     ("system", "sv-SE", "en-US", "sv-SE"),
     ("system", "fr;q=0,de;q=bad,*", "en-US", "en-US"),
     ("english", "fr-CA", "en-US", "en-US"),
+    ("fr-CA", "de-AT", "fr-CA", "fr-CA"),
+    ("ar", "en-US", "ar", "ar"),
 ])
 def test_language_and_region_resolution(mode, preference, language, region):
     assert resolve_display_locale(mode, preference) == DisplayLocale(language, region)
+
+
+def test_announcement_locale_uses_saved_language_or_hub_locale(monkeypatch):
+    monkeypatch.setenv("LC_ALL", "de_AT.UTF-8")
+    assert resolve_announcement_locale("system") == DisplayLocale("de-DE", "de-AT")
+    assert resolve_announcement_locale("fr-CA") == DisplayLocale("fr-CA", "fr-CA")
+    assert resolve_announcement_locale("english") == DisplayLocale()
 
 
 def test_catalogs_cover_summary_labels_and_preserve_placeholders():
@@ -54,6 +63,9 @@ def test_catalogs_cover_summary_labels_and_preserve_placeholders():
         "Duplicate", "Remove", "Automation Name", "Enable", "Yes", "No", "Add Condition", "Add Action",
         "Type", "Time of Day", "Timer", "Start Time", "Stop Time", "Duration", "Every",
         "Set State", "Restore Action", "Delay Action (secs)",
+        "This is a Sensorius voice announcement.", "{sensor} {metric} is {value}",
+        "{sensor} {metric} is unavailable", "{sensor} {metric} has no recent reading",
+        "{sensor}, {metric} was {value}", "degrees Celsius", "degrees Fahrenheit", "percent",
     }
     dewpoint_metrics = [family for family in METRIC_FAMILIES if "Dew" in family[0]]
     for language in CATALOGS.values():
@@ -124,8 +136,16 @@ async def test_language_mode_and_locale_aware_dashboard_cache(tmp_path, monkeypa
         assert "content-language" not in raw.headers
         assert raw.json() == (await client.get("/?json_only=true", headers=de)).json()
 
-        invalid = await client.post("/submit-pi-setup", data={"language_mode": "de-DE"})
+        invalid = await client.post("/submit-pi-setup", data={"language_mode": "sv-SE"})
         assert invalid.status_code == 400
+        saved_german = await client.post("/submit-pi-setup", data={"language_mode": "de-DE"})
+        assert saved_german.status_code == 303
+        assert _RouteFakeSaiSettings.STORED_SETTINGS["Display"]["language_mode"] == "de-DE"
+        explicit = await client.get("/?dashboard_return=true", headers=fr)
+        assert explicit.text == "de-DE de-DE"
+        assert explicit.headers["content-language"] == "de-DE"
+        explicit_fragment = await client.get("/edit-system?embed=1", headers=fr)
+        assert 'value="de-DE" lang="de-DE" selected' in explicit_fragment.text
         saved = await client.post("/submit-pi-setup", data={"language_mode": "english"})
         assert saved.status_code == 303
         assert _RouteFakeSaiSettings.STORED_SETTINGS["Display"] == {

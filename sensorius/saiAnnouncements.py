@@ -22,6 +22,7 @@ from .saiDisplayUnits import display_conversion
 from .saiMetricNames import native_metric_name
 from .saiSensorSettingsManager import SensorSettingsManager
 from .saiHomeAssistantMqtt import metric_meta_for_metric
+from .saiLocalization import DEFAULT_LOCALE, DisplayLocale, resolve_announcement_locale
 from .saiSpeech import MAX_SPEECH_TEXT, VOICE_CHOICES, play_on_host, render_speech
 from .saiSystemStatus import normalize_system_status_condition, system_status_groups_unknown
 from .saiUtils import printDM
@@ -105,6 +106,13 @@ class Announcement:
     action: dict
     trigger: str = ""
     conditions: list | None = None
+    trigger_language: str = DEFAULT_LOCALE
+
+
+@dataclass(frozen=True)
+class _SpokenPart:
+    text: str
+    language: str
 
 
 @dataclass
@@ -156,7 +164,7 @@ def _rule_announcements(rule_id, rule):
         printDM(f"Invalid announcement in {rule_id}: {exc}", location=__name__, level="warning")
 
 
-def _spoken_value(metric, value, unit_system):
+def _spoken_value(metric, value, unit_system, locale=DisplayLocale()):
     try:
         number = float(value)
     except (ValueError, TypeError):
@@ -167,12 +175,25 @@ def _spoken_value(metric, value, unit_system):
     config = display_conversion(metric, native_unit, unit_system)
     number = number * config["factor"] + config["offset"]
     fmt = f"{number:.2f}".rstrip("0").rstrip(".")
+    if locale.language in {"de-DE", "es-419", "fr-CA", "it-IT", "nl-NL", "pl-PL", "pt-BR", "uk-UA"}:
+        fmt = fmt.replace(".", ",")
     unit = config["unit"]
-    return f"{fmt} {SPOKEN_UNITS.get(unit, unit)}".strip()
+    if unit in SPOKEN_UNITS:
+        template = f"{{value}} {SPOKEN_UNITS[unit]}"
+        localized = locale.translate(template)
+        if localized != template:
+            return localized.format(value=fmt)
+    return f"{fmt} {locale.translate(SPOKEN_UNITS.get(unit, unit))}".strip()
 
 
-def _metric_label(metric):
-    return metric.removesuffix("_F").replace("_", " ")
+def _metric_label(metric, locale=DisplayLocale()):
+    label = metric.removesuffix("_F").replace("_", " ")
+    if locale.language != DEFAULT_LOCALE:
+        for key in (metric, native_metric_name(metric), label):
+            translated = locale.translate(key)
+            if translated != key:
+                return translated
+    return label
 
 
 def _parse_time(value):
@@ -269,8 +290,9 @@ class AnnouncementService:
         """Render the fixed browser preview through the shared speech engine."""
         if self.render_lock.locked():
             raise RuntimeError("The speech engine is busy.")
+        locale = await asyncio.to_thread(self._speech_locale)
         async with self.render_lock:
-            return await render_speech(TEST_MESSAGE, voice)
+            return await render_speech(locale.translate(TEST_MESSAGE), voice, language=locale.language)
 
     async def test_host(self, voice: str) -> None:
         """Play the fixed test through the host worker and report playback errors."""
@@ -284,6 +306,10 @@ class AnnouncementService:
         error = await asyncio.wait_for(result, 60)
         if error:
             raise RuntimeError(error)
+
+    def _speech_locale(self):
+        mode = self.settings.get_setting("Display", "language_mode", "system", reload_if_changed=True)
+        return resolve_announcement_locale(mode)
 
     def _now(self):
         name = self.settings.get_setting("Astral", "TIMEZONE", "") or self.settings.get_setting("Time", "TZ", "UTC")
@@ -340,7 +366,7 @@ class AnnouncementService:
             return "System status is unavailable"
         return service.describe(item)
 
-    def _compose_parts(self, announcement, forecast, now):
+    def _compose_parts(self, announcement, forecast, now, locale):
         from .saiWeatherAstronomy import astronomy_context, moon_phase_context
 
         items = announcement.action["items"]
@@ -361,28 +387,37 @@ class AnnouncementService:
         parts = []
         for item in items:
             kind = item["type"]
+            language = DEFAULT_LOCALE
             if kind == "message":
                 part = item["text"]
+                language = locale.language
             elif kind == "trigger":
-                details = announcement.trigger or "Played manually. No automation condition triggered"
+                if announcement.trigger:
+                    language = announcement.trigger_language
+                    details = announcement.trigger
+                else:
+                    language = locale.language
+                    details = locale.translate("Played manually. No automation condition triggered")
                 part = f"{announcement.name}. {details}"
             elif kind == "sensor":
                 sid, metric = item["sensor"], item["metric"]
                 value, observed = readings[sid, metric]
-                label = f"{self._sensor_name(sid)} {_metric_label(metric)}"
-                spoken = _spoken_value(native_metric_name(metric), value, unit_system)
+                language = locale.language
+                fields = {"sensor": self._sensor_name(sid), "metric": _metric_label(metric, locale)}
+                spoken = _spoken_value(native_metric_name(metric), value, unit_system, locale)
                 if observed is None or not spoken:
-                    part = f"{label} is unavailable"
+                    part = locale.translate("{sensor} {metric} is unavailable", **fields)
                 elif not 0 <= now.timestamp() - observed <= self._reading_age_limit(sid):
-                    part = f"{label} has no recent reading"
+                    part = locale.translate("{sensor} {metric} has no recent reading", **fields)
                 else:
-                    part = f"{label} is {spoken}"
+                    part = locale.translate("{sensor} {metric} is {value}", **fields, value=spoken)
             elif kind == "switch":
                 part = self._switch_state(item["switch_key"])
             elif kind == "date_time":
                 part = f"{now:%A, %B} {now.day}, {now.year}. The time is {_time_label(now)}"
             elif kind == "location":
-                part = self.settings.get_setting("Astral", "LOCATION_NAME", "") or "Location name is unavailable"
+                language = locale.language
+                part = self.settings.get_setting("Astral", "LOCATION_NAME", "") or locale.translate("Location name is unavailable")
             elif kind in {"sunrise", "sunset"}:
                 display = sky.get(f"{kind}_display")
                 part = f"{kind.title()}. {display}" if display and display != "—" else f"{kind.title()} is unavailable"
@@ -430,13 +465,15 @@ class AnnouncementService:
                 part = self._system_status(item)
             part = part.strip()
             if part:
-                parts.append(part if part.endswith((".", "!", "?")) else part + ".")
+                text = part if part.endswith((".", "!", "?", "。", "！", "？", "؟", "।")) else part + "."
+                parts.append(_SpokenPart(text, language))
         return parts
 
     async def _play_batch(self, batch):
         if batch.test_voice:
+            locale = await asyncio.to_thread(self._speech_locale)
             async with self.render_lock:
-                clip = await render_speech(TEST_MESSAGE, batch.test_voice)
+                clip = await render_speech(locale.translate(TEST_MESSAGE), batch.test_voice, language=locale.language)
             await play_on_host(clip)
             return
         from .saiWeatherForecast import get_weather_forecast_payload
@@ -457,7 +494,8 @@ class AnnouncementService:
             if any(item["type"].startswith("forecast_") for item in items):
                 days = max((item["count"] for item in items if item["type"] == "forecast_days"), default=1)
                 forecast = await get_weather_forecast_payload(self.settings, db_path=self.data_logger.db_path, min_days=days)
-            parts = await asyncio.to_thread(self._compose_parts, job, forecast, self._now())
+            locale = await asyncio.to_thread(self._speech_locale)
+            parts = await asyncio.to_thread(self._compose_parts, job, forecast, self._now(), locale)
             if not parts:
                 continue
             if batch.weather and batch.weather_slot in self._pending_weather:
@@ -467,11 +505,11 @@ class AnnouncementService:
             for index, part in enumerate(parts):
                 if index:
                     await asyncio.sleep(ITEM_PAUSE_SECONDS)
-                for text in textwrap.wrap(part, width=MAX_SPEECH_TEXT):
+                for text in textwrap.wrap(part.text, width=MAX_SPEECH_TEXT):
                     if announcement_voice(self.settings, reload_if_changed=True) == "off":
                         return
                     async with self.render_lock:
-                        clip = await render_speech(text, voice)
+                        clip = await render_speech(text, voice, language=part.language)
                     if announcement_voice(self.settings, reload_if_changed=True) == "off":
                         return
                     await play_on_host(clip)
@@ -593,18 +631,25 @@ def evaluate_announcement_actions(service, rule_id, script, groups, evaluate, ob
     name = script.get("name") or rule_id
 
     def batch(groups_to_speak):
+        locale = service._speech_locale() if include_trigger and all(
+            condition["type"] == "sensor" for group in groups_to_speak for condition in group
+        ) else DisplayLocale()
+
         def condition_text(condition):
             if condition["type"] == "sensor":
                 metric = condition["metric"]
                 units = service.settings.get_setting("Display", "unit_system", "Imperial")
-                value = _spoken_value(metric, observations.get(id(condition)), units) or "unavailable"
-                return f"{condition['sensor']}, {_metric_label(metric)} was {value}"
+                value = _spoken_value(metric, observations.get(id(condition)), units, locale)
+                return locale.translate("{sensor}, {metric} was {value}", sensor=condition["sensor"],
+                                        metric=_metric_label(metric, locale), value=value or locale.translate("unavailable"))
             return report(condition).removeprefix("[TRUE] ")
 
         trigger = ""
         if include_trigger:
-            trigger = ". Or, ".join(". And, ".join(condition_text(cond) for cond in group) for group in groups_to_speak)
-        return tuple(Announcement(rule_id, name, action, trigger, conditions) for action in actions)
+            join_or = f". {locale.translate('Or')}, "
+            join_and = f". {locale.translate('And')}, "
+            trigger = join_or.join(join_and.join(condition_text(cond) for cond in group) for group in groups_to_speak)
+        return tuple(Announcement(rule_id, name, action, trigger, conditions, locale.language) for action in actions)
 
     if active_groups:
         service.enqueue(batch(active_groups))

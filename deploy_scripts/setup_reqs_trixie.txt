@@ -1,5 +1,6 @@
 # Voice announcements require the OS packages espeak-ng and alsa-utils (aplay).
-# The Linux and Raspberry Pi setup scripts install these with APT.
+# The Raspberry Pi OS Trixie setup scripts and native .deb install these with APT.
+# For manual OS setup, run sudo apt-get install -y espeak-ng alsa-utils.
 
 # --- Core sensor / I2C stack ---
 Adafruit-Blinka>=8.60           # Py3.13 tweaks upstream (ok to float to latest)  [Bl]

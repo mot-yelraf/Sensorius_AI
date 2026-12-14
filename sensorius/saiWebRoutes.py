@@ -120,7 +120,7 @@ from .saiWebDiagnostics import (
 )
 from .saiAnnouncements import announcement_voice
 from .saiSpeech import VOICE_CHOICES
-from .saiLocalization import LANGUAGE_MODES, normalize_language_mode, resolve_display_locale
+from .saiLocalization import LANGUAGE_MODES, LANGUAGE_OPTIONS, normalize_language_mode, resolve_display_locale
 from .saiHtml import (
     DASHBOARD_BACKGROUND_THEMES,
     DASHBOARD_METRIC_SETS,
@@ -3937,6 +3937,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             tr=display_locale.translate,
             display_locale=display_locale,
             language_mode=normalize_language_mode(settings.get_setting("Display", "language_mode")),
+            language_options=LANGUAGE_OPTIONS,
             app_name_long=APP_NAME_LONG,
             app_version=APP_VERSION,
             runtime_instance_id=app.state.ui_runtime_instance_id,

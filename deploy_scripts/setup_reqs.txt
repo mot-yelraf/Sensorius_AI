@@ -1,5 +1,6 @@
 # Voice announcements require the OS packages espeak-ng and alsa-utils (aplay).
-# The Linux and Raspberry Pi setup scripts install these with APT.
+# The Raspberry Pi OS Bookworm setup scripts and native .deb install these with APT.
+# For manual OS setup, run sudo apt-get install -y espeak-ng alsa-utils.
 
 # Core sensor and I2C packages
 Adafruit-Blinka==8.58.1

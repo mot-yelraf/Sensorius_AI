@@ -116,6 +116,8 @@ Wi-Fi passwords.
   `Sensorius` runtime directory.
 - Linux packages install a system service with its writable runtime under
   `/var/lib/sensorius/Sensorius`.
+- Install the Linux or Raspberry Pi `.deb` with `sudo apt install /absolute/path/to/package.deb`
+  so APT resolves its dependencies, including `espeak-ng` and `alsa-utils` for voice announcements.
 - macOS and Windows frozen builds use a PyInstaller runtime hook to set the
   resource root and enter a writable per-user runtime directory before the
   application imports.

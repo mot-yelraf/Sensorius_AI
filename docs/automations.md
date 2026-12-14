@@ -386,10 +386,19 @@ Open **General Settings > Notifications & Announcements > Announcements** to sel
 turn all voice announcements off. **Preview voice** uses the browser's audio
 output. **Test host audio** uses the hub's audio output. Automatic and dashboard
 megaphone playback use the hub's default output and run with the dashboard
-closed. The generated speech phrases are in English. macOS uses its installed
-voices with eSpeak NG as a fallback. Windows, Linux, and Raspberry Pi require
-eSpeak NG. Linux and Pi also need a working `paplay` or `aplay` output that
-the Sensorius process can access. See [voice announcement dependencies](setup.md#voice-announcement-dependencies).
+closed. A language saved under **Display > Language & Region** controls speech
+for sensor readings and sensor-only trigger details, typed messages, and the
+voice tests. Sensorius localizes sensor labels, spoken units, and reading-status
+phrases offline. Type custom messages in the language you want spoken. System
+mode uses the hub's locale for announcements. Other generated items, such as
+forecast summaries and official NWS alert headlines, continue to use English
+speech. macOS uses its installed voices with eSpeak NG as a fallback. Windows,
+Linux, and Raspberry Pi require
+eSpeak NG, which Sensorius runs at 150 words per minute. Linux and Pi also need
+a working `paplay` or `aplay` output that the Sensorius process can access.
+On Pi, host playback adds a quiet lead-in tone to wake the audio output before
+each speech clip. See
+[voice announcement dependencies](setup.md#voice-announcement-dependencies).
 
 ### Switch restore and timing
 

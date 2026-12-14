@@ -418,10 +418,12 @@ moon, biodynamic, weather, and location-aware automation calculations:
 
 ![Display section open with Fruit, Desert Bloom, and Spring themes selected](<../assets/screenshots/system-settings-display.png>)
 
-The **Display** section supplies system-wide presentation defaults. Use
-**Language & Region** to select **System** or **English**, then select **Save**.
-System follows each viewer's browser or desktop webview. English uses US English
-wording and formatting for the installation. The language preference applies to
+The **Display** section supplies system-wide presentation defaults. In
+**Language & Region**, choose **System**, **English**, or one of the bundled
+languages, then select **Save**. System follows each viewer's browser or desktop
+webview for display and the hub's locale for unattended voice announcements.
+A saved language applies to the interface and localized announcements for the
+whole installation. The language preference applies to
 dashboard controls, readings and statistics, Graphum, the Biodynamic Calendar’s
 title, legends, Summary and Astral details, Caelus’s tile headings and Today’s
 Forecast, and General Settings navigation and display controls. Caelus
@@ -1234,10 +1236,16 @@ plays one announcement at a time and inserts a 50 ms pause between items.
 Playback errors are recorded in the hub log.
 
 **Speech engines.** macOS tries its built-in `say` command and can fall back to
-eSpeak NG. Windows, Linux, and Raspberry Pi use eSpeak NG. The Linux and Pi
-installers also supply `aplay` for audio output, and Sensorius tries `paplay`
-first where it is available. Generated announcement phrases currently use
-English. See [voice announcement dependencies](setup.md#voice-announcement-dependencies)
+eSpeak NG. Windows, Linux, and Raspberry Pi use eSpeak NG. Sensorius runs
+eSpeak NG at 150 words per minute. The Linux and Pi installers also supply
+`aplay` for audio output, and Sensorius tries `paplay` first where it is available.
+On Raspberry Pi, host playback starts with a quiet
+tone to wake the audio output before speech. The language selected in
+**Display > Language & Region** is used for sensor readings, sensor-only
+trigger details, typed messages, and voice tests. Built-in sensor phrases are
+localized offline. Custom messages use the text you enter. Other generated
+items, including official severe-weather headlines, still use English speech.
+See [voice announcement dependencies](setup.md#voice-announcement-dependencies)
 for platform setup.
 
 ##### Before You Leave A Control Rule Enabled
