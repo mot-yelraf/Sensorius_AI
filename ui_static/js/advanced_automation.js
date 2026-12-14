@@ -559,6 +559,7 @@ function addCondition(modal, cond) {
     ["sensor", "Sensor"],
     ["time", "Time of Day"],
     ["timer", "Timer"],
+    ["switch_change", "Switch state changes"],
     ["astral", "Astral"],
     ["calendar", "Calendar"],
     ["severe_weather", "Severe Weather"],
@@ -968,6 +969,34 @@ function renderAsTime() {
     group.appendChild(row);
   }
 
+  const switchWrap = create("div");
+  const switchLabel = create("label");
+  switchLabel.textContent = t("Switch");
+  const switchSelect = create("select", "switch-change-channel");
+  switchSelect.setAttribute("aria-label", t("Switch"));
+  setOptions(switchSelect, [["", "Select a switch"],
+    ...getActionOptionEntries(modal).map(actor => [actor.value, actor.lab])]);
+  if (cond?.switch_key && ![...switchSelect.options].some(option => option.value === cond.switch_key)) {
+    switchSelect.append(new Option(cond.switch_key, cond.switch_key));
+  }
+  switchSelect.value = cond?.switch_key || "";
+  switchWrap.append(switchLabel, switchSelect);
+
+  const directionWrap = create("div");
+  const directionLabel = create("label");
+  directionLabel.textContent = t("When");
+  const directionSelect = create("select", "switch-change-direction");
+  directionSelect.setAttribute("aria-label", t("When"));
+  setOptions(directionSelect, [["either", "Either change"], ["on", "Turns On"], ["off", "Turns Off"]]);
+  directionSelect.value = cond?.direction || "either";
+  directionWrap.append(directionLabel, directionSelect);
+
+  function renderAsSwitchChange(){
+    const row = create("div", "cond calendar");
+    row.append(typeWrap, switchWrap, directionWrap, rem);
+    group.replaceChildren(row);
+  }
+
   const statusWrap = create("div");
   const statusLabel = create("label");
   statusLabel.textContent = t("System Status");
@@ -1043,6 +1072,7 @@ function renderAsTime() {
   if (initialType === "time")         renderAsTime();
   else if (initialType === "astral")  renderAsAstral();
   else if (initialType === "timer")   renderAsTimer();
+  else if (initialType === "switch_change") renderAsSwitchChange();
   else if (initialType === "calendar") renderAsCalendar();
   else if (initialType === "severe_weather") renderAsSevereWeather();
   else if (initialType === "system_status") renderAsSystemStatus();
@@ -1054,6 +1084,7 @@ function renderAsTime() {
     if (typeSel.value === "time")         renderAsTime();
     else if (typeSel.value === "astral")  renderAsAstral();
     else if (typeSel.value === "timer")   renderAsTimer();
+    else if (typeSel.value === "switch_change") renderAsSwitchChange();
     else if (typeSel.value === "calendar") renderAsCalendar();
     else if (typeSel.value === "severe_weather") renderAsSevereWeather();
     else if (typeSel.value === "system_status") renderAsSystemStatus();
@@ -1432,6 +1463,11 @@ function serializeForm(modal){
         condition.freq_hours = periodMin / 60;
       }
       return condition;
+    } else if (typeVal === "switch_change") {
+      const switchKey = group.querySelector(".switch-change-channel").value;
+      if (!switchKey) throw new Error(t("Select a switch channel for Switch state changes."));
+      return {type: "switch_change", switch_key: switchKey,
+        direction: group.querySelector(".switch-change-direction").value};
     } else if (typeVal === "severe_weather") {
       return { type:"severe_weather" };
     } else if (typeVal === "system_status") {
@@ -1540,6 +1576,11 @@ function serializeForm(modal){
     if (fallbackKey) {
       actions.push({ switch_key: fallbackKey, set: true, revert_action: "previous_state", delay_s: 0 });
     }
+  }
+
+  if (conditions.some(condition => condition.type === "switch_change")
+      && (conditions.length !== 1 || !actions.length || actions.some(action => action.type !== "announce"))) {
+    throw new Error(t("Use Switch state changes as the only condition, with Announce actions."));
   }
 
   return {
@@ -1903,7 +1944,6 @@ window.initAdvancedAutomationModal = async function (modalEl) {
       .then(() => loadSensors())
       .then(() => {
         sensorUnitsReady = true;
-        if (editorWrap) editorWrap.inert = false;
         if (unitsStatus) unitsStatus.textContent = "";
         // If editor is visible, refresh the form so sensor/metric selectors get populated.
         const chooser = q(modalRoot, "#automationChooser");
@@ -1915,6 +1955,9 @@ window.initAdvancedAutomationModal = async function (modalEl) {
       .catch(e => {
         console.warn("[AdvancedAutomation] loadSensors failed:", e);
         if (unitsStatus) unitsStatus.textContent = t("Could not load sensor units. Close and reopen settings to retry.");
+      })
+      .finally(() => {
+        if (editorWrap) editorWrap.inert = false;
       });
 
     // ---- finally show (parent sets display:none initially) ----

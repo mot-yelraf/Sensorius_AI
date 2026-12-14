@@ -858,7 +858,7 @@ class SwitchController:
                 printDM(f"[astral] evaluation error: {e}", location=MODULE)
             return False
 
-    def _log(self, name, on: bool, *, source: str = "manual/ui"):
+    def _log(self, name, on: bool, *, source: str = "manual/ui", state_changed: bool = False):
         # Persist as a SWITCH EVENT (not a generic reading) so /switch-status-update
         # can fetch the latest “On”/“Off” and recent event list.
         # Remote/Nodus switch history should come only from confirmed MQTT ingest.
@@ -873,7 +873,8 @@ class SwitchController:
             is_on=bool(on),
             timestamp=get_timestamp(),
             source=source,
-            sensor_id=sensor_lineage
+            sensor_id=sensor_lineage,
+            state_changed=state_changed,
         )
         try:
             switch_broadcast = getattr(self, "dashboard_broadcast", None)
@@ -1093,7 +1094,7 @@ class SwitchController:
                 return bool(ok)
             if ok:
                 self.last_state[name] = on                     # <-- keep RAM state in sync
-                self._log(name, on, source=event_source)
+                self._log(name, on, source=event_source, state_changed=on != prev_on)
                 self.last_set_time[name] = now
                 if event_origin == "manual":
                     self._sync_auto_off_state(name, bool(on), restart=bool(on and not prev_on))
@@ -1115,7 +1116,7 @@ class SwitchController:
             return bool(ok)
         if ok:
             self.last_state[name] = on                         # <-- keep RAM state in sync
-            self._log(name, on, source=event_source)
+            self._log(name, on, source=event_source, state_changed=on != prev_on)
             self.last_set_time[name] = now
             if event_origin == "manual":
                 self._sync_auto_off_state(name, bool(on), restart=bool(on and not prev_on))

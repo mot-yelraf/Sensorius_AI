@@ -1936,7 +1936,7 @@ class saiMQTTIngest:
         # --- let your existing helpers try first (but never crash this handler) ---
         if not self.nodus_debug_data_only:
             try:
-                self.handle_switch_event_slug(topic, payload_text)
+                self.handle_switch_event_slug(topic, payload_text, retain=retain)
             except Exception as e:
                 if DEBUG:
                     printDM(f"[on_message] slug parser skipped: {e}", location=MODULE)
@@ -1947,7 +1947,7 @@ class saiMQTTIngest:
                 if DEBUG:
                     printDM(f"[on_message] state slug skipped: {e}", location=MODULE)
             try:
-                self.handle_switch_event_device(topic, payload_text)
+                self.handle_switch_event_device(topic, payload_text, retain=retain)
             except Exception as e:
                 if DEBUG:
                     printDM(f"[on_message] device parser skipped: {e}", location=MODULE)
@@ -3189,6 +3189,8 @@ class saiMQTTIngest:
                             ts_iso=None,
                             source=source,
                             sensor_lineage=f"Switch_{switch_id}",
+                            live=not retain,
+                            state_report=True,
                         )
                         cache = self._switch_state_cache.setdefault(switch_id, {})
                         state_txt = "on" if is_on else "off"
@@ -5303,6 +5305,8 @@ class saiMQTTIngest:
         force_write: bool = False,
         update_cache: bool = True,
         label_hint: str | None = None,
+        live: bool = True,
+        state_report: bool = False,
     ):
         """
         Persist a switch event *only if* it represents a state change relative to cache.
@@ -5380,6 +5384,11 @@ class saiMQTTIngest:
             if (not force_write) and last_state == new_state:
                 return
 
+            previous_on = last_state == "on" if last_state in {"on", "off"} else self._reported_switch_states.get(state_key)
+            state_changed = live and (
+                not state_report if previous_on is None else previous_on != is_on
+            )
+
             if update_cache:
                 last_cache[channel_id_str] = new_state
                 self._known_switch_ids.add(switch_id_str)
@@ -5392,6 +5401,7 @@ class saiMQTTIngest:
                     timestamp=ts_iso,
                     sensor_id=(sensor_lineage or switch_id_str),
                     source=source,
+                    state_changed=state_changed,
                 )
             else:
                 ts = ts_iso
@@ -5422,7 +5432,7 @@ class saiMQTTIngest:
                 location=MODULE,
             )
 
-    def handle_switch_event_slug(self, topic: str, payload: str):
+    def handle_switch_event_slug(self, topic: str, payload: str, *, retain: bool = False):
         """
         New-style event topic (ID-based):
           topic:   "switch/<switch_id>/<channel_id>/event"
@@ -5446,6 +5456,7 @@ class saiMQTTIngest:
                 ts_iso=ts_iso,
                 source="mqtt-slug",
                 sensor_lineage=None,
+                live=not retain,
             )
         except Exception as e:
             printDM(f"[handle_switch_event_slug] err: {e}", location=MODULE)
@@ -5731,6 +5742,8 @@ class saiMQTTIngest:
                     sensor_lineage=f"Switch_{switch_id}",
                     force_write=force_write,
                     label_hint=payload_label,
+                    live=not retain,
+                    state_report=True,
                 )
                 labels = _cache_channel_state(switch_id, channel_id, is_on, hint=(payload_label or label))
                 try:
@@ -5759,6 +5772,7 @@ class saiMQTTIngest:
                     sensor_lineage=f"Switch_{switch_id}",
                     update_cache=False,
                     label_hint=payload_label,
+                    live=not retain,
                 )
                 labels = (_cache_channel_state(switch_id, channel_id, is_on, hint=(payload_label or label))
                           if live_event else _labels_for_channel(switch_id, channel_id, hint=(payload_label or label)))
@@ -5783,7 +5797,7 @@ class saiMQTTIngest:
             printDM(f"[handle_nodus_switch_topic] err: {e}", location=MODULE)
             
     # replace handle_switch_event_device with this version
-    def handle_switch_event_device(self, topic: str, payload: str):
+    def handle_switch_event_device(self, topic: str, payload: str, *, retain: bool = False):
         """
         JSON event shape, examples:
           topic: "switch/switch-oqs3lr-GP28/event"
@@ -5864,6 +5878,7 @@ class saiMQTTIngest:
                 ts_iso=ts_iso,
                 source="mqtt",
                 sensor_lineage=sensor_lineage,
+                live=not retain,
             )
             self._broadcast_switch_event(
                 switch_id=switch_id,

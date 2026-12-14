@@ -187,7 +187,8 @@ class EcowittSwitchController(SwitchController):
             timestamp = get_timestamp()
             await asyncio.to_thread(self.data_logger.log_switch_event,
                                     switch_key=self._switch_key(label), is_on=on,
-                                    timestamp=timestamp, source=source, sensor_id=f"Switch_{self.switch_id}")
+                                    timestamp=timestamp, source=source, sensor_id=f"Switch_{self.switch_id}",
+                                    state_changed=self.confirmed and changed)
             broadcast = self.dashboard_broadcast
             if broadcast:
                 await broadcast({"type": "switch_event", "key": self._switch_key(label),

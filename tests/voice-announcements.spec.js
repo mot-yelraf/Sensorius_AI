@@ -89,3 +89,38 @@ test('Announce can save and reload ordered speech content without a switch', asy
   await expect(editor.getByRole('combobox', {name: 'Announcement item type'}).first()).toHaveValue('sensor');
   await expect(editor.getByRole('combobox', {name: 'Announcement metric'})).toHaveValue('Temperature');
 });
+
+test('a switch transition trigger saves and reloads its channel and direction', async ({page}) => {
+  const key = 'sw1::S1-test';
+  let script = {name: 'Fan status', enabled: true, conditions: [
+    {type: 'time', start: '08:00', end: '08:05'},
+  ], actions: [{type: 'announce', items: [{type: 'switch', switch_key: key}]}]};
+  const saves = [];
+  await page.route('**/sensor-directory', route => route.fulfill({status: 503}));
+  await page.route('**/automation-context', route => route.fulfill({json: {
+    actors: [{value: key, label: 'Fan'}], email_enabled: false, executor_switch_id: '__system__',
+  }}));
+  await page.route('**/advanced/automations?*', route => route.fulfill({json: {
+    items: [{rule_id: 'fan-status', enabled: true, script_json: JSON.stringify(script)}],
+  }}));
+  await page.route('**/submit-advanced-trigger', route => {
+    script = JSON.parse(route.request().postDataJSON().script_json);
+    saves.push(script);
+    return route.fulfill({json: {ok: true, rule_id: 'fan-status'}});
+  });
+  await page.goto('/');
+  await page.getByRole('link', {name: 'Open General Settings'}).click();
+  const modal = page.locator('#setupPiModal');
+  await modal.getByRole('button', {name: 'Automations', exact: true}).click();
+  await modal.locator('.automation-group[data-group="Other"] > summary').click();
+  await modal.getByText('Fan status', {exact: true}).click();
+
+  await modal.getByRole('combobox', {name: 'Type', exact: true}).selectOption('switch_change');
+  await modal.getByRole('combobox', {name: 'Switch', exact: true}).selectOption(key);
+  await modal.getByRole('combobox', {name: 'When', exact: true}).selectOption('off');
+  await modal.locator('#btnSetAutomation').click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0].conditions).toEqual([{type: 'switch_change', switch_key: key, direction: 'off'}]);
+  await expect(modal.getByRole('combobox', {name: 'Switch', exact: true})).toHaveValue(key);
+  await expect(modal.getByRole('combobox', {name: 'When', exact: true})).toHaveValue('off');
+});

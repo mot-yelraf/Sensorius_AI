@@ -126,7 +126,8 @@ test.describe('French integrated views', () => {
 
     const firstType = editor.getByRole('combobox', { name: 'Type', exact: true }).first();
     await expect(firstType.locator('option')).toHaveText([
-      'Capteur', 'Heure du jour', 'Minuterie', 'Astronomie', 'Calendrier', 'Temps violent', 'État du système', 'Ou',
+      'Capteur', 'Heure du jour', 'Minuterie', 'Switch state changes', 'Astronomie',
+      'Calendrier', 'Temps violent', 'État du système', 'Ou',
     ]);
     await firstType.selectOption({ label: 'Minuterie' });
     await editor.getByLabel('Durée', { exact: true }).fill('5');

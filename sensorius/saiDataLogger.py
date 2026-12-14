@@ -196,6 +196,7 @@ class saiDataLogger:
         self.sensor_metric_names = {} # sensor_id → list of expected metric names
         self._on_readings_written: list = []
         self._on_switch_event_written: list = []
+        self._on_switch_transition_written: list = []
         self._available_sensors_cache: tuple[float, list[str]] | None = None
         self._available_metrics_cache: dict[str, tuple[float, list[str]]] = {}
         self._available_metrics_by_sensor_cache: tuple[float, dict[str, list[str]]] | None = None
@@ -3123,6 +3124,7 @@ class saiDataLogger:
         timestamp: str | None = None,
         sensor_id: str | None = None,
         source: str | None = None,
+        state_changed: bool = False,
     ):
         """
         Append a switch event to sw_events.
@@ -3131,6 +3133,7 @@ class saiDataLogger:
         - is_on: True/False
         - source: optional ('manual','ui','mqtt','rule', etc.)
         - sensor_id: optional lineage/host (kept for joins/filters)
+        - state_changed: set for a live transition confirmed by the caller
         """
         timestamp, ts_epoch = _normalize_timestamp_input(
             timestamp, getattr(self, "local_tz", LOCAL_TIMEZONE)
@@ -3154,6 +3157,8 @@ class saiDataLogger:
 
                 # Notify post-write listeners (non-blocking; do not break writer path)
                 listeners = list(getattr(self, "_on_switch_event_written", []) or [])
+                if state_changed:
+                    listeners.extend(self._on_switch_transition_written)
                 if listeners:
                     for fn in listeners:
                         try:
@@ -3550,14 +3555,16 @@ class saiDataLogger:
             printDM(f"[get_last_switch_events] query failed: {e}", location=MODULE)
             return []
 
-    def add_switch_event_listener(self, listener) -> None:
-        """
+    def add_switch_event_listener(self, listener, *, transitions_only: bool = False) -> None:
+        """Subscribe to saved switch events or only confirmed live transitions.
+
         Listener signature:
           fn(switch_key: str, is_on: bool, timestamp_iso: str, source: str|None, sensor_id: str|None) -> None
         """
         try:
-            if listener and listener not in self._on_switch_event_written:
-                self._on_switch_event_written.append(listener)
+            listeners = self._on_switch_transition_written if transitions_only else self._on_switch_event_written
+            if listener and listener not in listeners:
+                listeners.append(listener)
         except Exception:
             pass
 
