@@ -387,11 +387,19 @@ Notes:
 
 ## Voice announcement dependencies
 
-The Debian/Ubuntu and Raspberry Pi OS installers install `espeak-ng` for speech
-synthesis and `alsa-utils` for WAV playback through `aplay`. If `paplay` is
-available, Sensorius tries it before `aplay`. The hub process needs access to an
-audio output. [Debian eSpeak NG package](https://packages.debian.org/trixie/espeak-ng) ·
+On Debian, Ubuntu, and Raspberry Pi OS, the source setup scripts install
+`espeak-ng` for speech synthesis and `alsa-utils` for WAV playback through
+`aplay`. Install the native `.deb` with APT to have it resolve these same
+dependencies. If `paplay` is available, Sensorius tries it before `aplay`.
+The hub process needs access to an audio output. [Debian eSpeak NG package](https://packages.debian.org/trixie/espeak-ng) ·
 [Debian ALSA utilities](https://packages.debian.org/trixie/alsa-utils)
+
+Run these commands on an existing Linux or Pi host that needs the speech tools.
+
+```bash
+sudo apt-get update
+sudo apt-get install -y espeak-ng alsa-utils
+```
 
 Both Windows installers install the per-machine WinGet package
 `eSpeak-NG.eSpeak-NG` if the executable is missing. Windows plays the

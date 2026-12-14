@@ -28,7 +28,7 @@ from fastapi.templating import Jinja2Templates  # noqa: E402
 from sensorius import __version__  # noqa: E402
 from sensorius.saiHtml import get_gauge_config, render_dashboard  # noqa: E402
 from sensorius.saiDisplayUnits import apply_display_units_to_gauge_config  # noqa: E402
-from sensorius.saiLocalization import resolve_display_locale  # noqa: E402
+from sensorius.saiLocalization import LANGUAGE_OPTIONS, resolve_display_locale  # noqa: E402
 
 
 app = FastAPI()
@@ -215,7 +215,7 @@ def system_settings(request: Request, documentation: bool = False) -> HTMLRespon
         app_name_long="Sensorius Automatio Instrumentorum" if documentation else "Sensorius AI",
         app_version=__version__ if documentation else "playwright", custom_themes={},
         display_style="Gauge", metric_set="Pick 6", gauge_size="Small",
-        display_locale=locale, tr=locale.translate, language_mode="system",
+        display_locale=locale, tr=locale.translate, language_mode="system", language_options=LANGUAGE_OPTIONS,
         unit_system="Imperial", astral_altitude=1000, astral_altitude_unit="ft",
         **example,
     ), headers=locale.headers())

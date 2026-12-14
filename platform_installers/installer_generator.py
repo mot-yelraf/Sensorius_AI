@@ -299,7 +299,7 @@ Section: misc
 Priority: optional
 Architecture: {architecture}
 Maintainer: Peace Hill Studios
-Depends: python3 (>= ${{PYTHON_VERSION}}), python3 (<< ${{PYTHON_NEXT_MINOR}}), mosquitto, libusb-1.0-0, udev{extra_depends}
+Depends: python3 (>= ${{PYTHON_VERSION}}), python3 (<< ${{PYTHON_NEXT_MINOR}}), mosquitto, libusb-1.0-0, udev, espeak-ng, alsa-utils{extra_depends}
 Description: Sensorius environmental sensing and automation hub
  Cross-platform MQTT, web UI, environmental sensing, and automation runtime.
 EOF

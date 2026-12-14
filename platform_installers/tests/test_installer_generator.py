@@ -63,6 +63,10 @@ def test_generate_all_targets(tmp_path):
     assert 'python3 (>= ${PYTHON_VERSION}), python3 (<< ${PYTHON_NEXT_MINOR})' in (
         release / "linux-amd64" / "build.sh"
     ).read_text(encoding="utf-8")
+    for target in ("linux-amd64", "rpi-arm64", "rpi-armhf"):
+        build_script = (release / target / "build.sh").read_text(encoding="utf-8")
+        dependencies = next(line for line in build_script.splitlines() if line.startswith("Depends: "))
+        assert {"espeak-ng", "alsa-utils"} <= set(dependencies.removeprefix("Depends: ").split(", "))
 
 
 def test_existing_output_requires_replace(tmp_path):

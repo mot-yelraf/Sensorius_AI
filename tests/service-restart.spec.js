@@ -44,12 +44,14 @@ test('restart waits for a new instance before reloading the dashboard', async ({
   await expect(button).toBeEnabled();
   const dashboardUrl = page.url();
   const reload = page.waitForRequest(request => request.isNavigationRequest() && request.url() === dashboardUrl);
+  const dashboardReady = page.waitForEvent('domcontentloaded');
   await button.click();
   await expect(button).toBeDisabled();
   await expect(page.locator('#adv-status')).toContainText('Waiting for the service');
   await reload;
   expect(requests).toBe(1);
   expect(polls).toBe(2);
+  await dashboardReady;
   await expect(page.locator('#setupPiModal')).toBeHidden();
 });
 

@@ -5,8 +5,10 @@ These checks use temporary automation settings and a fake audio sink.
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+import io
 import json
 from pathlib import Path
+import struct
 import wave
 
 import httpx
@@ -17,6 +19,7 @@ from sensorius.saiAutomationManager import AutomationManager
 from sensorius.saiAutomationTransfer import export_document, parse_document
 from sensorius.saiDataLogger import saiDataLogger
 from sensorius.saiEmailNotifications import AutomationNotificationService
+from sensorius.saiLocalization import CATALOGS, DisplayLocale
 from sensorius.saiWeatherAlerts import WeatherAlertService
 from testApparatus.test_nodus_settings_schema_writes import _build_app
 from testApparatus.test_weather_alerts import Settings as WeatherSettings, feature, ingest
@@ -24,10 +27,13 @@ from testApparatus.test_weather_alerts import Settings as WeatherSettings, featu
 
 class Settings:
     voice = "default"
+    language_mode = "english"
 
     def get_setting(self, section, key, default=None, **kwargs):
         if (section, key) == ("Announcements", "VOICE"):
             return self.voice
+        if (section, key) == ("Display", "language_mode"):
+            return self.language_mode
         return default
 
 
@@ -45,6 +51,7 @@ async def test_windows_speech_finds_fresh_install_before_path_refresh(tmp_path, 
     async def render(command, *, input_data):
         assert command[0] == str(executable)
         assert f"--path={install_dir}" in command
+        assert command[command.index("-s") + 1] == "150"
         assert input_data == "Voix d’essai".encode("utf-8")
         path = Path(command[command.index("-w") + 1])
         with wave.open(str(path), "wb") as clip:
@@ -55,6 +62,40 @@ async def test_windows_speech_finds_fresh_install_before_path_refresh(tmp_path, 
     assert (await saiSpeech.render_speech("Voix d’essai", "default")).startswith(b"RIFF")
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_pi", [True, False])
+async def test_host_playback_warms_pi_audio_before_speech(monkeypatch, is_pi):
+    rate = 22050
+    speech = struct.pack("<hh", 4100, -3000) * 20
+    audio = io.BytesIO()
+    with wave.open(audio, "wb") as clip:
+        clip.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        clip.writeframes(speech)
+    monkeypatch.setattr(saiSpeech.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(saiSpeech, "_is_raspberry_pi", lambda: is_pi)
+    monkeypatch.setattr(saiSpeech.shutil, "which", lambda player: f"/usr/bin/{player}")
+    played = []
+
+    async def play(command, *, timeout):
+        played.append(command[0])
+        expected_frames = len(speech) // 2 + (rate if is_pi else 0)
+        with wave.open(command[1], "rb") as clip:
+            assert (clip.getnchannels(), clip.getsampwidth(), clip.getframerate()) == (1, 2, rate)
+            assert clip.getnframes() == expected_frames
+            if is_pi:
+                tone = struct.iter_unpack("<h", clip.readframes(rate * 4 // 5))
+                assert 0 < max(abs(sample) for sample, in tone) <= 1800
+                assert clip.readframes(rate // 5) == bytes(2 * (rate // 5))
+            assert clip.readframes(len(speech) // 2) == speech
+        assert timeout == pytest.approx(10 + expected_frames / rate)
+        if command[0].endswith("paplay"):
+            raise RuntimeError("Simulated player failure")
+
+    monkeypatch.setattr(saiSpeech, "_run", play)
+    await saiSpeech.play_on_host(audio.getvalue())
+    assert played == ["/usr/bin/paplay", "/usr/bin/aplay"]
+
+
 class Readings:
     def __init__(self):
         self.temperature = 10
@@ -63,6 +104,8 @@ class Readings:
         return {"Temperature": self.temperature}
 
     def get_latest_metric_reading(self, sensor_id, metric):
+        if sensor_id == "missing":
+            return None, None
         now = datetime.now(timezone.utc)
         age = timedelta(minutes=12 if sensor_id == "stale" else 0, seconds=2)
         return self.temperature, (now - age).timestamp()
@@ -101,10 +144,66 @@ async def test_announcements_share_the_system_evaluator_and_capture_trigger_valu
     assert service.queue.qsize() == 1
     batch = service.queue.get_nowait()
     readings.temperature = 35
-    text = " ".join(service._compose_parts(batch.announcements[0], {}, datetime.now(timezone.utc)))
+    parts = service._compose_parts(batch.announcements[0], {}, datetime.now(timezone.utc), DisplayLocale())
+    text = " ".join(part.text for part in parts)
     assert "Temperature was 86 degrees Fahrenheit" in text
     assert "greenhouse Temperature is 95 degrees Fahrenheit" in text
     assert "stale Temperature has no recent reading" in text
+
+
+@pytest.mark.asyncio
+async def test_saved_language_drives_sensor_items_free_text_and_voice_tests(monkeypatch):
+    settings = Settings()
+    settings.language_mode = "fr-CA"
+    service = voice.AnnouncementService(settings=settings, data_logger=Readings(), switch_controllers={})
+    monkeypatch.setattr(service, "_still_enabled", lambda job: True)
+    monkeypatch.setattr(service, "_sensor_name", lambda sid: {"greenhouse": "Serre", "stale": "Jardin", "missing": "Chambre"}[sid])
+    action = announcement(
+        {"type": "sensor", "sensor": "greenhouse", "metric": "Temperature"},
+        {"type": "sensor", "sensor": "stale", "metric": "Temperature"},
+        {"type": "sensor", "sensor": "missing", "metric": "Temperature"},
+        {"type": "message", "text": "Bonne journée"},
+    )
+    job = voice.Announcement("reading", "Serre", action)
+    received = []
+
+    async def render(text, selected_voice, *, language):
+        received.append((text, selected_voice, language))
+        return b"test-audio"
+
+    async def play(audio):
+        assert audio == b"test-audio"
+
+    monkeypatch.setattr(voice, "render_speech", render)
+    monkeypatch.setattr(voice, "play_on_host", play)
+    await service._play_batch(voice._Batch((job,)))
+    await service.preview("female")
+    await service._play_batch(voice._Batch(test_voice="male"))
+    assert received == [
+        ("Pour Serre, la mesure de Température est de 50 degrés Fahrenheit.", "default", "fr-CA"),
+        ("Il n’y a pas de mesure récente de Température pour Jardin.", "default", "fr-CA"),
+        ("La mesure de Température pour Chambre n’est pas disponible.", "default", "fr-CA"),
+        ("Bonne journée.", "default", "fr-CA"),
+        ("Ceci est une annonce vocale de Sensorius.", "female", "fr-CA"),
+        ("Ceci est une annonce vocale de Sensorius.", "male", "fr-CA"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_espeak_combines_selected_language_and_voice(monkeypatch):
+    assert set(saiSpeech.ESPEAK_LANGUAGES) == {"en-US", *CATALOGS.values()}
+    monkeypatch.setattr(saiSpeech.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(saiSpeech, "_espeak", lambda: "/usr/bin/espeak-ng")
+
+    async def render(command, *, input_data):
+        assert command[command.index("-v") + 1] == "fr-fr+f2"
+        assert input_data.decode() == "Température de la serre"
+        with wave.open(command[command.index("-w") + 1], "wb") as clip:
+            clip.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
+            clip.writeframes(bytes(2))
+
+    monkeypatch.setattr(saiSpeech, "_run", render)
+    assert (await saiSpeech.render_speech("Température de la serre", "female", language="fr-CA")).startswith(b"RIFF")
 
 
 @pytest.mark.asyncio
@@ -146,7 +245,8 @@ async def test_each_weather_event_gets_one_announcement_receipt(tmp_path, monkey
     actor = AutomationNotificationService(data_logger=logger, announcement_service=service)._get_controller()
     played = []
 
-    async def render(text, _voice):
+    async def render(text, _voice, *, language):
+        assert language == "en-US"
         return text.encode()
 
     async def play(audio):
@@ -181,8 +281,9 @@ async def test_dashboard_play_uses_saved_order_and_skips_disabled_actions(tmp_pa
     played = []
     played_at = []
 
-    async def render(text, selected_voice):
+    async def render(text, selected_voice, *, language):
         assert selected_voice == "default"
+        assert language == "en-US"
         return text.encode()
 
     async def play(audio):

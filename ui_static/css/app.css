@@ -400,23 +400,48 @@ body.dashboard-page #sensor_header{
   /* The artwork's title and credit occupy the bottom edge. */
   bottom:14%;
   margin:0;
+  display:grid;
+  grid-template-columns:minmax(0,max-content);
+  justify-content:center;
+  color:var(--dashboard-card-text);
 }
 .dashboard-location-form select{
+  /* Use CSS paint in WebKitGTK while keeping the native select interaction. */
+  -webkit-appearance:none;
+  appearance:none;
+  grid-area:1/1;
   display:block;
   width:17ch;
   max-width:100%;
-  margin-inline:auto;
+  min-width:0;
   box-sizing:border-box;
   height:28px;
-  padding:0 8px;
+  padding:0;
+  padding-inline:8px 24px;
   border:1px solid var(--dashboard-card-border);
   border-radius:6px;
-  background-color:var(--dashboard-card-bg);
-  color:var(--dashboard-card-text);
+  background:var(--dashboard-card-bg);
+  color:inherit;
   font-size:16px;
+  line-height:26px;
   text-overflow:ellipsis;
   white-space:nowrap;
 }
+.dashboard-location-form::after{
+  content:"";
+  grid-area:1/1;
+  align-self:center;
+  justify-self:end;
+  margin-inline-end:10px;
+  width:7px;
+  height:7px;
+  box-sizing:border-box;
+  border:solid currentColor;
+  border-width:0 2px 2px 0;
+  transform:translateY(-2px) rotate(45deg);
+  pointer-events:none;
+}
+.dashboard-location-form select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 
 @media (max-width:760px){
   .dashboard{padding:.5rem}

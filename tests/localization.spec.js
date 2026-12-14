@@ -33,7 +33,10 @@ test('viewer locale persists through live readings and into settings and Graphum
     const modal = page.locator('#setupPiModal');
     const display = modal.locator('[data-runtime-section="system-display"]');
     await display.locator('summary').first().click();
-    await expect(display.getByLabel('Langue et région')).toHaveValue('system');
+    const language = display.getByLabel('Langue et région');
+    await expect(language).toHaveValue('system');
+    await expect(language.locator('option')).toHaveCount(14);
+    await expect(language.locator('option[value="fr-CA"]')).toHaveText('Français (Canada)');
     await modal.getByRole('button', { name: 'Fermer les paramètres généraux' }).click();
 
     await page.getByRole('link', { name: 'Graphiques en plein écran' }).click();

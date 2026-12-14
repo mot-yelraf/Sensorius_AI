@@ -5,13 +5,15 @@ the display preferences, independently of the hub timezone and measurement units
 """
 
 import json
+import locale
+import os
 import re
+import sys
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 DEFAULT_LOCALE = "en-US"
-LANGUAGE_MODES = ("system", "english")
 CATALOGS = {
     "ar": "ar",
     "de": "de-DE",
@@ -26,6 +28,13 @@ CATALOGS = {
     "uk": "uk-UA",
     "zh": "zh-Hans-CN",
 }
+LANGUAGE_OPTIONS = {
+    "ar": "العربية", "de-DE": "Deutsch", "es-419": "Español (Latinoamérica)",
+    "fr-CA": "Français (Canada)", "hi-IN": "हिन्दी", "it-IT": "Italiano",
+    "ja-JP": "日本語", "nl-NL": "Nederlands", "pl-PL": "Polski",
+    "pt-BR": "Português (Brasil)", "uk-UA": "Українська", "zh-Hans-CN": "简体中文",
+}
+LANGUAGE_MODES = ("system", "english", *LANGUAGE_OPTIONS)
 _CATALOG_PATH = Path(__file__).resolve().parents[1] / "ui_static" / "locales"
 _PREFERENCE = re.compile(
     r"(?P<language>[a-z]{2,8})(?:-(?P<script>[a-z]{4}))?"
@@ -79,9 +88,12 @@ def normalize_language_mode(value: object) -> str:
 
 
 def resolve_display_locale(mode: str, accept_language: str) -> DisplayLocale:
-    """Use the highest-priority concrete browser preference in System mode."""
-    if normalize_language_mode(mode) == "english":
+    """Use the saved language or the browser preference in System mode."""
+    mode = normalize_language_mode(mode)
+    if mode == "english":
         return DisplayLocale()
+    if mode != "system":
+        return DisplayLocale(mode, mode)
     preferences = []
     for item in accept_language.split(","):
         match = _PREFERENCE.fullmatch(item.strip())
@@ -102,3 +114,18 @@ def resolve_display_locale(mode: str, accept_language: str) -> DisplayLocale:
     else:
         formatting_tag = language
     return DisplayLocale(language, formatting_tag)
+
+
+def resolve_announcement_locale(mode: str) -> DisplayLocale:
+    """Resolve a saved display language or the hub's locale for headless speech."""
+    if normalize_language_mode(mode) != "system":
+        return resolve_display_locale(mode, "")
+    system_locale = next((os.environ[key] for key in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(key)), "")
+    if not system_locale and sys.platform == "win32":
+        import ctypes
+
+        system_locale = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), "")
+    if not system_locale:
+        system_locale = locale.getlocale()[0] or ""
+    language_tag = system_locale.split(".", 1)[0].split("@", 1)[0].replace("_", "-")
+    return resolve_display_locale("system", language_tag)
