@@ -460,10 +460,41 @@
   const windyResetButton = document.querySelector("[data-reset-windy]");
   const windyInteraction = document.querySelector("[data-windy-interaction]");
   const windyGuard = document.querySelector("[data-windy-guard]");
-  if (windyFrame && windyInteraction && windyGuard) {
+  if (windyFrame && windyInteraction && windyGuard && windyResetButton) {
+    const windyRadarUrl = windyFrame.getAttribute("src");
+    const windyLayerProducts = [
+      ["satellite", "satellite"], ["wind", "ecmwf"], ["rain", "ecmwf"], ["temp", "ecmwf"],
+    ];
+    const windyLayerUrls = windyRadarUrl ? [windyRadarUrl, ...windyLayerProducts.map(([overlay, product]) => {
+      const url = new URL(windyRadarUrl);
+      url.searchParams.set("overlay", overlay);
+      url.searchParams.set("product", product);
+      return url.href;
+    })] : [];
+    let windyLayer = 0;
+    let windyVisible = false;
+    let windyTimer;
+
+    function scheduleWindyRotation() {
+      window.clearTimeout(windyTimer);
+      if (!windyLayerUrls.length || !windyVisible || document.hidden || windyResetButton.disabled || windyInteraction.classList.contains("is-active")) return;
+      windyTimer = window.setTimeout(() => {
+        windyLayer = (windyLayer + 1) % windyLayerUrls.length;
+        windyFrame.src = windyLayerUrls[windyLayer];
+        scheduleWindyRotation();
+      }, 13_000);
+    }
+
+    new IntersectionObserver(([entry]) => {
+      windyVisible = entry.isIntersecting;
+      scheduleWindyRotation();
+    }).observe(windyInteraction);
+    document.addEventListener("visibilitychange", scheduleWindyRotation);
+
     const setWindyActive = (active) => {
       windyInteraction.classList.toggle("is-active", active);
       windyFrame.setAttribute("tabindex", active ? "0" : "-1");
+      scheduleWindyRotation();
     };
     windyGuard.addEventListener("click", () => {
       setWindyActive(true);
@@ -476,18 +507,18 @@
         windyGuard.focus();
       }
     });
-  }
-  if (windyFrame && windyResetButton) {
     windyResetButton.addEventListener("click", () => {
       const mapUrl = windyFrame.getAttribute("src");
       if (!mapUrl) return;
       windyResetButton.disabled = true;
       windyResetButton.textContent = t("Reloading…");
+      scheduleWindyRotation();
       windyFrame.addEventListener("load", () => {
         windyResetButton.disabled = false;
         windyResetButton.textContent = t("Reload");
+        scheduleWindyRotation();
       }, {once: true});
-      windyFrame.setAttribute("src", mapUrl);
+      windyFrame.src = mapUrl;
     });
   }
 
