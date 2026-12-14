@@ -2158,22 +2158,26 @@ at `/home/<user>/Sensorius/weather_cache/weather_climate.json` on Linux or
 the hub's location invalidates the active history. The displayed date and
 statistics refresh automatically, including after the hourly forecast refresh.
 
+The **Weather in motion** tile starts on radar and switches layers every 13
+seconds while the map is in view. It cycles through radar, satellite, wind,
+rain and thunder, and temperature, then returns to radar. Rotation pauses
+while the map is active, offscreen, or in a background tab.
+
 The Windy map is initially interaction-locked so the mouse wheel continues to
 scroll the Caelus page. Select **Click to interact with map** on the map's top
 border to enable its zoom and pan controls; move the pointer outside the map
 (or press Escape) to lock it again.
 
-To view Windy's short-term radar nowcast, first select **Click to interact with
-map**, then use the radar timeline at the bottom of the map. Select a time in
-the red future portion of the timeline, or select **Play** to animate the
+To view Windy's short-term radar nowcast, select **Click to interact with
+map** while radar is showing, then use the timeline at the bottom of the map.
+Select a time in the red future portion, or select **Play** to animate the
 observed radar history through the current frame and into the forecast. The
 future portion is a movement-based radar nowcast for approximately the next
 hour; move the timeline back to review the observed radar history.
 
-The Windy map is an embedded service, and its selected timeline position may
-be temporary. Closing Caelus, reloading the page, or selecting **Reload**
-on the map can return it to Windy's default current/history view. If that
-happens, activate the map and select the future portion of the timeline again.
+Each layer change loads a fresh map. **Reload** refreshes the current layer.
+When radar reloads or returns in the rotation, activate the map and select the
+future portion of the timeline again to return to the nowcast.
 
 The **Current Readings** and **Sun & Moon** headings show the current month and
 day in the station's timezone. Current Readings displays the selected sensor's

@@ -1,5 +1,57 @@
 import { test, expect } from '@playwright/test';
 
+test('Weather in motion rotates through five layers every 13 seconds when idle and visible', async ({ page }) => {
+  await page.route('https://embed.windy.com/**', route => route.fulfill({ contentType: 'text/html', body: 'Windy map' }));
+  const now = new Date('2026-09-09T16:00:00Z');
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1_000));
+  await page.goto('/weather-forecast?documentation=true&units=Metric');
+
+  const tile = page.locator('[data-windy-interaction]');
+  const map = tile.locator('[data-windy-map]');
+  const guard = tile.locator('[data-windy-guard]');
+  const waitForMapIntersection = () => tile.evaluate(element => new Promise(resolve => {
+    const observer = new IntersectionObserver(([entry]) => {
+      observer.disconnect();
+      resolve(entry.isIntersecting);
+    });
+    observer.observe(element);
+  }));
+  const expectLayer = async layer => {
+    const params = new URL(await map.getAttribute('src')).searchParams;
+    expect(params.get('overlay')).toBe(layer);
+    expect(params.get('lat')).toBe('39.7000');
+    expect(params.get('lon')).toBe('-104.9000');
+    expect(params.get('metricWind')).toBe('km/h');
+  };
+
+  await tile.scrollIntoViewIfNeeded();
+  expect(await waitForMapIntersection()).toBe(true);
+  await page.clock.runFor(12_999);
+  await expectLayer('radar');
+  await page.clock.runFor(1);
+  await expectLayer('satellite');
+
+  for (const layer of ['wind', 'rain', 'temp', 'radar']) {
+    await page.clock.runFor(13_000);
+    await expectLayer(layer);
+  }
+
+  await guard.click();
+  await expect(tile).toHaveClass(/is-active/);
+  await page.clock.runFor(26_000);
+  await expectLayer('radar');
+  await page.mouse.move(0, 0);
+  await expect(guard).toBeVisible();
+  await page.clock.runFor(13_000);
+  await expectLayer('satellite');
+
+  await page.locator('.caelus-title-line').scrollIntoViewIfNeeded();
+  expect(await waitForMapIntersection()).toBe(false);
+  await page.clock.runFor(26_000);
+  await expectLayer('satellite');
+});
+
 // Allow the added FL/WC rows and legend while keeping all forecast content bounded.
 const cardBudgets = [{ width: 1440, height: 546 }, { width: 1024, height: 620 }, { width: 390, height: 810 }];
 for (const budget of cardBudgets) {
