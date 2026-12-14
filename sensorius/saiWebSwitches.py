@@ -1264,6 +1264,8 @@ def register_switch_routes(
 
         compact_script = script_json_raw
         try:
+            from .saiAnnouncements import SWITCH_CHANGE, normalize_switch_change_condition, validate_switch_change_rule
+
             parsed = json.loads(script_json_raw) if script_json_raw else {}
 
             def _num(v, typ=float, default=None):
@@ -1277,6 +1279,12 @@ def register_switch_routes(
             save_anchor_epoch = int(time.time())
             for c in parsed.get("conditions", []) or []:
                 cond_type = str(c.get("type", "")).strip().lower()
+                if cond_type == SWITCH_CHANGE:
+                    try:
+                        normalized_conditions.append(normalize_switch_change_condition(c))
+                    except ValueError as exc:
+                        return error_response(str(exc), status_code=400)
+                    continue
                 if cond_type == "system_status":
                     try:
                         normalized_conditions.append(normalize_system_status_condition(c))
@@ -1499,6 +1507,11 @@ def register_switch_routes(
                 "conditions": normalized_conditions,
                 "actions": normalized_actions
             }
+
+            try:
+                validate_switch_change_rule(normalized_conditions, normalized_actions)
+            except ValueError as exc:
+                return error_response(str(exc), status_code=400)
 
             compact_payload = {
                 "name":       parsed.get("name", ""),

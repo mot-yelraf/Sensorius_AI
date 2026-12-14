@@ -9,6 +9,7 @@ import io
 import json
 from pathlib import Path
 import struct
+import time
 import wave
 
 import httpx
@@ -180,6 +181,7 @@ async def test_saved_language_drives_sensor_items_free_text_and_voice_tests(monk
     await service.preview("female")
     await service._play_batch(voice._Batch(test_voice="male"))
     assert received == [
+        ("Serre.", "default", "fr-CA"),
         ("Pour Serre, la mesure de Température est de 50 degrés Fahrenheit.", "default", "fr-CA"),
         ("Il n’y a pas de mesure récente de Température pour Jardin.", "default", "fr-CA"),
         ("La mesure de Température pour Chambre n’est pas disponible.", "default", "fr-CA"),
@@ -262,7 +264,8 @@ async def test_each_weather_event_gets_one_announcement_receipt(tmp_path, monkey
         actor._evaluate_and_apply_advanced({})
         assert service.queue.qsize() == 2
         await asyncio.wait_for(service.queue.join(), 3)
-        assert len(played) == 2
+        assert len(played) == 4
+        assert played[::2] == ["Greenhouse.", "Greenhouse."]
         assert sum("Tornado Watch" in text for text in played) == 1
         assert sum("Severe Thunderstorm Warning" in text for text in played) == 1
         actor._evaluate_and_apply_advanced({})
@@ -271,6 +274,88 @@ async def test_each_weather_event_gets_one_announcement_receipt(tmp_path, monkey
         worker.cancel()
         await asyncio.gather(worker, return_exceptions=True)
         logger.close()
+
+
+@pytest.mark.asyncio
+async def test_timer_switch_transitions_speak_captured_state_and_rule_name(tmp_path, monkeypatch):
+    from testApparatus.test_sai_switch_controller import _make_controller
+
+    monkeypatch.chdir(tmp_path)
+    logger = saiDataLogger(tmp_path / "voice-switch.db")
+    controller = _make_controller()
+    controller.data_logger = logger
+    controller.get_switch_names = lambda: ["Fan"]
+    controller._set_switch_state = lambda *args, **kwargs: True
+    controller._persist_advanced_runtime_state = lambda: None
+    switch_key = controller._switch_key("Fan")
+    service = voice.AnnouncementService(settings=Settings(), data_logger=logger,
+                                        switch_controllers={controller.switch_id: controller})
+    manager = AutomationManager("automation_settings")
+    timer = {
+        "name": "Run fan", "enabled": True,
+        "conditions": [{"type": "timer", "period_min": 60, "duration_min": 5}],
+        "actions": [{"type": "switch", "switch_key": switch_key, "set": True, "revert_action": "previous_state"}],
+    }
+    report = script(announcement({"type": "switch", "switch_key": switch_key}),
+                    announcement({"type": "message", "text": "Fan cycle update"}), name="Fan status")
+    report["conditions"] = [{"type": "switch_change", "switch_key": switch_key, "direction": "either"}]
+    off = script(announcement({"type": "trigger"}), name="End of cycle")
+    off["conditions"] = [dict(report["conditions"][0], direction="off")]
+    for rule_id, doc in (("timer", timer), ("voice-either", report), ("voice-off", off)):
+        manager.upsert_advanced_rule("__system__", rule_id, enabled=True, script=doc)
+    played = []
+
+    async def render(text, selected_voice, *, language):
+        return text.encode()
+
+    async def play(audio):
+        played.append(audio.decode())
+
+    monkeypatch.setattr(voice, "render_speech", render)
+    monkeypatch.setattr(voice, "play_on_host", play)
+    worker = asyncio.create_task(service.run())
+    try:
+        await asyncio.sleep(0)
+        monkeypatch.setattr(time, "localtime", lambda *args: time.struct_time((2026, 12, 14, 12, 0, 0, 0, 348, 0)))
+        controller._evaluate_and_apply_advanced({})
+        assert controller.get_state("Fan") is True
+        controller.set_state("Fan", True, force=True)
+        monkeypatch.setattr(time, "localtime", lambda *args: time.struct_time((2026, 12, 14, 12, 5, 0, 0, 348, 0)))
+        controller._evaluate_and_apply_advanced({})
+        assert controller.get_state("Fan") is False
+        await asyncio.sleep(0)
+        await asyncio.wait_for(service._switch_events.join(), 3)
+        await asyncio.wait_for(service.queue.join(), 3)
+        assert played == [
+            "Fan status.", "Fan is on.", "Fan cycle update.",
+            "Fan status.", "Fan is off.", "Fan cycle update.", "End of cycle.", "Fan turned off.",
+        ]
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+        logger.close()
+
+
+@pytest.mark.asyncio
+async def test_switch_change_trigger_saves_and_round_trips(tmp_path, monkeypatch):
+    app, *_ = await _build_app(tmp_path, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    doc = script(announcement({"type": "switch", "switch_key": "hub::S1"}), name="Fan status")
+    condition = {"type": "switch_change", "switch_key": "hub::S1", "direction": "either"}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        async def save(conditions):
+            return await client.post("/submit-advanced-trigger", json={
+                "switch_id": "__system__", "rule_id": "fan_status", "enabled": True,
+                "script_json": json.dumps(dict(doc, conditions=conditions)),
+            })
+
+        assert (await save([dict(condition, direction="invalid")])).status_code == 400
+        assert (await save([condition, {"type": "time", "start": "00:00", "end": "00:00"}])).status_code == 400
+        saved = await save([condition])
+        assert saved.status_code == 200, saved.text
+
+    _, exported = export_document(AutomationManager("automation_settings").load("__all__"))
+    assert parse_document(exported)["automations"][0]["script"]["conditions"] == [condition]
 
 
 @pytest.mark.asyncio
@@ -321,7 +406,7 @@ async def test_dashboard_play_uses_saved_order_and_skips_disabled_actions(tmp_pa
             assert response.status_code == 202, response.text
             assert response.json() == {"queued": 2}
             await asyncio.wait_for(service.queue.join(), 3)
-            expected = ["Indoor update.", "Test message.", "Outdoor update."]
+            expected = ["Greenhouse.", "Indoor update.", "Test message.", "Greenhouse.", "Outdoor update."]
             assert played == expected
             assert played_at[1] - played_at[0] >= voice.ITEM_PAUSE_SECONDS
             assert not service._rule_states

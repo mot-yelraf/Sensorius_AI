@@ -62,7 +62,9 @@ def _portable(value, depth=0):
 
 
 def _validate_script(script: dict) -> None:
-    from .saiAnnouncements import normalize_announce_action
+    from .saiAnnouncements import (
+        SWITCH_CHANGE, normalize_announce_action, normalize_switch_change_condition, validate_switch_change_rule,
+    )
     from .saiAutomationLibrary import normalize_stage_window
     from .saiCalendarAutomation import LUNAR_PHASES, parse_calendar_datetime_range
     from .saiSeasonCalendar import SEASON_EVENTS
@@ -79,7 +81,7 @@ def _validate_script(script: dict) -> None:
         for key in ("value", "hyst", "offset_min", "offset_minutes", "duration_min", "freq_hours", "period_min", "anchor_epoch", "threshold_gib", "failures"):
             _require(condition.get(key) is None or _number(condition[key]))
         kind = condition.get("type")
-        _require(kind in {"sensor", "time", "timer", "astral", "calendar", "bd_transitions", "or", "severe_weather", "system_status"})
+        _require(kind in {"sensor", "time", "timer", "astral", "calendar", "bd_transitions", "or", "severe_weather", "system_status", SWITCH_CHANGE})
         if kind == "sensor":
             _require(_text(condition.get("sensor", condition.get("sensor_id"))) and _text(condition.get("metric")))
             _require(condition.get("op") in {">", ">=", "<", "==", "!="} and _number(condition.get("value")))
@@ -100,6 +102,8 @@ def _validate_script(script: dict) -> None:
             _require(condition.get("astral_event", condition.get("event", "sunrise")) in {"sunrise", "sunset", "sunrise_to_sunset", "sunset_to_sunrise", "sunrise-sunset", "sunset-sunrise"})
         elif kind == "system_status":
             normalize_system_status_condition(condition)
+        elif kind == SWITCH_CHANGE:
+            normalize_switch_change_condition(condition)
         elif kind in {"calendar", "bd_transitions"}:
             calendar_kind = condition.get("calendar_kind", "bd_transitions") if kind == "calendar" else "bd_transitions"
             events = {"bd_transitions": {"all", "earth", "water", "air", "fire"}, "lunar_events": {"all", *LUNAR_PHASES},
@@ -133,6 +137,7 @@ def _validate_script(script: dict) -> None:
                 normalize_announce_action(action)
             except ValueError as exc:
                 raise TransferFormatError() from exc
+    validate_switch_change_rule(conditions, actions)
 
 
 def validate_document(document: object) -> dict:

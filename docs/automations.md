@@ -247,7 +247,7 @@ Timer behavior:
 
 Calendar behavior:
 
-- The Type menu lists Sensor, Time of Day, Timer, Astral, Calendar, Severe Weather, System Status,
+- The Type menu lists Sensor, Time of Day, Timer, Switch state changes, Astral, Calendar, Severe Weather, System Status,
   and Or, in that order. Calendar adds a category selector and event selector (or date/time field) to the right.
 - **Calendar → BD Transitions** offers **All**, **Earth/Root**, **Water/Leaf**,
   **Air/Flower**, and **Fire/Fruit**. The filter matches the incoming element.
@@ -360,7 +360,8 @@ sensor readings, the last reported switch state, time and location, Sun and Moon
 information, biodynamic and seasonal events, forecasts, severe-weather alerts,
 and system status. Add one Sensor reading item per metric. Use the arrows to
 reorder items. Playback pauses briefly between items. Announce can run alongside
-switch, Alert, and Notify actions.
+switch, Alert, and Notify actions. Each rule's announcement begins with the rule
+name, followed by the selected items in order.
 
 A rule speaks when its conditions become true. A condition that is already true
 at startup establishes a baseline and can speak after it clears and becomes true
@@ -374,6 +375,21 @@ pause between items. Selected sensor readings
 are marked unavailable after five minutes, or three configured WeeWX update
 periods if that is longer. Reported switch state may still reflect the previous
 state while a command is awaiting device confirmation.
+
+To announce both ends of a timer cycle, keep the timer and its **To previous
+state** action in one rule and create a separate enabled voice rule.
+
+1. Set the voice rule's only condition to **Switch state changes** and select the switch.
+2. Choose **Either change** for On and Off, or select **Turns On** or **Turns Off**.
+3. Set **Actors** to **Announce** and add a **Switch state** item for the same switch.
+
+The voice rule also responds to manual changes and changes from other automations.
+For remote switches, it uses live device reports. Retained MQTT messages and
+repeated reports of the same state do not trigger speech. A state-only report
+establishes a baseline when the previous state is unknown. A **Switch state** item
+for the triggering switch speaks the state captured at the transition, even if
+playback is delayed. **Trigger details** can also speak which switch changed and
+in which direction.
 
 Select **Play announcements** (the megaphone below the Sensorius graphic) on
 the dashboard to play all enabled Announce actions in automation group, rule,

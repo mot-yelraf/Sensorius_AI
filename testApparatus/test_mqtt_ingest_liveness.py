@@ -157,7 +157,7 @@ class _Logger:
         self.readings.append((args, kwargs))
         return
 
-    def log_switch_event(self, *, switch_key, is_on, timestamp=None, source=None, sensor_id=None):
+    def log_switch_event(self, *, switch_key, is_on, timestamp=None, source=None, sensor_id=None, state_changed=False):
         self.switch_events.append(
             {
                 "switch_key": switch_key,
@@ -165,6 +165,7 @@ class _Logger:
                 "timestamp": timestamp,
                 "source": source,
                 "sensor_id": sensor_id,
+                "state_changed": state_changed,
             }
         )
         return
@@ -1095,6 +1096,7 @@ def test_confirmed_nodus_event_persists_after_optimistic_cache_update(monkeypatc
 
     assert ingest.set_switch("sw1", "Fan", False, event_origin="manual") is True
 
+    ingest._switch_state_cache["sw1"] = {"S1-sw1": "off", "Fan": "off"}
     ingest.handle_nodus_switch_topic(
         "nodus/S1-sw1/event",
         json.dumps({"event": {"SWITCH_1": "off"}, "source": "mqtt", "timestamp": 1773318167}),
@@ -1104,6 +1106,7 @@ def test_confirmed_nodus_event_persists_after_optimistic_cache_update(monkeypatc
     assert ingest.data_logger.switch_events[-1]["is_on"] is False
     assert ingest.data_logger.switch_events[-1]["source"] == "mqtt-manual"
     assert ingest.data_logger.switch_events[-1]["timestamp"] is None
+    assert ingest.data_logger.switch_events[-1]["state_changed"] is True
 
 
 def test_confirmed_nodus_event_accepts_top_level_state(monkeypatch):
@@ -1303,6 +1306,30 @@ def test_nodus_bare_state_resolves_from_db_identity_without_prior_switch_meta(mo
     assert ingest._switch_state_cache["switch-test123"]["Fan"] == "off"
     assert ingest.data_logger.switch_events[-1]["switch_key"] == "switch-test123::S1-test123"
     assert ingest.data_logger.switch_events[-1]["is_on"] is False
+
+
+def test_nodus_retained_state_and_repeated_reports_are_quiet_for_announcements(monkeypatch):
+    ingest = _build_ingest(monkeypatch)
+    state_topic = "nodus/S1-sw1/state"
+    event_topic = "nodus/S1-sw1/event"
+    for topic, kind in ((state_topic, "state"), (event_topic, "event")):
+        ingest.nodus_switch_topic_map[topic] = {
+            "switch_id": "sw1", "channel_id": "S1-sw1", "label": "Fan", "kind": kind,
+        }
+
+    ingest.handle_nodus_switch_topic(state_topic, "OFF", retain=True)
+    ingest.handle_nodus_switch_topic(state_topic, "ON")
+    ingest.handle_nodus_switch_topic(
+        event_topic, json.dumps({"schema": "nodus-switch-event/v1", "state": "ON"}),
+    )
+    ingest.handle_nodus_switch_topic(
+        event_topic, json.dumps({"schema": "nodus-switch-event/v1", "state": "OFF"}),
+    )
+    ingest.handle_nodus_switch_topic(state_topic, "OFF")
+
+    assert [(row["is_on"], row["state_changed"]) for row in ingest.data_logger.switch_events] == [
+        (False, False), (True, True), (False, True),
+    ]
 
 
 def test_nodus_switch_json_timestamp_is_ignored_for_persist(monkeypatch):

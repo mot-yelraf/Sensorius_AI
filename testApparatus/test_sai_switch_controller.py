@@ -183,7 +183,7 @@ def test_set_state_restarts_auto_off_only_on_new_on_transition(monkeypatch: pyte
     ctrl.auto_off_deadline["Fan"] = 150.0
     ctrl.get_state = lambda label: ctrl.last_state[label]
     ctrl._set_switch_state = lambda _name, _on, event_origin="manual", event_label="": True
-    ctrl._log = lambda _name, _on, source="manual/ui": None
+    ctrl._log = lambda _name, _on, **kwargs: None
 
     monkeypatch.setattr(saiSwitch.time, "monotonic", lambda: 50.0)
 
@@ -198,7 +198,7 @@ def test_set_state_auto_rule_does_not_start_manual_timer(monkeypatch: pytest.Mon
     ctrl.auto_off_deadline["Fan"] = None
     ctrl.get_state = lambda label: ctrl.last_state[label]
     ctrl._set_switch_state = lambda _name, _on, event_origin="manual", event_label="": True
-    ctrl._log = lambda _name, _on, source="manual/ui": None
+    ctrl._log = lambda _name, _on, **kwargs: None
 
     monkeypatch.setattr(saiSwitch.time, "monotonic", lambda: 50.0)
 
@@ -383,7 +383,7 @@ def test_set_state_does_not_publish_or_log_on_backend_failure():
     ctrl.mqtt = FakeMQTT()
     ctrl._set_switch_state = lambda _name, _on, event_origin="manual", event_label="": False
     logged = []
-    ctrl._log = lambda name, on, source="manual/ui": logged.append((name, on, source))
+    ctrl._log = lambda name, on, source="manual/ui", **kwargs: logged.append((name, on, source))
 
     ok = SwitchController.set_state(ctrl, "Fan", True, force=True)
 

@@ -8,7 +8,7 @@ host playback. Manual playback reads the same saved actions and group order.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import json
 import math
@@ -31,6 +31,8 @@ from .sensor_modules.station_weewx import DEFAULT_SENSOR_ID as WEEWX_SENSOR_ID, 
 TASK_NAME = "Voice Announcements"
 TEST_MESSAGE = "This is a Sensorius voice announcement."
 ITEM_PAUSE_SECONDS = 0.05
+SWITCH_CHANGE = "switch_change"
+SENTENCE_ENDINGS = (".", "!", "?", "。", "！", "？", "؟", "।")
 SIMPLE_ITEMS = {"trigger", "date_time", "location", "sunrise", "sunset", "daylight", "moon",
                 "biodynamic", "lunar_event", "season", "forecast_today", "weather_alerts"}
 SPOKEN_UNITS = {
@@ -48,6 +50,24 @@ def _text(value, limit=128):
     if isinstance(value, str) and 0 < len(value.strip()) <= limit and not any(ord(c) < 32 for c in value):
         return value.strip()
     raise ValueError("Enter valid announcement content.")
+
+
+def normalize_switch_change_condition(condition: dict) -> dict:
+    """Validate the switch channel and transition direction."""
+    key = _text(condition.get("switch_key"), 256)
+    direction = condition.get("direction", "either")
+    if key.count("::") != 1 or not all(part.strip() for part in key.split("::")):
+        raise ValueError("Select a switch channel for Switch state changes.")
+    if direction not in ("either", "on", "off"):
+        raise ValueError("Select Either change, Turns On, or Turns Off.")
+    return {"type": SWITCH_CHANGE, "switch_key": key, "direction": direction}
+
+
+def validate_switch_change_rule(conditions: list, actions: list) -> None:
+    """Require a single switch transition trigger with voice actions."""
+    if any(condition.get("type") == SWITCH_CHANGE for condition in conditions):
+        if len(conditions) != 1 or not actions or any(action.get("type") != "announce" for action in actions):
+            raise ValueError("Use Switch state changes as the only condition, with Announce actions.")
 
 
 def normalize_announce_action(action: dict) -> dict:
@@ -107,6 +127,7 @@ class Announcement:
     trigger: str = ""
     conditions: list | None = None
     trigger_language: str = DEFAULT_LOCALE
+    switch_event: tuple[str, bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -222,9 +243,54 @@ class AnnouncementService:
         self.render_lock = asyncio.Lock()
         self._running = False
         self._playing = False
+        self._event_loop = None
+        self._switch_events = asyncio.Queue(maxsize=self.queue.maxsize)
         self._pending_weather = set()
         self._rule_states = {}
         self._sensor_settings = SensorSettingsManager("sensor_settings")
+        if listen := getattr(data_logger, "add_switch_event_listener", None):
+            listen(self._on_switch_transition, transitions_only=True)
+
+    def _on_switch_transition(self, switch_key, is_on, _timestamp, _source, _sensor_id):
+        loop = self._event_loop
+        if loop is not None:
+            loop.call_soon_threadsafe(self._queue_switch_event, switch_key, is_on)
+
+    def _queue_switch_event(self, switch_key, is_on):
+        if not self._running:
+            return
+        try:
+            self._switch_events.put_nowait((switch_key, is_on))
+        except asyncio.QueueFull:
+            printDM("Switch event queue is full. Skipped a voice announcement trigger.",
+                    location=__name__, level="warning")
+
+    def _switch_announcements(self, switch_key, is_on):
+        direction = "on" if is_on else "off"
+        jobs = []
+        for job in self._load_rules():
+            conditions = job.conditions or []
+            if len(conditions) != 1 or conditions[0].get("type") != SWITCH_CHANGE:
+                continue
+            condition = conditions[0]
+            if str(condition.get("switch_key", "")).casefold() != switch_key.casefold():
+                continue
+            if condition.get("direction", "either") not in ("either", direction):
+                continue
+            jobs.append(replace(job, switch_event=(switch_key, is_on)))
+        return tuple(jobs)
+
+    async def _watch_switch_events(self):
+        while True:
+            switch_key, is_on = await self._switch_events.get()
+            try:
+                jobs = await asyncio.to_thread(self._switch_announcements, switch_key, is_on)
+                if jobs:
+                    self.enqueue(jobs)
+            except Exception as exc:
+                printDM(f"Switch state announcement failed: {exc}", location=__name__, level="warning")
+            finally:
+                self._switch_events.task_done()
 
     def enqueue(self, announcements: tuple[Announcement, ...], *, weather=None) -> bool:
         """Accept an automation occurrence without waiting for synthesis or playback."""
@@ -334,7 +400,7 @@ class AnnouncementService:
                 pass
         return 300
 
-    def _switch_state(self, key):
+    def _switch_target(self, key):
         sid, channel_id = key.split("::")
         for controller in tuple(self.switch_controllers.values()):
             if controller.switch_id.casefold() != sid.casefold():
@@ -343,22 +409,27 @@ class AnnouncementService:
             if not label and channel_id in controller.get_switch_names():
                 label = channel_id
             if label:
-                ecowitt = getattr(controller, "is_ecowitt", False)
-                remote = getattr(controller, "is_remote", False)
-                if (ecowitt and controller.available) or (not (remote or ecowitt) and controller.is_present):
-                    return f"{label} is {'on' if controller.get_state(label) else 'off'}"
-                ingest = getattr(controller, "mqtt_ingest", None)
-                if remote and ingest is not None:
-                    cached = ingest.get_last_switch_state(controller.switch_id) or {}
-                    channel = controller.channel_id_for_label.get(label) or channel_id
-                    for candidate in (channel, channel.lower(), label, label.lower()):
-                        state = str(cached.get(candidate, "")).lower()
-                        if state in {"on", "off"}:
-                            return f"{label} was last reported {state}"
-                if state := self.data_logger.get_latest_switch_state(controller._switch_key(label)):
-                    return f"{label} was last reported {state.lower()}"
-                return f"{label} state is unavailable"
-        return f"{channel_id} state is unavailable"
+                return controller, label
+        return None, channel_id
+
+    def _switch_state(self, key):
+        controller, label = self._switch_target(key)
+        if controller is not None:
+            ecowitt = getattr(controller, "is_ecowitt", False)
+            remote = getattr(controller, "is_remote", False)
+            if (ecowitt and controller.available) or (not (remote or ecowitt) and controller.is_present):
+                return f"{label} is {'on' if controller.get_state(label) else 'off'}"
+            ingest = getattr(controller, "mqtt_ingest", None)
+            if remote and ingest is not None:
+                cached = ingest.get_last_switch_state(controller.switch_id) or {}
+                channel = controller.channel_id_for_label.get(label) or key.split("::")[1]
+                for candidate in (channel, channel.lower(), label, label.lower()):
+                    state = str(cached.get(candidate, "")).lower()
+                    if state in {"on", "off"}:
+                        return f"{label} was last reported {state}"
+            if state := self.data_logger.get_latest_switch_state(controller._switch_key(label)):
+                return f"{label} was last reported {state.lower()}"
+        return f"{label} state is unavailable"
 
     def _system_status(self, item):
         service = getattr(self.data_logger, "system_status_service", None)
@@ -370,6 +441,11 @@ class AnnouncementService:
         from .saiWeatherAstronomy import astronomy_context, moon_phase_context
 
         items = announcement.action["items"]
+        switch_event = announcement.switch_event
+        if switch_event:
+            event_key, event_on = switch_event
+            _, event_label = self._switch_target(event_key)
+            event_state = "on" if event_on else "off"
         kinds = {item["type"] for item in items}
         unit_system = self.settings.get_setting("Display", "unit_system", "Imperial")
         metrics = dict.fromkeys((item["sensor"], item["metric"]) for item in items if item["type"] == "sensor")
@@ -392,13 +468,15 @@ class AnnouncementService:
                 part = item["text"]
                 language = locale.language
             elif kind == "trigger":
-                if announcement.trigger:
+                if switch_event:
+                    details = f"{event_label} turned {event_state}"
+                elif announcement.trigger:
                     language = announcement.trigger_language
                     details = announcement.trigger
                 else:
                     language = locale.language
                     details = locale.translate("Played manually. No automation condition triggered")
-                part = f"{announcement.name}. {details}"
+                part = details
             elif kind == "sensor":
                 sid, metric = item["sensor"], item["metric"]
                 value, observed = readings[sid, metric]
@@ -412,7 +490,10 @@ class AnnouncementService:
                 else:
                     part = locale.translate("{sensor} {metric} is {value}", **fields, value=spoken)
             elif kind == "switch":
-                part = self._switch_state(item["switch_key"])
+                if switch_event and item["switch_key"].casefold() == event_key.casefold():
+                    part = f"{event_label} is {event_state}"
+                else:
+                    part = self._switch_state(item["switch_key"])
             elif kind == "date_time":
                 part = f"{now:%A, %B} {now.day}, {now.year}. The time is {_time_label(now)}"
             elif kind == "location":
@@ -465,7 +546,7 @@ class AnnouncementService:
                 part = self._system_status(item)
             part = part.strip()
             if part:
-                text = part if part.endswith((".", "!", "?", "。", "！", "？", "؟", "।")) else part + "."
+                text = part if part.endswith(SENTENCE_ENDINGS) else part + "."
                 parts.append(_SpokenPart(text, language))
         return parts
 
@@ -478,6 +559,7 @@ class AnnouncementService:
             return
         from .saiWeatherForecast import get_weather_forecast_payload
 
+        spoken_rule_ids = set()
         for job in batch.announcements:
             if not await asyncio.to_thread(self._still_enabled, job):
                 continue
@@ -498,6 +580,12 @@ class AnnouncementService:
             parts = await asyncio.to_thread(self._compose_parts, job, forecast, self._now(), locale)
             if not parts:
                 continue
+            if job.rule_id not in spoken_rule_ids:
+                name = str(job.name).strip() or job.rule_id
+                if not name.endswith(SENTENCE_ENDINGS):
+                    name += "."
+                parts.insert(0, _SpokenPart(name, locale.language))
+                spoken_rule_ids.add(job.rule_id)
             if batch.weather and batch.weather_slot in self._pending_weather:
                 weather_service, event, actor_key = batch.weather
                 if weather_service.pending([event], actor_key):
@@ -516,6 +604,9 @@ class AnnouncementService:
 
     async def run(self) -> None:
         """Serialize playback and maintain the supervisor heartbeat during long clips."""
+        self._switch_events = asyncio.Queue(maxsize=self.queue.maxsize)
+        self._event_loop = asyncio.get_running_loop()
+        switch_events_task = asyncio.create_task(self._watch_switch_events())
         self._running = True
         try:
             while True:
@@ -559,6 +650,9 @@ class AnnouncementService:
                     self.queue.task_done()
         finally:
             self._running = False
+            self._event_loop = None
+            switch_events_task.cancel()
+            await asyncio.gather(switch_events_task, return_exceptions=True)
 
 
 def _forecast_text(forecast, item, now, unit_system):
@@ -598,6 +692,8 @@ def evaluate_announcement_actions(service, rule_id, script, groups, evaluate, ob
     """Evaluate edge and event semantics once per rule for all its Announce actions."""
     conditions = [{key: value for key, value in condition.items() if not key.startswith("_")}
                   for condition in script["conditions"]]
+    if any(condition.get("type") == SWITCH_CHANGE for condition in conditions):
+        return
     previous_conditions, previous_active = service._rule_states.get(rule_id, (None, None))
     if previous_conditions != conditions:
         previous_active = None
