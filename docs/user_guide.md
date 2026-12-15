@@ -78,14 +78,14 @@ Sensorius can also run on macOS, Windows, or Linux as a hub for Wi-Fi Nodus sens
 
 The dashboard is the main operating view. It is where you check current conditions, see switch state, open settings, and review quick trends.
 
-![Sensorius dashboard with the location selector over the graphic, four action icons, three at-a-glance tiles, and sensor gauges](<../assets/screenshots/dashboard-overview.png>)
+![Sensorius dashboard showing the location selector, settings gear, Graphum, announcement megaphone, landscape theme button, at-a-glance tiles, and sensor gauges](<../assets/screenshots/dashboard-overview.png>)
 <!-- pdf-keep-together:end -->
 
 Sensor names, locations, metrics, switch channels, forecast source, selected
 theme, and displayed values vary by installation.
 
 The clock appears above the Sensorius image. A row below the image shows the
-General Settings gear, Graphum icon, announcement megaphone, and Theme palette
+General Settings gear, Graphum icon, announcement megaphone, and Theme icon
 from left to right. The location selector sits over the image, just above its
 printed title and uses the same theme color as the clock and dashboard buttons.
 Use it to filter Sensor Groups and Switch Tiles by location.
@@ -94,18 +94,18 @@ Choose **All Locations** to show every device.
 The dashboard presents:
 ### Interface Icons
 
-- <img src="../assets/icons/settings-gear.svg" alt="Settings icon" width="16"> The
+- <img src="../ui_static/icons/dashboard-settings.svg" alt="Settings icon" width="16"> The
   **Settings icon (gear)** below the **Sensorius image** opens General Settings.
   Other gear icons open settings for the associated sensor or switch, or open
   the timer control for a Switch Tile.
 - <img src="../assets/icons/dashboard-graph.svg" alt="Graph icon" width="16"> The
   **Graph icon**—a blue line graph on horizontal and vertical axes—opens
   the full-screen **Sensorius Graphum** workspace.
-- <img src="../assets/icons/dashboard-megaphone.svg" alt="Megaphone icon" width="16"> The
+- <img src="../ui_static/icons/dashboard-megaphone.svg" alt="Megaphone icon" width="16"> The
   **megaphone** plays enabled announcements through the hub. It is greyed
   out when there are no enabled Announce actions or the voice is **Off**.
-- <img src="../ui_static/icons/dashboard-theme.png" alt="Theme palette icon" width="16"> The
-  **Theme** palette opens the dashboard theme preview.
+- <img src="../ui_static/icons/dashboard-theme.svg" alt="Theme icon" width="16"> The
+  **Theme** button (landscape image) opens the dashboard theme preview.
 
 Sensorius uses the following expand and collapse controls throughout the
 interface:
@@ -511,7 +511,7 @@ cards. Available arrows are blue; unavailable directions are dimmed and disabled
   The greenhouse themes use pale colors for metric and switch cards: beige for
   **Root**, light green for **Leaf**, periwinkle for **Flower**, and peach for
   **Fruit**, while retaining dark, high-contrast text.
-  The **Theme** palette below the Sensorius image hides the
+  The **Theme** button below the Sensorius image hides the
   dashboard tiles for an unobstructed temporary preview. Choose a theme from
   the bottom toolbar, then select **Save** to keep it and return to the dashboard.
   Saving from either selector keeps the Display selection and card palette in sync.
@@ -2326,7 +2326,7 @@ metrics in rows of three.
   settings changes before refreshing.
 - Below the image, tap the **gear** to open General Settings, the **graph icon**
   to open Sensorius Graphum, the **megaphone** to play announcements, or the
-  **Theme** palette to preview themes. A gear beside a sensor or switch opens
+  **Theme** button to preview themes. A gear beside a sensor or switch opens
   settings for that device.
 - Swipe up to see sensor groups and switch tiles farther down the dashboard.
   Use the location selector near the bottom of the Sensorius image to narrow
