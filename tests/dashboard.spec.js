@@ -171,7 +171,15 @@ test('keeps the header image above sensors after moving the bottom sensor up', a
       if (index) expect(row[index - 1].right).toBeLessThan(action.left);
     }
     expect((row[0].left + row[3].right) / 2).toBeCloseTo(brandBox.x + brandBox.width / 2, 0);
-    await expect(actions.locator('#dashboardThemeBtn img')).toHaveJSProperty('naturalWidth', 88);
+    for (const [control, icon] of [
+      ['.dashboard-settings', 'settings'],
+      ['#playAnnouncements', 'megaphone'],
+      ['#dashboardThemeBtn', 'theme'],
+    ]) {
+      const glyph = actions.locator(`${control} svg use`);
+      await expect(glyph).toHaveAttribute('href', new RegExp(`^/ui_static/icons/dashboard-${icon}\\.svg\\?v=.+#icon$`));
+      await expect.poll(() => glyph.evaluate(element => element.getBBox().width)).toBeGreaterThan(0);
+    }
     expect(selector.y).toBeGreaterThan(brandBox.y + brandBox.height / 2);
     expect(selector.height).toBeLessThanOrEqual(28);
     const titleSpace = brandBox.y + brandBox.height - selector.y - selector.height;

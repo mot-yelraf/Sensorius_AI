@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <g id="icon" fill="currentColor">
+    <path fill-rule="evenodd" d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z"/>
+    <path d="M10.5 2h3v4h-3zm0 16h3v4h-3z"/>
+    <path d="M10.5 2h3v4h-3zm0 16h3v4h-3z" transform="rotate(45 12 12)"/>
+    <path d="M10.5 2h3v4h-3zm0 16h3v4h-3z" transform="rotate(90 12 12)"/>
+    <path d="M10.5 2h3v4h-3zm0 16h3v4h-3z" transform="rotate(135 12 12)"/>
+  </g>
+</svg>

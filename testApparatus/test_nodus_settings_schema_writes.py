@@ -5466,7 +5466,7 @@ def test_dashboard_biodynamic_calendar_card_has_calendar_button():
     assert "window.openBiodynamicCalendar) window.openBiodynamicCalendar();" in html
     assert "class='dashboard-content'" in html
     assert "id='dashboardThemeBtn' class='dashboard-header-action'" in html
-    assert "/ui_static/icons/dashboard-theme.png" in html
+    assert "/ui_static/icons/dashboard-theme.svg" in html
     assert "id='dashboardThemeView'" in html
     assert "data-dashboard-preview-theme='leaf-crop'" in html
     assert "function openDashboardThemeView(){" in html
