@@ -2211,7 +2211,8 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield f"import {{ initializeDashboard }} from '/ui_static/js/dashboard_runtime.js?v={APP_VERSION}';"
     yield f"import {{ pressureGaugeConfig }} from '/ui_static/js/pressure_gauges.js?v={APP_VERSION}';"
     yield f"import {{ startRainGauges }} from '/ui_static/js/rain_gauges.js?v={APP_VERSION}';"
-    yield "initializeDashboard(JSON.parse(document.getElementById('dashboard-config').textContent), { pressureGaugeConfig, startRainGauges });"
+    yield f"import {{ renderWindRose, gaugeZonesBackgroundMicro }} from '/ui_static/js/metric_visuals.js?v={APP_VERSION}';"
+    yield "initializeDashboard(JSON.parse(document.getElementById('dashboard-config').textContent), { pressureGaugeConfig, startRainGauges, renderWindRose, gaugeZonesBackgroundMicro });"
     yield "</script>"
 
     yield "<div id='modal-host'></div>"

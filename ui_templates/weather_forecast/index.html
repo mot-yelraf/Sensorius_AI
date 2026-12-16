@@ -13,7 +13,11 @@
   <link rel="stylesheet" href="/ui_static/css/metric_tile_finishes.css?v={{ app_version }}">
   <script src="https://cdn.jsdelivr.net/npm/gaugeJS@1.3.7/dist/gauge.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
-  <script type="module" src="/ui_static/weather_forecast/metrics.js?v={{ app_version }}"></script>
+  <script type="module">
+    import { initializeStationMetrics } from '/ui_static/weather_forecast/metrics.js?v={{ app_version }}';
+    import { renderWindRose, gaugeZonesBackgroundMicro, convertMetricValue } from '/ui_static/js/metric_visuals.js?v={{ app_version }}';
+    initializeStationMetrics({ renderWindRose, gaugeZonesBackgroundMicro, convertMetricValue });
+  </script>
   <script src="/ui_static/weather_forecast/sky_positions.js?v={{ app_version }}" defer></script>
   <script src="/ui_static/weather_forecast/app.js?v={{ app_version }}" defer></script>
 </head>

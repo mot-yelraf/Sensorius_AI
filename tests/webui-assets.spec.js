@@ -34,6 +34,23 @@ test('rendered scripts and extracted application assets contain no JavaScript co
   expect(comments.map(item => item.type)).toEqual(['Line', 'Block']);
 });
 
+test('dashboard and Caelus load the wind-rose renderer at their app version', async ({ page }) => {
+  await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
+  for (const [path, entry] of [
+    ['/', '/ui_static/js/dashboard_runtime.js'],
+    ['/weather-forecast?metrics=true', '/ui_static/weather_forecast/metrics.js'],
+  ]) {
+    const assets = [];
+    const recordAsset = request => assets.push(new URL(request.url()));
+    page.on('request', recordAsset);
+    await page.goto(path, { waitUntil: 'load' });
+    page.off('request', recordAsset);
+    const entryVersion = assets.find(url => url.pathname === entry)?.searchParams.get('v');
+    expect(entryVersion).toBeTruthy();
+    expect(assets.filter(url => url.pathname === '/ui_static/js/metric_visuals.js').map(url => url.searchParams.get('v'))).toEqual([entryVersion]);
+  }
+});
+
 test('Graphum switch labels remain literal text and preserve checkbox identity', async ({ page }) => {
   const label = "Relay 'quoted' <img src=x onerror=alert(1)> & pump";
   await page.setContent('<script id="graph-config" type="application/json">{}</script><select id="switch_select"><option value="switch-test">Switch</option></select><div id="channel_checkboxes"></div>');

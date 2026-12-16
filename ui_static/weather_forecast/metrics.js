@@ -1,7 +1,7 @@
-import { renderWindRose, gaugeZonesBackgroundMicro, convertMetricValue } from '/ui_static/js/metric_visuals.js';
 import { pressureGaugeConfig } from '/ui_static/js/pressure_gauges.js';
 import { startRainGauges } from '/ui_static/js/rain_gauges.js';
 
+export function initializeStationMetrics({ renderWindRose, gaugeZonesBackgroundMicro, convertMetricValue }) {
 const { translate: t } = window.sensoriusLocale;
 const grid = document.getElementById('stationMetricGrid');
 const cards = new Map();
@@ -361,3 +361,4 @@ window.addEventListener('caelus-readings', event => update(event.detail));
 const bootstrap = document.getElementById('caelus-metrics-config');
 if (bootstrap) update(JSON.parse(bootstrap.textContent));
 window.addEventListener('pagehide', () => { for (const card of cards.values()) card.controller?.abort(); });
+}

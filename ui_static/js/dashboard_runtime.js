@@ -1,6 +1,4 @@
-import { renderWindRose, gaugeZonesBackgroundMicro } from './metric_visuals.js';
-
-export function initializeDashboard(config, { pressureGaugeConfig, startRainGauges }) {
+export function initializeDashboard(config, { pressureGaugeConfig, startRainGauges, renderWindRose, gaugeZonesBackgroundMicro }) {
 const locale = window.sensoriusLocale;
 const { translate: tr, number: localeNumber, date: localeDate } = locale;
 const weatherStationLabels = Object.assign(Object.create(null), config.weatherStationLabels);

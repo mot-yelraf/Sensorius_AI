@@ -24,8 +24,6 @@ def with_local_assets(chunks):
     """Include only extracted assets actually referenced by this rendered page."""
     markup = ''.join(chunks)
     assets = [asset for asset in ASSETS if '/ui_static/' + asset in markup]
-    if 'js/dashboard_runtime.js' in assets:
-        assets.append('js/metric_visuals.js')
     return [markup, '\n', '\n'.join((ROOT / 'ui_static' / asset).read_text() for asset in assets)]
 
 
