@@ -70,7 +70,7 @@ for (const width of [1440, 390]) {
     await expect(modal.locator('#pane-add > .integrations-list > details > summary')).toHaveText(['Nodus Device', 'Weather Station']);
     const weather = modal.locator('#add-weather-section');
     await expect(weather.locator('.integration-block > summary')).toHaveText([
-      'Ecowitt Gateway', 'AcuRite USB Console', 'Davis Vue USB Console', 'Oregon Scientific USB Console',
+      'Ecowitt Gateway', 'Universal Weather Node', 'AcuRite USB Console', 'Davis Vue USB Console', 'Oregon Scientific USB Console',
     ]);
     if (width < 700) {
       await expect(modal.locator('#add-davis-section > summary')).toBeHidden();

@@ -285,12 +285,25 @@ INVENTORY_JSON = "[]"
 RAIN_SOURCE = ""
 RAIN_RESET_HOUR = 0
 
+[UWN]
+ENABLED = false
+NODE_URL = ""
+SENSOR_INTERNAL_IDS = []
+POLL_INTERVAL_SEC = 60
+
 [Display]
 language_mode = "system"
 gauge_size = "Small"
 display_style = "Gauge"
 unit_system = "Imperial"
 ```
+
+`[UWN]` stores one Universal Weather Node base URL, the full `internalId`
+of each selected sensor, and the Sensorius polling interval in seconds.
+The interval defaults to 60 and accepts whole numbers from 5 to 3600.
+Update the URL, sensor selections, and interval in
+**General Settings → Add Device → Weather Station → Universal Weather Node**.
+The UWN admin password is not stored in TOML.
 
 `SensorNetwork.REMOVED_NODUS_IDS` is maintained by the Remove Device workflow.
 It prevents retained or newly arriving MQTT packets from recreating a Nodus

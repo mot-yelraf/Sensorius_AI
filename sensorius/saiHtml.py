@@ -87,40 +87,12 @@ def order_dashboard_sensor_rows(row_ids, locations):
     return [sid if sid == "__switches__" else next(ordered) for sid in row_ids]
 
 
-def _settings_gear_svg_lines(*, indent: str = "", aria_label: str | None = "Settings", aria_hidden: bool = False):
-    attrs = [
-        "xmlns='http://www.w3.org/2000/svg'",
-        "class='settings-gear-icon'",
-        "width='21'",
-        "height='21'",
-        "viewBox='0 0 24 24'",
-        "role='img'",
-    ]
-    if aria_hidden:
-        attrs.append("aria-hidden='true'")
-    elif aria_label:
-        attrs.append(f"aria-label='{html_escape(aria_label)}'")
-    attrs.extend([
-        "fill='none'",
-        "stroke='currentColor'",
-        "stroke-width='2'",
-        "stroke-linecap='round'",
-        "stroke-linejoin='round'",
-    ])
+def _settings_gear_svg(size: int = 22) -> str:
     return (
-        f"{indent}<svg {' '.join(attrs)}>",
-        f"{indent}  <circle cx='12' cy='12' r='7'></circle>",
-        f"{indent}  <rect x='11' y='1' width='2' height='4' rx='1' fill='currentColor' stroke='none'></rect>",
-        f"{indent}  <rect x='11' y='19' width='2' height='4' rx='1' fill='currentColor' stroke='none'></rect>",
-        f"{indent}  <rect x='1' y='11' width='4' height='2' rx='1' fill='currentColor' stroke='none'></rect>",
-        f"{indent}  <rect x='19' y='11' width='4' height='2' rx='1' fill='currentColor' stroke='none'></rect>",
-        f"{indent}  <rect x='11' y='1' width='2' height='4' rx='1' fill='currentColor' stroke='none' transform='rotate(45 12 12)'></rect>",
-        f"{indent}  <rect x='11' y='19' width='2' height='4' rx='1' fill='currentColor' stroke='none' transform='rotate(45 12 12)'></rect>",
-        f"{indent}  <rect x='1' y='11' width='4' height='2' rx='1' fill='currentColor' stroke='none' transform='rotate(45 12 12)'></rect>",
-        f"{indent}  <rect x='19' y='11' width='4' height='2' rx='1' fill='currentColor' stroke='none' transform='rotate(45 12 12)'></rect>",
-        f"{indent}  <circle cx='12' cy='12' r='2.25'></circle>",
-        f"{indent}</svg>",
+        f"<svg class='settings-gear-icon' width='{size}' height='{size}' viewBox='0 0 24 24' aria-hidden='true' focusable='false'>"
+        f"<use href='/ui_static/icons/dashboard-settings.svg?v={APP_VERSION}#icon'/></svg>"
     )
+
 
 def canonicalize_metric_name(metric: str, gauge_config: dict | None = None) -> str:
     """
@@ -1510,8 +1482,8 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
         if switch_ids_here:
             header_sw_id = switch_ids_here[0]
             yield f"<h3 id='{header_id}' class='switch-device-title'>{header_sw_id.upper()} "
-            yield f"  <a href='javascript:void(0)' onclick='editSwitchSettings(\"{header_sw_id}\")' title='Open {header_sw_id} Settings' style='display:inline-flex; align-items:center; justify-content:center; line-height:1; margin-left:2px; margin-right:8px; text-decoration:none; font-size:0.8em; vertical-align:middle;'>"
-            yield from _settings_gear_svg_lines(indent="    ", aria_hidden=True)
+            yield f"  <a href='javascript:void(0)' onclick='editSwitchSettings(\"{header_sw_id}\")' title='Open {header_sw_id} Settings' class='device-settings-link'>"
+            yield _settings_gear_svg()
             yield "  </a>"
             yield f"{location}</h3>"
         else:
@@ -1539,8 +1511,8 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 yield html_escape(sw_id.upper() or "Unknown device")
                 if sw_id:
                     settings_action = html_escape(f"editSwitchSettings({json.dumps(sw_id)})")
-                    yield f" <a href='javascript:void(0)' onclick='{settings_action}' title='Open {html_escape(sw_id)} Settings' style='display:inline-flex; align-items:center; justify-content:center; line-height:1; margin-left:2px; margin-right:8px; text-decoration:none; font-size:0.8em; vertical-align:middle;'>"
-                    yield from _settings_gear_svg_lines(indent="", aria_hidden=True)
+                    yield f" <a href='javascript:void(0)' onclick='{settings_action}' title='Open {html_escape(sw_id)} Settings' class='device-settings-link'>"
+                    yield _settings_gear_svg()
                     yield "</a>"
                 yield f" {html_escape(location)}</h3></th></tr>"
             if row.get("empty"):
@@ -1649,7 +1621,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 f"    <div id='{timer_status_id}' class='switch-timer-status' data-switch-ui-key='{timer_ui_key}'>{timer_status_text}</div>",
                 f"    <button type='button' class='switch-timer-edit-btn' title='Edit timer for {label_norm}' aria-label='Edit timer for {label_norm}' ",
                 f"      data-switch-ui-key='{timer_ui_key}' data-editor-id='{timer_editor_id}'>",
-                "".join(_settings_gear_svg_lines(indent="      ", aria_hidden=True)),
+                _settings_gear_svg(21),
                 f"    </button>",
                 f"  </div>",
                 f"  <div id='{timer_editor_id}' class='switch-timer-editor' style='display:none;'>",
@@ -1823,8 +1795,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield "</div>"
     yield "<div class='dashboard-header-actions'>"
     yield f"<a href='#' onclick='window.editSystemSettings && window.editSystemSettings(); return false;' title='{tr('Open General Settings')}' aria-label='{tr('Open General Settings')}' class='dashboard-header-action dashboard-settings'>"
-    yield "<svg width='22' height='22' viewBox='0 0 24 24' aria-hidden='true' focusable='false'>"
-    yield f"<use href='/ui_static/icons/dashboard-settings.svg?v={APP_VERSION}#icon'/></svg>"
+    yield _settings_gear_svg()
     yield "</a>"
     yield f"<a href='javascript:void(0)' onclick='openGraphModal()' title='{tr('View Graph')}' aria-label='{tr('Full Screen Graphs')}' class='dashboard-header-action'>"
     yield "  <svg xmlns='http://www.w3.org/2000/svg' class='dashboard-graph-icon' width='22' height='22' viewBox='0 0 24 24' role='img'>"
@@ -2020,8 +1991,8 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 battery_status = "UNKNOWN"
             yield f"<img class='sensor-battery-icon' id='{sid}_battery' src='/ui_static/icons/battery-{battery_status.lower()}.svg' alt='Battery Status: {battery_status}' title='Battery Status: {battery_status}' width='26' height='18' style='vertical-align:middle;margin-right:6px'>"
         yield f" {sidUpper} "
-        yield f"  <a href='#' onclick=\"window.editSensorSettings && window.editSensorSettings('{sidLower}'); return false;\" title='Open {sidUpper} Settings' style='margin-left:2px; margin-right:8px; text-decoration:none; font-size:0.8em; vertical-align:middle;'>"
-        yield from _settings_gear_svg_lines(indent="    ")
+        yield f"  <a href='#' onclick=\"window.editSensorSettings && window.editSensorSettings('{sidLower}'); return false;\" title='Open {sidUpper} Settings' class='device-settings-link' aria-label='Open {sidUpper} Settings'>"
+        yield _settings_gear_svg()
         yield "  </a>"
         yield (f"{location}")
         yield "</h3>"
@@ -2233,7 +2204,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
         "isPiPlatform": is_pi_platform,
         "displayStyle": display_style_js,
         "sensorUnits": {metric: cfg.get("unit", "") for metric, cfg in get_gauge_config().items()},
-        "settingsGearSvg": "".join(_settings_gear_svg_lines(indent="      ", aria_hidden=True)),
+        "settingsGearSvg": _settings_gear_svg(),
         "dashboardRowOrder": dashboard_row_order or [],
     })
     yield "<script type='module'>"

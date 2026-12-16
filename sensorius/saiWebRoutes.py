@@ -609,6 +609,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             supervisor=getattr(app.state, "supervisor", None),
             farmos_bridge=getattr(app.state, "farmos_bridge", None),
             ecowitt_service=getattr(app.state, "ecowitt_service", None),
+            uwn_service=getattr(app.state, "uwn_service", None),
             acurite_service=getattr(app.state, "acurite_service", None),
             davis_service=getattr(app.state, "davis_service", None),
             oregon_service=getattr(app.state, "oregon_service", None),
@@ -3229,6 +3230,9 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
 
             try:
                 current_settings = saiSettings(apply_live=False)
+                if sid_text.lower().startswith("uwn-"):
+                    service = services.uwn_service
+                    return "online" if service and sid_text.lower() in service.status()["reporting_ids"] else "offline"
                 if sid_text.lower().startswith(("acurite-", "davis-", "oregon-")):
                     service = getattr(services, sid_text.split("-", 1)[0] + "_service", None)
                     snapshot = service.status() if service else {}

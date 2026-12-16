@@ -15,7 +15,7 @@ def is_weather_station_sensor(sensor_id: str, weewx_sensor_id: str) -> bool:
     """Recognize built-in station adapters and a custom WeeWX station ID."""
     normalized_id = str(sensor_id or "").strip().lower()
     return bool(normalized_id) and (
-        normalized_id.startswith(("ecowitt-", "acurite-", "davis-", "oregon-", "weewx"))
+        normalized_id.startswith(("ecowitt-", "acurite-", "davis-", "oregon-", "weewx", "uwn-"))
         or normalized_id == str(weewx_sensor_id or "").strip().lower()
     )
 
@@ -89,7 +89,7 @@ class StationReportingHealth:
         }
 
 
-def ensure_station_settings(sensor_id, *, device, model, metrics, manager=None):
+def ensure_station_settings(sensor_id, *, device, model, metrics, manager=None, source_id: str | None = None):
     """Create station defaults and refresh identity while retaining user settings."""
     manager = manager or SensorSettingsManager("sensor_settings")
     try:
@@ -98,6 +98,8 @@ def ensure_station_settings(sensor_id, *, device, model, metrics, manager=None):
         doc = OrderedDict()
     sensor = doc.setdefault("Sensor", OrderedDict())
     sensor.update(TYPE="station", DEVICE=device, SENSOR_ID=sensor_id, STATION_MODEL=model)
+    if source_id is not None:
+        sensor["STATION_SOURCE_ID"] = source_id
     sensor.setdefault("LOCATION", "Weather Station")
     display = doc.setdefault("Display", OrderedDict())
     for index, metric in enumerate(metrics, 1):

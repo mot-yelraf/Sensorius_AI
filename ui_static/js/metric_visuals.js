@@ -47,21 +47,18 @@ export function renderWindRose(canvas, directionSeries, speedSeries, rangeLabel,
     const speed = Number(speeds[index]);
     if (Number.isFinite(speed)) speedByTimestamp.set(String(ts), speed);
   });
-  const baseSpeedBands = [
-    { min: 0, max: 5, label: '0-5', color: '#75bce8' },
-    { min: 5, max: 15, label: '5-15', color: '#5290bf' },
-    { min: 15, max: 30, label: '15-30', color: '#2e6396' },
-    { min: 30, max: Infinity, label: '30+', color: '#0b376d' }
+  const speedBands = [
+    { maxKmh: 5, color: '#197447' },
+    { maxKmh: 10, color: '#4b963b' },
+    { maxKmh: 15, color: '#87a52b' },
+    { maxKmh: 20, color: '#c2a022' },
+    { maxKmh: 30, color: '#db791d' },
+    { maxKmh: 40, color: '#cc482c' },
+    { maxKmh: Infinity, color: '#992438' },
   ];
+  const kmhPerMph = 1.609344;
   const speedUnit = String(speedConfig.unit || speedConfig.source_unit || 'mph').trim();
-  const convertSpeedBandLimit = value => Number.isFinite(value)
-    ? Math.ceil(convertMetricValue(value, speedConfig) ?? value)
-    : Infinity;
-  const speedBands = baseSpeedBands.map(band => {
-    const min = convertSpeedBandLimit(band.min);
-    const max = convertSpeedBandLimit(band.max);
-    return { ...band, min, max, label: Number.isFinite(max) ? `${min}-${max}` : `${min}+` };
-  });
+  const displayBandLimit = kmh => speedUnit === 'km/h' ? kmh : Math.round(kmh / kmhPerMph);
   const directionNames = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
   const bins = directionNames.map(() => speedBands.map(() => 0));
   let sampleCount = 0;
@@ -74,7 +71,8 @@ export function renderWindRose(canvas, directionSeries, speedSeries, rangeLabel,
     if (!Number.isFinite(direction) || !Number.isFinite(speed) || speed < 0) return;
     const normalized = ((direction % 360) + 360) % 360;
     const directionIndex = Math.floor((normalized + 11.25) / 22.5) % 16;
-    const speedIndex = speedBands.findIndex(band => speed >= band.min && speed < band.max);
+    const speedKmh = rawSpeed * kmhPerMph;
+    const speedIndex = speedBands.findIndex(band => speedKmh < band.maxKmh);
     if (speedIndex < 0) return;
     bins[directionIndex][speedIndex] += 1;
     sampleCount += 1;
@@ -91,23 +89,40 @@ export function renderWindRose(canvas, directionSeries, speedSeries, rangeLabel,
   const style = window.getComputedStyle ? window.getComputedStyle(canvas) : null;
   const textColor = (style && style.color) || '#f2f6fb';
   const centerX = width / 2;
-  const legendHeight = 30;
+  const legendHeight = 44;
   const centerY = (height - legendHeight) / 2 + 2;
   const radius = Math.max(34, Math.min(width / 2 - 25, (height - legendHeight) / 2 - 16));
   const innerRadius = Math.max(13, radius * 0.23);
   const directionTotals = bins.map(parts => parts.reduce((sum, count) => sum + count, 0));
   const maxDirectionCount = Math.max(1, ...directionTotals);
+  const peakFrequency = maxDirectionCount * 100 / sampleCount;
+  const formatPercent = percent => percent.toFixed(1).replace(/\.0$/, '');
+  const ringFractions = [0.25, 0.5, 0.75, 1];
+  const ringRadius = fraction => innerRadius + (radius - innerRadius) * fraction;
+  const bearingAngle = index => index * (Math.PI * 2 / 16) - Math.PI / 2;
+  const compassPoints = directionNames.filter((_, index) => index % 2 === 0);
   ctx.save();
-  ctx.strokeStyle = 'rgba(130,160,195,0.28)';
+  ctx.strokeStyle = textColor;
+  ctx.globalAlpha = 0.24;
   ctx.lineWidth = 1;
-  [0.25, 0.5, 0.75, 1].forEach(fraction => {
+  ringFractions.forEach(fraction => {
     ctx.beginPath();
-    ctx.arc(centerX, centerY, innerRadius + (radius - innerRadius) * fraction, 0, Math.PI * 2);
+    ctx.arc(centerX, centerY, ringRadius(fraction), 0, Math.PI * 2);
     ctx.stroke();
   });
+  compassPoints.forEach((_, index) => {
+    const angle = bearingAngle(index * 2);
+    const x = Math.cos(angle);
+    const y = Math.sin(angle);
+    ctx.beginPath();
+    ctx.moveTo(centerX + innerRadius * x, centerY + innerRadius * y);
+    ctx.lineTo(centerX + radius * x, centerY + radius * y);
+    ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
   const sectorHalfWidth = (Math.PI * 2 / 16) * 0.39;
   bins.forEach((parts, directionIndex) => {
-    const centerAngle = directionIndex * Math.PI * 2 / 16 - Math.PI / 2;
+    const centerAngle = bearingAngle(directionIndex);
     let cumulative = 0;
     parts.forEach((count, speedIndex) => {
       if (!count) return;
@@ -125,18 +140,31 @@ export function renderWindRose(canvas, directionSeries, speedSeries, rangeLabel,
       ctx.fill();
     });
   });
-  const cardinals = [
-    ['N', centerX, centerY - radius - 8],
-    ['E', centerX + radius + 10, centerY + 3],
-    ['S', centerX, centerY + radius + 12],
-    ['W', centerX - radius - 10, centerY + 3]
-  ];
   ctx.fillStyle = textColor;
   ctx.font = '600 11px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  cardinals.forEach(item => ctx.fillText(item[0], item[1], item[2]));
-  const dominantIndex = directionTotals.indexOf(Math.max(...directionTotals));
-  const dominantPercent = Math.round(directionTotals[dominantIndex] * 100 / sampleCount);
+  ctx.textBaseline = 'middle';
+  compassPoints.forEach((name, index) => {
+    const angle = bearingAngle(index * 2);
+    ctx.fillText(name, centerX + (radius + 11) * Math.cos(angle), centerY + (radius + 11) * Math.sin(angle));
+  });
+  ctx.font = '600 8px system-ui, sans-serif';
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = '#17232b';
+  const frequencyLabelAngle = bearingAngle(1);
+  ringFractions.forEach(fraction => {
+    const distance = ringRadius(fraction);
+    const x = centerX + distance * Math.cos(frequencyLabelAngle);
+    const y = centerY + distance * Math.sin(frequencyLabelAngle);
+    const label = `${formatPercent(peakFrequency * fraction)}%`;
+    ctx.strokeText(label, x, y);
+    ctx.fillText(label, x, y);
+  });
+  ctx.textBaseline = 'alphabetic';
+  const dominantIndex = directionTotals.indexOf(maxDirectionCount);
+  const dominantPercent = formatPercent(peakFrequency);
   ctx.beginPath();
   ctx.arc(centerX, centerY, innerRadius - 1, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(15,23,36,0.92)';
@@ -145,25 +173,28 @@ export function renderWindRose(canvas, directionSeries, speedSeries, rangeLabel,
   ctx.font = '600 10px system-ui, sans-serif';
   ctx.fillText(directionNames[dominantIndex], centerX, centerY - 1);
   ctx.font = '9px system-ui, sans-serif';
-  ctx.fillText(String(dominantPercent) + '%', centerX, centerY + 9);
-  const legendY = height - 10;
-  const legendItemWidth = Math.min(58, (width - 12) / speedBands.length);
-  const legendStartX = centerX - legendItemWidth * speedBands.length / 2;
+  ctx.fillText(`${dominantPercent}%`, centerX, centerY + 9);
+  const legendBottom = height - 10;
+  const legendColumnWidth = Math.min(90, (width - 12) / 4);
   ctx.font = '9px system-ui, sans-serif';
   ctx.textAlign = 'left';
   speedBands.forEach((band, index) => {
-    const x = legendStartX + index * legendItemWidth;
+    const min = displayBandLimit(speedBands[index - 1]?.maxKmh ?? 0);
+    const label = Number.isFinite(band.maxKmh) ? `${min}-${displayBandLimit(band.maxKmh)}` : `${min}+`;
+    const y = legendBottom - (index % 2 === 0 ? 14 : 0);
+    const itemCenter = centerX + (index - 3) * legendColumnWidth / 2;
+    const x = itemCenter - (12 + ctx.measureText(label).width) / 2;
     ctx.fillStyle = band.color;
-    ctx.fillRect(x, legendY - 8, 9, 9);
+    ctx.fillRect(x, y - 8, 9, 9);
     ctx.fillStyle = textColor;
-    ctx.fillText(band.label, x + 12, legendY);
+    ctx.fillText(label, x + 12, y);
   });
   ctx.textAlign = 'right';
-  ctx.fillText(speedUnit, width - 3, legendY);
+  ctx.fillText(speedUnit, width - 4, legendBottom);
   ctx.restore();
   const averageSpeed = speedTotal / sampleCount;
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', `${rangeLabel} wind rose. Dominant direction ${directionNames[dominantIndex]} at ${dominantPercent} percent. Average wind speed ${averageSpeed.toFixed(1)} ${speedUnit}.`);
+  canvas.setAttribute('aria-label', `${rangeLabel} wind rose. Rings show percentage of readings. Dominant direction ${directionNames[dominantIndex]} at ${dominantPercent} percent. Average wind speed ${averageSpeed.toFixed(1)} ${speedUnit}.`);
   canvas.title = `${rangeLabel} wind rose — ${sampleCount} samples — dominant ${directionNames[dominantIndex]} ${dominantPercent}% — average ${averageSpeed.toFixed(1)} ${speedUnit}`;
   return true;
 }

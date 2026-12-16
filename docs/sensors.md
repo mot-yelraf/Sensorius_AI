@@ -1,7 +1,7 @@
 # Sensors And Metrics
 
 Sensorius supports local Raspberry Pi sensors, MQTT-discovered Nodus sensors,
-optional WeeWX station ingest, Ecowitt LAN gateway weather polling, and AcuRite USB consoles. All readings are normalized into the same
+optional WeeWX station ingest, Ecowitt and Universal Weather Node LAN polling, and AcuRite USB consoles. All readings are normalized into the same
 database and dashboard model.
 
 Each sensor defines a `measurements` list that determines the metric names
@@ -33,6 +33,21 @@ WeeWX station ingest:
 - Continues deriving `Rain Last 24h` from interval `Rain`. The window query uses
   existing sensor/metric/epoch indexes and retains compatibility with older
   readings that have no epoch value.
+
+Universal Weather Node ingest:
+
+- Reads `GET /api/info` for node settings and units, and polls `GET /api/data`
+  for the selected `rfSensors` entries every 60 seconds by default. Only sensors with a UWN `internalId`
+  can be selected. Pair and manage the radio sensors in the node's **Mine** list.
+- Displays `UWN-` followed by the last six characters of `internalId`, or the
+  complete ID if shorter. The full ID remains in the station configuration.
+- Converts incoming units to Celsius and Fahrenheit, hPa, mph, and inches as
+  appropriate. Missing and stale groups are excluded from new measurements.
+  Sensorius derives interval `Rain` from each sensor's UWN rain counter and
+  saves the counter checkpoint in the same database transaction as the readings.
+- Sends the cycle and unit settings to `POST /api/settings` using HTTP Digest
+  authentication with a one-time password. See the
+  [Universal Weather Node setup](user_guide.md#universal-weather-node).
 
 Ecowitt gateway ingest:
 

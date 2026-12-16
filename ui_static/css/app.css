@@ -391,8 +391,18 @@ body.dashboard-page #sensor_header{
   cursor:pointer;
 }
 .dashboard-header-action:hover{filter:brightness(.95)}
-.dashboard-header-action:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.dashboard-header-action:focus-visible,
+.device-settings-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .dashboard-announcements:disabled{cursor:default;filter:grayscale(1);opacity:.55}
+
+.device-settings-link{
+  display:inline-flex;
+  margin-left:2px;
+  margin-right:8px;
+  color:var(--dashboard-card-text);
+  text-decoration:none;
+  vertical-align:middle;
+}
 
 .dashboard-location-form{
   position:absolute;

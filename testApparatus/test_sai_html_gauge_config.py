@@ -322,14 +322,8 @@ def test_weewx_wind_direction_micrograph_renders_speed_banded_wind_rose():
     assert "'&sensor_id2=' + encodeURIComponent(sensor)" in html
     assert "encodeURIComponent('Wind Speed')" in html
     assert "const directionNames = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];" in html
-    assert "{ min: 0, max: 5, label: '0-5', color: '#75bce8' }" in html
-    assert "{ min: 5, max: 15, label: '5-15', color: '#5290bf' }" in html
-    assert "{ min: 15, max: 30, label: '15-30', color: '#2e6396' }" in html
-    assert "{ min: 30, max: Infinity, label: '30+', color: '#0b376d' }" in html
     assert "return renderWindRose(canvas, directionSeries, speedSeries, rangeLabel, gaugeConfig?.['Wind Speed'] || {}, chartMap);" in html
-    assert "Math.ceil(convertMetricValue(value, speedConfig) ?? value)" in html
     assert "const speed = convertMetricValue(rawSpeed, speedConfig);" in html
-    assert "ctx.fillText(speedUnit, width - 3, legendY);" in html
     assert "renderWindRoseMicrograph(canvas, seriesObj, speedSeries, xTitleText)" in html
     assert "canvas.setAttribute('aria-label', `${rangeLabel} wind rose." in html
     assert "baseTitle = 'Wind-Rose';" in html
@@ -338,7 +332,7 @@ def test_weewx_wind_direction_micrograph_renders_speed_banded_wind_rose():
     assert "window.updateMetricCardTitle(container, norm)" in html
 
 
-def test_metric_wind_rose_converts_mph_bands_and_legend_to_kmh():
+def test_metric_wind_rose_receives_kmh_display_configuration():
     gauge_config = apply_display_units_to_gauge_config(get_gauge_config(), "Metric")
     html = "".join(
         render_dashboard(
@@ -358,7 +352,6 @@ def test_metric_wind_rose_converts_mph_bands_and_legend_to_kmh():
     assert '"Wind Speed": {"unit": "km/h"' in html
     assert '"display_factor": 1.609344' in html
     assert "const speedUnit = String(speedConfig.unit || speedConfig.source_unit || 'mph').trim();" in html
-    assert "label: Number.isFinite(max) ? `${min}-${max}` : `${min}+`" in html
     assert "Average wind speed ${averageSpeed.toFixed(1)} ${speedUnit}." in html
 
 

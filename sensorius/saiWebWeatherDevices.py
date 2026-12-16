@@ -8,7 +8,9 @@ import asyncio
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from .saiAcuRite import AcuRiteUsbIngest
+from .saiUWN import UniversalWeatherNodeIngest
 from .saiUtils import printDM
+from .sensor_modules.station_uwn import UWNError, public_uwn_error
 
 
 _PUBLIC_CONFIGURATION_ERRORS = {message: message for message in (
@@ -69,6 +71,57 @@ def register_weather_device_routes(router, *, services, settings_factory, requir
 
     for kind in ("davis", "oregon"):
         _register_usb_routes(router, kind, services, require_protected_access, invalidate_dashboard_caches)
+    _register_uwn_routes(router, services, settings_factory, require_protected_access, invalidate_dashboard_caches)
+
+
+def _register_uwn_routes(router, services, settings_factory, require_access, invalidate):
+    def service(request):
+        if services.uwn_service is None:
+            services.uwn_service = UniversalWeatherNodeIngest(
+                settings=settings_factory(), data_logger=services.data_logger, supervisor=services.supervisor,
+            )
+            request.app.state.uwn_service = services.uwn_service
+        return services.uwn_service
+
+    @router.get("/uwn/status")
+    async def status(request: Request):
+        return JSONResponse(await asyncio.to_thread(service(request).status))
+
+    async def perform(request, operation):
+        require_access(request, require_csrf=True)
+        try:
+            payload = await request.json()
+        except ValueError:
+            payload = None
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "error": "Expected a UWN configuration object."}, status_code=400)
+        try:
+            current = service(request)
+            if operation == "discover":
+                result = await current.discover(payload.get("node_url"))
+            elif operation == "configure":
+                result = await current.configure_node(payload)
+            else:
+                result = await current.save_configuration(payload)
+                invalidate()
+            return JSONResponse({"ok": True, **result})
+        except UWNError as exc:
+            return JSONResponse({"ok": False, "error": public_uwn_error(exc)}, status_code=400)
+        except Exception as exc:
+            printDM(f"UWN {operation} failed: {type(exc).__name__}", location=__name__, level="warning")
+            return JSONResponse({"ok": False, "error": "UWN operation failed. Check the Sensorius log."}, status_code=500)
+
+    @router.post("/uwn/discover")
+    async def discover(request: Request):
+        return await perform(request, "discover")
+
+    @router.post("/uwn/configure")
+    async def configure(request: Request):
+        return await perform(request, "configure")
+
+    @router.post("/uwn/save")
+    async def save(request: Request):
+        return await perform(request, "save")
 
 
 async def _test_console(request, get_service, label):
