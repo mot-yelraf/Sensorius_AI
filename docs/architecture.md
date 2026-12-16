@@ -65,8 +65,10 @@ provides weekly import and staged full-snapshot recovery.
   `ui_static/js/dashboard_runtime.js` and `ui_static/js/graph_workspace.js`;
   dashboard cards, notifications, and graph workspace styles have corresponding
   static CSS assets. The dashboard module receives configuration and versioned
-  pressure/rain helpers explicitly. The graph script retains its classic-script
-  browser callbacks and loading position. DOM identifiers, style cascade order,
+  pressure/rain helpers explicitly. The dashboard and Caelus entry points load
+  the shared metric renderer with the app version in its URL so browsers fetch
+  the matching wind-rose graphics after an update. The graph script retains its
+  classic-script browser callbacks and loading position. DOM identifiers, style cascade order,
   refresh timers, and chart-library versions are preserved.
   Generated scripts and extracted dashboard/graph JavaScript contain no comments;
   explanations belong in Python comments or documentation. JSON escapes HTML
