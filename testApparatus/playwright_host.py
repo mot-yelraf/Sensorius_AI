@@ -116,7 +116,7 @@ def dashboard(request: Request, battery: str = "", station: str = "", documentat
         metrics = {name: 20.0 for name in ("Temperature", "Dew Point", "Plant Temperature", "Plant Dew Point", "Soil Temperature")}
         metrics.update({"Soil Moisture Deficit": 12, "Soil Stress Index": 30, "Baro-Pressure": 1013.2})
         selected_metrics = ["Temperature_F", "Dew Point_F", "Plant Temperature_F", "Plant Dew Point_F", "Soil-Temp_F", "SMD", "SSI", "Bar-Pressure"]
-    available = ["lux-demo01", sensor_id] if documentation else [sensor_id]
+    available = ["co2-demo01", sensor_id] if documentation else [sensor_id]
     values = {sid: dict(metrics) for sid in available}
     stats = {sid: {"Temperature": {
         "min": 17.5, "avg": 21.2, "max": 25.0,
@@ -150,7 +150,7 @@ def dashboard(request: Request, battery: str = "", station: str = "", documentat
             stats,
             SimpleNamespace(expected_gauge_map={}),
             switch_controllers=controllers,
-            sensor_locations={"lux-demo01": "Garden Beds", "avpd-demo02": "Greenhouse"} if documentation else None,
+            sensor_locations={"co2-demo01": "Garden Beds", "avpd-demo02": "Greenhouse"} if documentation else None,
             dashboard_row_order=["__switches__", sensor_id] if switches_first else None,
             battery_statuses={sensor_id: battery} if battery or station else {},
             gauge_config=apply_display_units_to_gauge_config(get_gauge_config(), unit_system) if soil or legacy else get_gauge_config(),

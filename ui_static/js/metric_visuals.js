@@ -148,20 +148,6 @@ export function renderWindRose(canvas, directionSeries, speedSeries, rangeLabel,
     const angle = bearingAngle(index * 2);
     ctx.fillText(name, centerX + (radius + 11) * Math.cos(angle), centerY + (radius + 11) * Math.sin(angle));
   });
-  ctx.font = '600 8px system-ui, sans-serif';
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-  ctx.lineWidth = 2.5;
-  ctx.lineJoin = 'round';
-  ctx.fillStyle = '#17232b';
-  const frequencyLabelAngle = bearingAngle(1);
-  ringFractions.forEach(fraction => {
-    const distance = ringRadius(fraction);
-    const x = centerX + distance * Math.cos(frequencyLabelAngle);
-    const y = centerY + distance * Math.sin(frequencyLabelAngle);
-    const label = `${formatPercent(peakFrequency * fraction)}%`;
-    ctx.strokeText(label, x, y);
-    ctx.fillText(label, x, y);
-  });
   ctx.textBaseline = 'alphabetic';
   const dominantIndex = directionTotals.indexOf(maxDirectionCount);
   const dominantPercent = formatPercent(peakFrequency);
@@ -170,9 +156,9 @@ export function renderWindRose(canvas, directionSeries, speedSeries, rangeLabel,
   ctx.fillStyle = 'rgba(15,23,36,0.92)';
   ctx.fill();
   ctx.fillStyle = '#f2f6fb';
-  ctx.font = '600 10px system-ui, sans-serif';
+  ctx.font = '600 9.3px system-ui, sans-serif';
   ctx.fillText(directionNames[dominantIndex], centerX, centerY - 1);
-  ctx.font = '9px system-ui, sans-serif';
+  ctx.font = '8.37px system-ui, sans-serif';
   ctx.fillText(`${dominantPercent}%`, centerX, centerY + 9);
   const legendBottom = height - 10;
   const legendColumnWidth = Math.min(90, (width - 12) / 4);
