@@ -25,7 +25,7 @@ const origin = 'http://127.0.0.1:18772';
 const now = Date.parse('2026-10-14T12:00:00Z');
 const epoch = now / 1000;
 const devices = [
-  {device_id: 'lux-demo01', board_type: 'pico2w', firmware_version: 'v0.26.287.1', ip: '192.0.2.10', eligible: true},
+  {device_id: 'co2-demo01', board_type: 'pico2w', firmware_version: 'v0.26.287.1', ip: '192.0.2.10', eligible: true},
   {device_id: 'avpd-demo02', board_type: 'xesp32s3', firmware_version: 'v0.26.287.1', ip: '192.0.2.20', eligible: true},
 ];
 const ecowitt = {
@@ -43,16 +43,16 @@ const payloads = {
   '/api/nodus-ota/jobs': {ok: true, jobs: []},
   '/device-locations': [
     {type: 'sensor', id: 'avpd-demo02', location: 'Greenhouse'},
-    {type: 'sensor', id: 'lux-demo01', location: 'Garden Beds'},
+    {type: 'sensor', id: 'co2-demo01', location: 'Garden Beds'},
     {type: 'switch', id: 'switch-demo', location: 'Greenhouse'},
   ],
-  '/halt-device-list': {devices: ['avpd-demo02', 'lux-demo01', 'switch-demo']},
+  '/halt-device-list': {devices: ['avpd-demo02', 'co2-demo01', 'switch-demo']},
   '/scan-nodus-setup': {platform: 'Linux', found: true, ssids: ['Nodus_Setup'], message: 'Nodus setup network found'},
   '/remove-device-list': {
-    devices: ['avpd-demo02', 'ecowitt-demo', 'lux-demo01', 'switch-demo'],
+    devices: ['avpd-demo02', 'co2-demo01', 'ecowitt-demo', 'switch-demo'],
     device_details: Object.fromEntries([
       ['avpd-demo02', '192.0.2.20'], ['ecowitt-demo', '192.0.2.40'],
-      ['lux-demo01', '192.0.2.10'], ['switch-demo', '192.0.2.30'],
+      ['co2-demo01', '192.0.2.10'], ['switch-demo', '192.0.2.30'],
     ].map(([id, ip]) => [id, {url: `http://${ip}:8000`, last_seen_s: 5}])),
   },
   '/sensor-settings/statistics': {ok: true, offline_events_24h: 1, last_offline_epoch: epoch - 1800,
@@ -73,7 +73,7 @@ const payloads = {
         conditions: [{type: 'calendar', calendar_kind: 'bd_transitions', calendar_event: 'water', executor_switch_id: '__system__'}],
         actions: [{type: 'none', executor_switch_id: '__system__'}]})},
   ]},
-  '/sensor-ids': ['avpd-demo02', 'lux-demo01'],
+  '/sensor-ids': ['avpd-demo02', 'co2-demo01'],
   '/sensor-metrics': ['Temperature', 'Rel-Humidity', 'Ambient VPD', 'Light Intensity'],
   '/graph-setups': {setups: []},
   '/sensor-directory': [{id: 'avpd-demo02', label: 'Greenhouse climate'}], '/notifications/rules': {rules: []},
@@ -181,8 +181,9 @@ try {
   }
 
   const calendarFile = 'biodynamic-calendar-overview.png';
+  const dashboardFile = 'dashboard-overview.png';
   const mobileFile = 'sai_mobile_dashboard.png';
-  if (shouldCapture(calendarFile) || shouldCapture(mobileFile)) {
+  if ([calendarFile, dashboardFile, mobileFile].some(shouldCapture)) {
     const example = await astronomy('dashboard');
     assert(example.biodynamic.ok && example.astro.ok && example.astro.cosmic_attributes?.planet_zodiac?.length,
       'The example calendar requires the bundled ephemeris');
@@ -203,10 +204,13 @@ try {
       await auditAndCapture(page, page.locator('main.page'), calendarFile, 'viewport');
       await page.close();
     }
-    if (shouldCapture(mobileFile)) {
+    for (const filename of [dashboardFile, mobileFile].filter(shouldCapture)) {
       const page = await context.newPage();
-      await page.setViewportSize({width: 393, height: 1300});
+      const mobile = filename === mobileFile;
+      const width = mobile ? 393 : 1920;
+      await page.setViewportSize({width, height: mobile ? 1300 : 921});
       await page.clock.setFixedTime(now);
+      await page.route('**/announcements/availability', route => route.fulfill({json: {available: true}}));
       await page.route('**/*json_only=true*', route => route.fulfill({json: {...example, values: {}}}));
       await page.route('**/api/weather-forecast?*', route => route.fulfill({json: {
         ok: true, provider: 'open_meteo', location: {timezone: 'America/Denver'},
@@ -218,9 +222,12 @@ try {
       await page.waitForFunction(() => window.__updateGaugesLastOk);
       await page.waitForFunction(() => document.getElementById('bioDaylightLine')?.textContent.includes('Sunrise'));
       await page.waitForFunction(() => document.getElementById('forecastOverall')?.textContent === 'Partly cloudy');
-      const sensorGroup = await page.locator('#group_lux-demo01').boundingBox();
-      await auditAndCapture(page, page.locator('body'), mobileFile, {
-        x: 0, y: 0, width: 393, height: Math.ceil(sensorGroup.y + sensorGroup.height + 8),
+      await page.locator('#playAnnouncements:enabled').waitFor();
+      const sensorGroup = page.locator('#group_co2-demo01');
+      assert.match(await sensorGroup.locator('.sensor-group-title').innerText(), /\bCO2-DEMO01\b/);
+      const bounds = await (mobile ? sensorGroup : sensorGroup.locator('.metric-container[data-metric="CO2"]')).boundingBox();
+      await auditAndCapture(page, page.locator('body'), filename, {
+        x: 0, y: 0, width, height: Math.ceil(bounds.y + bounds.height + (mobile ? 8 : 35)),
       });
       await page.close();
     }

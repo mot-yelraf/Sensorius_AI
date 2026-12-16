@@ -82,7 +82,7 @@ brings compatible sub-GHz wireless weather sensors into Sensorius.
 
 The dashboard is the main operating view. It is where you check current conditions, see switch state, open settings, and review quick trends.
 
-![Sensorius dashboard showing the location selector, settings gear, Graphum, announcement megaphone, landscape theme button, at-a-glance tiles, and sensor gauges](<../assets/screenshots/dashboard-overview.png>)
+![Sensorius dashboard showing the location selector, settings gear, Graphum, announcement megaphone, landscape theme button, at-a-glance tiles, and CO2-DEMO01 sensor gauges](<../assets/screenshots/dashboard-overview.png>)
 <!-- pdf-keep-together:end -->
 
 Sensor names, locations, metrics, switch channels, forecast source, selected
@@ -2059,8 +2059,8 @@ selected graph window and returns to **Wind Direction (deg)** in compass mode.
 
 Each sector points to the direction the wind came from. Its length shows that
 direction's share of the observations in the selected 6-hour or 24-hour window.
-The rings are labeled with percentages. The most frequent direction reaches
-the outer ring, so compare the ring percentages when switching time windows.
+The rings divide the plotted radius into equal steps. The most frequent
+direction reaches the outer ring in each time window.
 The center label gives the dominant direction and its share of all observations.
 
 The large wind-speed value below the rose is the latest reading and may

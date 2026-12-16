@@ -21,6 +21,7 @@ test('wind rose draws seven matching bands with four staggered above three', asy
       const labels = [];
       const percentages = [];
       const bearings = [];
+      const centerFontSizes = [];
       const colors = [];
       const swatches = [];
       const fillText = ctx.fillText.bind(ctx);
@@ -28,6 +29,9 @@ test('wind rose draws seven matching bands with four staggered above three', asy
         if (/^\d+[+-]/.test(label)) labels.push({label, center: x - 6 + ctx.measureText(label).width / 2, y});
         if (label.endsWith('%')) percentages.push(label);
         if (/^[NSEW]{1,2}$/.test(label)) bearings.push(label);
+        if (x === width / 2 && (label === 'N' || label.endsWith('%'))) {
+          centerFontSizes.push(Number(ctx.font.match(/([\d.]+)px/)[1]));
+        }
         fillText(label, x, y);
       };
       const fill = ctx.fill.bind(ctx);
@@ -38,16 +42,17 @@ test('wind rose draws seven matching bands with four staggered above three', asy
         fillRect(x, y, width, height);
       };
       renderWindRose(canvas, directions, speeds, '24hr', config);
-      return {labels, colors: colors.slice(0, -1), swatches, percentages, bearings};
+      return {labels, colors: colors.slice(0, -1), swatches, percentages, bearings, centerFontSizes};
     });
   });
   expect(roses[0].labels.map(({ label }) => label)).toEqual(['0-5', '5-10', '10-15', '15-20', '20-30', '30-40', '40+']);
   expect(roses[1].labels.map(({ label }) => label)).toEqual(['0-3', '3-6', '6-9', '9-12', '12-19', '19-25', '25+']);
-  for (const { labels, colors, swatches, percentages, bearings } of roses) {
+  for (const { labels, colors, swatches, percentages, bearings, centerFontSizes } of roses) {
     expect(colors).toEqual(swatches);
     expect(new Set(swatches).size).toBe(7);
     expect(bearings).toEqual(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'N']);
-    expect(percentages).toEqual(['21.4%', '42.9%', '64.3%', '85.7%', '85.7%']);
+    expect(percentages).toEqual(['85.7%']);
+    expect(centerFontSizes.slice(-2)).toEqual([9.3, 8.37]);
     for (const [index, item] of labels.entries()) {
       expect(item.y).toBe(index % 2 === 0 ? labels[0].y : labels[1].y);
       if (index % 2 === 1) {
