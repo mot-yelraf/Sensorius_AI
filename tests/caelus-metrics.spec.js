@@ -3,6 +3,61 @@ import { readFileSync } from 'node:fs';
 
 test.use({ hasTouch: true });
 
+test('wind rose draws seven matching bands with four staggered above three', async ({ page }) => {
+  await page.goto('/healthz');
+  const roses = await page.evaluate(async () => {
+    const { renderWindRose } = await import('/ui_static/js/metric_visuals.js');
+    const ts = ['0', '1', '2', '3', '4', '5', '6'];
+    const directions = {ts, vals: [0, 0, 0, 0, 0, 0, 90]};
+    const speeds = {ts, vals: [0, 5, 10, 15, 20, 30, 40].map(kmh => kmh / 1.609344)};
+    return [
+      {width: 260, height: 205, config: {unit: 'km/h', display_factor: 1.609344}},
+      {width: 500, height: 415, config: {unit: 'mph'}},
+    ].map(({ width, height, config }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      const labels = [];
+      const percentages = [];
+      const bearings = [];
+      const colors = [];
+      const swatches = [];
+      const fillText = ctx.fillText.bind(ctx);
+      ctx.fillText = (label, x, y) => {
+        if (/^\d+[+-]/.test(label)) labels.push({label, center: x - 6 + ctx.measureText(label).width / 2, y});
+        if (label.endsWith('%')) percentages.push(label);
+        if (/^[NSEW]{1,2}$/.test(label)) bearings.push(label);
+        fillText(label, x, y);
+      };
+      const fill = ctx.fill.bind(ctx);
+      ctx.fill = () => { colors.push(ctx.fillStyle); fill(); };
+      const fillRect = ctx.fillRect.bind(ctx);
+      ctx.fillRect = (x, y, width, height) => {
+        swatches.push(ctx.fillStyle);
+        fillRect(x, y, width, height);
+      };
+      renderWindRose(canvas, directions, speeds, '24hr', config);
+      return {labels, colors: colors.slice(0, -1), swatches, percentages, bearings};
+    });
+  });
+  expect(roses[0].labels.map(({ label }) => label)).toEqual(['0-5', '5-10', '10-15', '15-20', '20-30', '30-40', '40+']);
+  expect(roses[1].labels.map(({ label }) => label)).toEqual(['0-3', '3-6', '6-9', '9-12', '12-19', '19-25', '25+']);
+  for (const { labels, colors, swatches, percentages, bearings } of roses) {
+    expect(colors).toEqual(swatches);
+    expect(new Set(swatches).size).toBe(7);
+    expect(bearings).toEqual(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'N']);
+    expect(percentages).toEqual(['21.4%', '42.9%', '64.3%', '85.7%', '85.7%']);
+    for (const [index, item] of labels.entries()) {
+      expect(item.y).toBe(index % 2 === 0 ? labels[0].y : labels[1].y);
+      if (index % 2 === 1) {
+        expect(item.y).toBeGreaterThan(labels[0].y);
+        expect(item.center).toBeCloseTo((labels[index - 1].center + labels[index + 1].center) / 2);
+      }
+    }
+  }
+});
+
 test('Caelus places a newly reported metric in its saved position', async ({ page }) => {
   await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
   await page.route('**/api/weather-forecast-app/current-readings', route => route.fulfill({status: 503, body: ''}));

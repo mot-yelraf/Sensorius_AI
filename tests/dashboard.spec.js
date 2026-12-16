@@ -194,6 +194,26 @@ test('keeps the header image above sensors after moving the bottom sensor up', a
 
 });
 
+test('sensor and switch settings use the system gear and open their dialogs', async ({ page }) => {
+  await page.goto('/?switches=true');
+  const systemGear = page.getByRole('link', { name: 'Open General Settings' }).locator('svg');
+  const systemIcon = await systemGear.locator('use').getAttribute('href');
+  const sensorSettings = page.getByRole('link', { name: 'Open AHT-PR-CHECK Settings' });
+  const switchSettings = page.getByRole('link', { name: /Open switch-pr-check Settings/i });
+  for (const link of [sensorSettings, switchSettings]) {
+    const gear = link.locator('svg');
+    await expect(gear.locator('use')).toHaveAttribute('href', systemIcon);
+    await expect(gear).toHaveAttribute('width', await systemGear.getAttribute('width'));
+    await expect.poll(() => gear.evaluate(element => element.getBBox().width)).toBeGreaterThan(0);
+  }
+
+  await sensorSettings.click();
+  await expect(page.locator('#sensorSettingsModal')).toBeVisible();
+  await page.getByRole('button', { name: 'Close Sensor Settings' }).click();
+  await switchSettings.click();
+  await expect(page.locator('#switchSettingsModal')).toBeVisible();
+});
+
 test('the header location selector submits the dashboard location filter', async ({ page }) => {
   await page.goto('/?documentation=true');
   const selector = page.getByRole('combobox', { name: 'Location', exact: true });

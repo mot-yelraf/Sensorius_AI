@@ -671,7 +671,8 @@
   flex-direction: column;
   gap: .16rem;
 }
-#setupPiModal .field-stack label {
+#setupPiModal .field-stack label,
+#setupPiModal .field-stack > .uwn-field-label {
   font-weight: 600;
   margin: 0;
   line-height: 1.1;
@@ -929,6 +930,16 @@
   color: #444;
   font-size: .9rem;
 }
+#setupPiModal #uwn-sensors { margin-inline: 0; overflow-wrap: anywhere; }
+#setupPiModal #uwn-sensors label { display: block; }
+#setupPiModal #uwn-setup-grid .field-stack > .button { align-self: center; }
+#setupPiModal .uwn-field-label,
+#setupPiModal #uwn-node-settings > summary { color: var(--muted); font-size: .8rem; }
+#setupPiModal #uwn-node-settings > summary { cursor: pointer; font-weight: 600; text-align: center; }
+#setupPiModal #uwn-node-settings { margin-top: .55rem; }
+#setupPiModal #uwn-node-fields { gap: .5rem; max-width: 340px; margin: .35rem auto 0; }
+#setupPiModal #uwn-node-settings:not([data-discovered]) #uwn-node-fields,
+#setupPiModal #uwn-node-settings[data-discovered] #uwn-node-settings-hint { display: none; }
 #setupPiModal .onboard-badge {
   margin-top: .4rem;
   padding: .45rem .55rem;
@@ -1883,6 +1894,56 @@
                     <button type="button" class="button green" id="btn-ecowitt-save">{{ tr('Save Gateway') }}</button>
                   </div>
                   <div class="detail" id="ecowitt-status" aria-live="polite" style="margin-top:.55rem;"></div>
+                </div>
+              </details>
+              <details class="integration-block" id="add-uwn-section" data-runtime-section="add-uwn">
+                <summary>Universal Weather Node</summary>
+                <div class="integration-block-content">
+                  <div id="uwn-setup-grid" class="field-grid-stack">
+                    <div class="field-stack">
+                      <label for="uwn-node-url">Node URL</label>
+                      <input type="url" id="uwn-node-url" placeholder="http://weathernode.local" autocomplete="url">
+                    </div>
+                    <div class="field-stack">
+                      <span class="uwn-field-label">Node Discovery</span>
+                      <button type="button" class="button yellow" id="btn-uwn-find">Find UWN Sensors</button>
+                      <div id="uwn-node-info" class="detail"></div>
+                    </div>
+                    <div class="field-stack">
+                      <span id="uwn-sensors-label" class="uwn-field-label">Discovered UWN Sensors</span>
+                      <div id="uwn-sensors" class="integration-state" role="group" aria-labelledby="uwn-sensors-label">
+                        <div class="integration-state-detail">Find sensors saved in the node's Mine list.</div>
+                      </div>
+                    </div>
+                    <div class="field-stack">
+                      <label for="uwn-poll-interval">Data Retrieval Interval (seconds)</label>
+                      <input type="number" id="uwn-poll-interval" min="5" max="3600" step="1" value="60" required inputmode="numeric">
+                    </div>
+                  </div>
+                  <div class="inline-actions" style="justify-content:flex-end;margin-top:.65rem;">
+                    <label for="uwn-enabled"><input type="checkbox" id="uwn-enabled"> Enable UWN Polling</label>
+                    <button type="button" class="button green" id="btn-uwn-save">Save UWN Sensors</button>
+                  </div>
+                  <div class="detail" id="uwn-status" role="status"></div>
+                  <details id="uwn-node-settings" data-runtime-section="add-uwn-node-settings">
+                    <summary>Node Settings</summary>
+                    <div id="uwn-node-settings-hint" class="detail">Find the node to load its settings.</div>
+                    <div id="uwn-node-fields" class="field-stack">
+                      <div class="field-stack">
+                        <label for="uwn-cycle">Measurement cycle (seconds)</label>
+                        <input type="number" id="uwn-cycle" min="10" max="600" step="1" inputmode="numeric">
+                      </div>
+                      <div class="field-stack">
+                        <label for="uwn-units">Node units</label>
+                        <select id="uwn-units"><option value="metric">Metric</option><option value="imperial">Imperial</option></select>
+                      </div>
+                      <div class="field-stack">
+                        <label for="uwn-password">Node admin password</label>
+                        <input type="password" id="uwn-password" autocomplete="off">
+                      </div>
+                      <button type="button" class="button green" id="btn-uwn-configure">Apply Node Settings</button>
+                    </div>
+                  </details>
                 </div>
               </details>
               <details class="integration-block" id="add-acurite-section" data-runtime-section="add-acurite">
@@ -3761,6 +3822,132 @@
   }
 
   document.getElementById("btn-acurite-save")?.addEventListener("click", () => saveAcuriteConsole());
+
+  const uwnSection = document.getElementById("add-uwn-section");
+  const uwnUrl = document.getElementById("uwn-node-url");
+  const uwnPollInterval = document.getElementById("uwn-poll-interval");
+  const uwnEnabled = document.getElementById("uwn-enabled");
+  const uwnSensors = document.getElementById("uwn-sensors");
+  const uwnNodeSettings = document.getElementById("uwn-node-settings");
+  const uwnCycle = document.getElementById("uwn-cycle");
+  const uwnUnits = document.getElementById("uwn-units");
+  const uwnPassword = document.getElementById("uwn-password");
+  let uwnInventoryUrl = "";
+  let uwnBusy = false;
+  let uwnLoaded = false;
+
+  function selectedUwnSensors() {
+    return Array.from(uwnSensors.querySelectorAll("input:checked"), input => input.value);
+  }
+
+  function renderUwnSensors(sensors, selected) {
+    uwnSensors.replaceChildren();
+    if (!sensors.length) {
+      const hint = document.createElement("div");
+      hint.className = "integration-state-detail";
+      hint.textContent = "No sensors found. In the UWN dashboard, add your sensors to Mine and try again.";
+      uwnSensors.append(hint);
+    }
+    for (const sensor of sensors) {
+      const label = document.createElement("label");
+      label.className = "integration-state-detail";
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = sensor.internal_id;
+      input.checked = selected.includes(sensor.internal_id);
+      label.append(input, ` ${sensor.sensor_id}${sensor.name ? ` · ${sensor.name}` : ""}`);
+      uwnSensors.append(label);
+    }
+  }
+
+  function savedUwnSensors(ids) {
+    return ids.map(id => ({ internal_id: id, sensor_id: `UWN-${id.slice(-6).toUpperCase()}` }));
+  }
+
+  async function loadUwnStatus() {
+    const response = await fetch("/uwn/status", { cache: "no-store" });
+    if (!response.ok) throw new Error("Unable to load UWN settings.");
+    const data = await response.json();
+    uwnUrl.value = data.node_url || "";
+    if (Number.isInteger(data.poll_interval_sec)) uwnPollInterval.value = data.poll_interval_sec;
+    uwnEnabled.checked = data.enabled === true;
+    const ids = data.selected_ids || [];
+    if (ids.length) renderUwnSensors(savedUwnSensors(ids), ids);
+    uwnInventoryUrl = uwnUrl.value;
+    uwnLoaded = true;
+    return data.message;
+  }
+
+  async function runUwnAction(action, busyLabel, worker) {
+    if (uwnBusy) return;
+    uwnBusy = true;
+    const buttons = ["find", "save", "configure"].map(id => document.getElementById(`btn-uwn-${id}`));
+    const button = action ? document.getElementById(`btn-uwn-${action}`) : null;
+    if (button) setButtonBusy(button, true, busyLabel);
+    buttons.forEach(item => { item.disabled = true; });
+    for (const input of uwnSection.querySelectorAll("input, select")) input.disabled = true;
+    try {
+      setStatus("uwn-status", await worker());
+    } catch (error) {
+      setStatus("uwn-status", error.message || "Unable to complete the UWN operation.");
+    } finally {
+      if (button) setButtonBusy(button, false);
+      buttons.forEach(item => { item.disabled = false; });
+      for (const input of uwnSection.querySelectorAll("input, select")) input.disabled = false;
+      uwnBusy = false;
+    }
+  }
+
+  async function postUwn(operation, payload) {
+    const response = await fetch(`/uwn/${operation}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.error || "Unable to complete the UWN operation.");
+    return data;
+  }
+
+  uwnSection?.addEventListener("toggle", () => {
+    if (uwnSection.open && !uwnLoaded) runUwnAction(null, "", loadUwnStatus);
+    if (!uwnSection.open) uwnPassword.value = "";
+  });
+  uwnUrl?.addEventListener("input", () => {
+    uwnNodeSettings.removeAttribute("data-discovered");
+    document.getElementById("uwn-node-info").textContent = "";
+    uwnPassword.value = "";
+  });
+  document.getElementById("btn-uwn-find")?.addEventListener("click", () => runUwnAction("find", "Finding...", async () => {
+    const url = uwnUrl.value.trim();
+    const selected = url === uwnInventoryUrl ? selectedUwnSensors() : [];
+    const node = await postUwn("discover", { node_url: url });
+    const available = node.sensors || [];
+    const missing = selected.filter(id => !available.some(sensor => sensor.internal_id === id));
+    renderUwnSensors([...available, ...savedUwnSensors(missing)], selected);
+    uwnInventoryUrl = url;
+    document.getElementById("uwn-node-info").textContent = [node.name, node.firmware].filter(Boolean).join(" · ");
+    uwnCycle.value = node.cycle_sec;
+    uwnUnits.value = node.unit_system;
+    uwnNodeSettings.setAttribute("data-discovered", "");
+    return available.length ? "Select the sensors to read in Sensorius." : "";
+  }));
+  document.getElementById("btn-uwn-save")?.addEventListener("click", () => runUwnAction("save", "Saving...", async () => {
+    const url = uwnUrl.value.trim();
+    if (uwnEnabled.checked && url !== uwnInventoryUrl) throw new Error("Find sensors at the new URL before saving.");
+    const data = await postUwn("save", {
+      node_url: url, enabled: uwnEnabled.checked, selected_ids: selectedUwnSensors(),
+      poll_interval_sec: uwnPollInterval.valueAsNumber,
+    });
+    return data.enabled ? "UWN sensors saved. Waiting for weather data." : data.message;
+  }));
+  document.getElementById("btn-uwn-configure")?.addEventListener("click", () => runUwnAction("configure", "Applying...", async () => {
+    const password = uwnPassword.value;
+    uwnPassword.value = "";
+    await postUwn("configure", {
+      node_url: uwnUrl.value.trim(), cycle_sec: uwnCycle.valueAsNumber,
+      unit_system: uwnUnits.value, password,
+    });
+    return "Node settings applied and verified.";
+  }));
 
   let ecowittDiscovery = null;
 

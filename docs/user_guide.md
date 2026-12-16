@@ -30,6 +30,7 @@
   - [Nodus Device](#nodus-device)
   - [Weather Station](#weather-station)
     - [Ecowitt Gateway](#ecowitt-gateway)
+    - [Universal Weather Node](#universal-weather-node)
     - [AcuRite USB Console](#acurite-usb-console)
     - [Davis Vue USB Console](#davis-vue-usb-console)
     - [Oregon Scientific USB Console](#oregon-scientific-usb-console)
@@ -70,6 +71,9 @@ Sensorius Automatio Instrumentorum, also called Sensorius AI or Sensorius, is an
 Sensorius can run as a Raspberry Pi hub with directly connected sensors and relays, as well as Wi-Fi Nodus sensors and switches that communicate via a lightweight, open-standard communications protocal, MQTT (Message Queuing Telemetry Transport), as well as Ecowitt Gateways (GW1100/GW1200/GW2000/GW3000) and supported AcuRite PC Connect, Davis Vantage Vue USB datalogger, and Oregon Scientific WMR100-family USB consoles.
 
 Sensorius can also run on macOS, Windows, or Linux as a hub for Wi-Fi Nodus sensors and switches, as well as Ecowitt Gateways (GW1100/GW1200/GW2000/GW3000) and supported AcuRite PC Connect, Davis Vantage Vue USB datalogger, and Oregon Scientific WMR100-family USB consoles. These devices appear together on the same dashboard.
+
+On all supported platforms, [Universal Weather Node](#universal-weather-node)
+brings compatible sub-GHz wireless weather sensors into Sensorius.
 
 <!-- pdf-keep-together:start -->
 <a id="dashboard-overview"></a>
@@ -1298,9 +1302,9 @@ use the new value.
 
 ### Add Device Pane
 
-Use Add Device to onboard a factory-bootstrapped Nodus device, add a local
+Use Add Device to onboard a factory-bootstrapped Nodus device or connect a
 weather station. The pane contains **Nodus Device** and **Weather Station**.
-Expand **Weather Station** for **Ecowitt Gateway**, **AcuRite USB Console**,
+Expand **Weather Station** for **Ecowitt Gateway**, **Universal Weather Node**, **AcuRite USB Console**,
 **Davis Vue USB Console**, and **Oregon Scientific USB Console**. Each station
 section expands and collapses independently. See [USB console support](weather_adapters.md#additional-usb-consoles)
 for supported hardware and configuration.
@@ -1473,6 +1477,52 @@ readings after installation. Report any missing or mislabeled value together
 with the gateway firmware version; do not include Wi-Fi credentials or weather
 service keys. The read-only `/ecowitt/status` response includes `live_metrics`,
 the normalized metric names accepted during the most recent discovery or poll.
+
+<a id="universal-weather-node"></a>
+
+##### Universal Weather Node
+
+Universal Weather Node (UWN) brings compatible sub-GHz radio sensors into
+Sensorius. Use it for devices such as an outdoor weather array, a rain gauge,
+or a soil moisture probe. UWN receives the radio packets and makes each
+sensor's readings available to Sensorius over HTTP on the local network.
+
+| Device | Connection to Sensorius |
+|---|---|
+| Nodus sensor or switch | Connects to Wi-Fi and exchanges readings or switch commands through MQTT. |
+| UWN-connected sensor | Transmits weather readings over sub-GHz radio to the UWN. Sensorius reads those measurements from the UWN over the LAN. |
+
+For 915 MHz installations in the U.S. and Canada, use a UWN with a 915 MHz
+antenna. In the UWN web interface, choose **USA / Canada — 915 MHz** under
+**Settings → Sources → Wireless receiver → Region (radio band)**. Match the
+sensor's region and protocol to the receiver. The firmware documents 915 MHz
+reception for compatible Fine Offset / Ecowitt models and Davis Vantage Pro2 /
+Vue transmitters. Davis uses its own receiver mode. Check the model and mode
+details before combining sensors on one node. [UWN wireless sensor compatibility](https://github.com/franzenhof/universal-weather-node/blob/main/docs/wireless-sensors.md#usa--canada-915-mhz-experimental)
+
+1. In UWN, confirm that each sensor is reporting, then mark it **Mine**. This
+   gives each sensor the stable `internalId` Sensorius uses during discovery.
+2. In Sensorius, open **General Settings → Add Device → Weather Station →
+   Universal Weather Node**. Enter the node's LAN URL, such as
+   `http://weathernode.local`, and choose **Find UWN Sensors**.
+3. Select the sensors to import and set **Data Retrieval Interval**. Sensorius
+   fetches readings every 60 seconds by default. Check **Enable UWN Polling**
+   and choose **Save UWN Sensors**. Each selected sensor gets its own dashboard row once
+   it reports a supported reading. Historical readings use the same sensor ID.
+
+Sensorius displays each sensor as `UWN-<ID>`. It uses the full UWN `internalId`
+when it has six or fewer characters and the last six characters for longer
+IDs. For example, `L12ABCD` appears as `UWN-12ABCD`. The ID stays the same if the
+radio address changes and the sensor is re-bound to its existing entry in UWN.
+
+After discovery, expand **Node Settings** below the setup grid to change the
+node's measurement cycle or units. The measurement cycle controls when UWN
+evaluates its values for the REST API and other outputs. Wireless sensors
+transmit on their own schedules. Enter the node's `admin` password and choose
+**Apply Node Settings** to save firmware settings.
+The password is used for that request only. Sensorius can poll without it.
+To pause collection, clear **Enable UWN Polling** and save. Historical readings
+remain available.
 
 <a id="acurite-usb-console"></a>
 
@@ -1996,23 +2046,24 @@ portion of history is missing or unreadable, Graphum shows a warning.
 Hover near a solid data line to see its recorded reading closest in time, even
 between sample points. The tooltip follows the closest visible data line.
 
-On the dashboard, a WeeWX **Wind Direction** Sensor Tile configured as a **6Hr Graph**
-or **24Hr Graph** displays a wind rose instead of a direction line. Sixteen
-direction sectors show how frequently wind arrived from each compass direction.
-Stacked blue bands show wind speed in **0-5**, **5-15**, **15-30**, and **30+ mph**
-ranges, progressing from light blue for low speed to dark blue for high speed.
-The Sensor Tile title changes to **Wind-Rose (6hr)** or **Wind-Rose (24hr)** for the
+On the dashboard and in Caelus, a **Wind Direction** Sensor Tile displays a wind
+rose in **6Hr Graph** or **24Hr Graph** mode. Sixteen sectors show how frequently
+wind arrived from each compass direction.
+Seven stacked bands show wind speed in **0–5**, **5–10**, **10–15**, **15–20**,
+**20–30**, **30–40**, and **40+ km/h** ranges, progressing from green for low
+speeds to red for high speeds. The legend alternates between four entries on the
+top row and three centered in the gaps below. With Imperial display units, the
+legend shows the same speed boundaries rounded to whole mph.
+The Sensor Tile title changes to **6hr Wind-Rose** or **24hr Wind-Rose** for the
 selected graph window and returns to **Wind Direction (deg)** in compass mode.
 
-Each wind rose uses only observations from its selected 6-hour or 24-hour
-window. Sector lengths are normalized independently: the most frequent
-direction in that window reaches the outer ring, and the other sectors are
-scaled relative to it. Therefore, sector lengths should be compared within one
-rose, not as an absolute scale between the 6-hour and 24-hour roses. The center
-label gives the dominant compass direction and its actual percentage of samples
-for the selected window.
+Each sector points to the direction the wind came from. Its length shows that
+direction's share of the observations in the selected 6-hour or 24-hour window.
+The rings are labeled with percentages. The most frequent direction reaches
+the outer ring, so compare the ring percentages when switching time windows.
+The center label gives the dominant direction and its share of all observations.
 
-The large **mph** value below the rose is the latest wind-speed reading and may
+The large wind-speed value below the rose is the latest reading and may
 change as live station data arrives. The **Min**, **Avg**, and **Max** row is
 intentionally fixed to the trailing 24 hours in both wind-rose views; it does
 not change to a 6-hour summary when the 6-hour rose is selected.

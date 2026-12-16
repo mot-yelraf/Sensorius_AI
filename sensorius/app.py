@@ -30,6 +30,7 @@ from .saiMQTTIngest import saiMQTTIngest
 from .saiFarmOSBridge import saiFarmOSBridge
 from .saiWeeWX import WeeWXArchiveIngest
 from .saiEcowitt import EcowittGatewayIngest
+from .saiUWN import TASK_NAME as UWN_TASK_NAME, UniversalWeatherNodeIngest
 from .saiAcuRite import AcuRiteUsbIngest
 from .saiUsbWeather import UsbWeatherIngest
 from .saiSettings import saiSettings
@@ -699,6 +700,7 @@ async def main(shutdown_requested: Event | None = None):
     supervisor.add(weather_alerts.run, name="NWS Weather Alerts", fatal_on_timeout=False, fatal_on_error=False)
     weewx_ingest = WeeWXArchiveIngest(settings=settings, data_logger=data_logger, supervisor=supervisor)
     ecowitt_ingest = EcowittGatewayIngest(settings=settings, data_logger=data_logger, supervisor=supervisor)
+    uwn_ingest = UniversalWeatherNodeIngest(settings=settings, data_logger=data_logger, supervisor=supervisor)
     acurite_ingest = AcuRiteUsbIngest(settings=settings, data_logger=data_logger, supervisor=supervisor)
     davis_ingest = UsbWeatherIngest("davis", settings=settings, data_logger=data_logger, supervisor=supervisor)
     oregon_ingest = UsbWeatherIngest("oregon", settings=settings, data_logger=data_logger, supervisor=supervisor)
@@ -733,6 +735,7 @@ async def main(shutdown_requested: Event | None = None):
         supervisor.add(service.run, name=service.label, fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(acurite_ingest.run, name="AcuRite USB Ingest", fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(ecowitt_ingest.run, name="Ecowitt Gateway Ingest", fatal_on_timeout=False, fatal_on_error=False)
+    supervisor.add(uwn_ingest.run, name=UWN_TASK_NAME, fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(data_logger.archives.run, supervisor, name="Database Archives", fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(data_logger.archive_copy.run, supervisor, name="Archive Copy", fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(data_logger.run_retention, supervisor, name="Database Retention", fatal_on_timeout=False, fatal_on_error=False)
@@ -809,6 +812,7 @@ async def main(shutdown_requested: Event | None = None):
         supervisor=supervisor,
         farmos_bridge=farmos_bridge,
         ecowitt_service=ecowitt_ingest,
+        uwn_service=uwn_ingest,
         acurite_service=acurite_ingest,
         davis_service=davis_ingest,
         oregon_service=oregon_ingest,

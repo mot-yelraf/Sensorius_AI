@@ -1518,9 +1518,9 @@ function ensureSensorUI(sid, metricList, locationText) {
     header.appendChild(document.createTextNode(` ${sidUpper} `));
     const settingsLink = document.createElement('a');
     settingsLink.href = '#';
-    settingsLink.title = 'Open settings';
-    settingsLink.setAttribute('aria-label', `Open ${sidUpper} Settings`);
-    settingsLink.setAttribute('style', 'margin-left:2px; margin-right:8px; text-decoration:none; font-size:0.8em; vertical-align:middle;');
+    settingsLink.className = 'device-settings-link';
+    settingsLink.title = `Open ${sidUpper} Settings`;
+    settingsLink.setAttribute('aria-label', settingsLink.title);
     settingsLink.addEventListener('click', function(ev) {
       ev.preventDefault();
       if (window.editSensorSettings) window.editSensorSettings(sidLower);
