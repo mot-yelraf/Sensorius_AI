@@ -15,7 +15,7 @@ from .saiSensorSettingsManager import SensorSettingsManager
 from .saiUtils import printDM
 from .saiWeatherStation import ensure_station_settings
 from .sensor_modules.station_uwn import (
-    UWNError, UniversalWeatherNodeClient, normalize_node_url, parse_measurements,
+    UWNError, UWNErrorCode, UniversalWeatherNodeClient, normalize_node_url, parse_measurements, public_uwn_error,
 )
 from .weather_adapters.observations import Observation, persist_observation
 
@@ -154,7 +154,7 @@ class UniversalWeatherNodeIngest:
                 except FileNotFoundError:
                     continue
                 if current.get("DEVICE") != "uwn" or current.get("STATION_SOURCE_ID") != identity:
-                    raise UWNError(f'{sensor["sensor_id"]} is already assigned to another sensor.')
+                    raise UWNError(UWNErrorCode.ID_IN_USE)
             for sensor in selected:
                 identity = sensor["internal_id"]
                 if sensor["model"] is None:
@@ -176,32 +176,30 @@ class UniversalWeatherNodeIngest:
         """Recheck selected sensors before saving the node URL and starting polling."""
         enabled = payload.get("enabled")
         if type(enabled) is not bool:
-            raise UWNError("Select whether to enable UWN polling.")
+            raise UWNError(UWNErrorCode.INVALID_ENABLED)
         async with self._lock:
             _, previous_url, previous_ids, previous_interval = await asyncio.to_thread(self._config, reload=True)
             interval = payload.get("poll_interval_sec", previous_interval)
             if not _valid_poll_interval(interval):
-                raise UWNError(
-                    f"Data retrieval interval must be a whole number from {_MIN_POLL_INTERVAL_SEC} to {_MAX_POLL_INTERVAL_SEC} seconds."
-                )
+                raise UWNError(UWNErrorCode.INVALID_POLL_INTERVAL)
             url, selected = "", []
             if enabled:
                 url = normalize_node_url(payload.get("node_url"))
                 supplied = payload.get("selected_ids")
                 if not isinstance(supplied, list) or not 1 <= len(supplied) <= _MAX_SENSORS:
-                    raise UWNError("Select at least one discovered UWN sensor.")
+                    raise UWNError(UWNErrorCode.NO_SENSOR_SELECTION)
                 identities = list(dict.fromkeys(map(_internal_id, supplied)))
                 if "" in identities:
-                    raise UWNError("A selected UWN sensor has an invalid internal ID.")
+                    raise UWNError(UWNErrorCode.INVALID_SENSOR_ID)
                 async with self._client() as client:
                     node = UniversalWeatherNodeClient(client, url)
                     info = await node.info()
                     inventory = {sensor["internal_id"]: sensor for sensor in self._discovery(info, await node.data())["sensors"]}
                 missing = [identity for identity in identities if identity not in inventory]
                 if missing and (url != previous_url or any(identity not in previous_ids for identity in missing)):
-                    raise UWNError("A selected sensor is missing. Find UWN sensors again before saving.")
+                    raise UWNError(UWNErrorCode.SENSOR_MISSING)
                 if len({_sensor_id(identity) for identity in identities}) != len(identities):
-                    raise UWNError("Selected sensors have the same six-character ID. Select only one of them.")
+                    raise UWNError(UWNErrorCode.DUPLICATE_SUFFIX)
                 selected = [inventory.get(identity, {
                     "internal_id": identity, "sensor_id": _sensor_id(identity).upper(),
                     "model": None, "metrics": [],
@@ -268,7 +266,7 @@ class UniversalWeatherNodeIngest:
             unavailable_metrics=self._last_metrics[sensor_id] - values.keys(), rain_checkpoint=checkpoint,
         )
         if not written:
-            raise UWNError("UWN readings could not be saved to the database.")
+            raise UWNError(UWNErrorCode.DATABASE_WRITE_FAILED)
         self._last_sample[sensor_id] = observed_at
         self._last_metrics[sensor_id] = set(values)
         if checkpoint:
@@ -313,7 +311,7 @@ class UniversalWeatherNodeIngest:
                     self._node_info = None
                     self._state = "offline"
                     self._reporting_ids.clear()
-                    self._message = str(exc) if isinstance(exc, UWNError) else "UWN polling failed. Check the Sensorius log."
+                    self._message = public_uwn_error(exc) if isinstance(exc, UWNError) else "UWN polling failed. Check the Sensorius log."
                     delay, retry = retry, min(retry * 2, 60)
                 while delay > 0 and not self._wake.is_set():
                     if self.supervisor is not None:

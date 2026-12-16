@@ -13,7 +13,7 @@ from sensorius.saiSensorSettingsManager import SensorSettingsManager
 from sensorius.saiSettings import saiSettings
 from sensorius.saiUWN import UniversalWeatherNodeIngest
 from sensorius.saiWebWeatherDevices import register_weather_device_routes
-from sensorius.sensor_modules.station_uwn import UWNError, normalize_node_url
+from sensorius.sensor_modules.station_uwn import UWNError, UWNErrorCode, normalize_node_url
 
 
 @pytest.mark.asyncio
@@ -110,6 +110,16 @@ async def test_uwn_routes_and_ingest_preserve_logical_sensor_ids_and_readings(tm
         assert (await client.post("/uwn/save", json={"enabled": False})).json()["enabled"] is False
         assert (await client.get("/uwn/status")).json()["poll_interval_sec"] == 120
         assert logger.get_latest_values("uwn-12abcd")["Temperature"] == 20
+
+        async def failed_discovery(_):
+            error = UWNError(UWNErrorCode.READ_FAILED)
+            error.args = ("Internal diagnostic details",)
+            raise error from RuntimeError("Internal transport failure")
+
+        monkeypatch.setattr(service, "discover", failed_discovery)
+        response = await client.post("/uwn/discover", json=payload)
+        assert response.status_code == 400
+        assert response.json() == {"ok": False, "error": "Could not read UWN data. Check the node URL and connection."}
 
 
 @pytest.mark.parametrize("url", ["https://admin:secret@uwn.test", "http://uwn.test/api/data", "ftp://uwn.test", "http://uwn.test:0"])

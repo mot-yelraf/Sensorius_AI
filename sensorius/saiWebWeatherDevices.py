@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from .saiAcuRite import AcuRiteUsbIngest
 from .saiUWN import UniversalWeatherNodeIngest
 from .saiUtils import printDM
-from .sensor_modules.station_uwn import UWNError
+from .sensor_modules.station_uwn import UWNError, public_uwn_error
 
 
 _PUBLIC_CONFIGURATION_ERRORS = {message: message for message in (
@@ -106,7 +106,7 @@ def _register_uwn_routes(router, services, settings_factory, require_access, inv
                 invalidate()
             return JSONResponse({"ok": True, **result})
         except UWNError as exc:
-            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+            return JSONResponse({"ok": False, "error": public_uwn_error(exc)}, status_code=400)
         except Exception as exc:
             printDM(f"UWN {operation} failed: {type(exc).__name__}", location=__name__, level="warning")
             return JSONResponse({"ok": False, "error": "UWN operation failed. Check the Sensorius log."}, status_code=500)

@@ -5,6 +5,7 @@ keeps unauthenticated weather reads separate from Digest-authenticated writes.
 """
 
 import math
+from enum import Enum
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -20,23 +21,62 @@ _PRESSURE_TO_HPA = {"hPa": 1.0, "inHg": 33.8638866667}
 _RAIN_TO_INCHES = {"in": 1.0, "mm": 1 / 25.4}
 
 
+class UWNErrorCode(Enum):
+    """Fixed messages for UWN errors shown to an operator."""
+
+    INVALID_URL = "Enter a valid Universal Weather Node URL."
+    BASE_URL_REQUIRED = "Use the node's HTTP or HTTPS base URL without credentials, a path, or a query."
+    READ_FAILED = "Could not read UWN data. Check the node URL and connection."
+    INVALID_JSON = "The node did not return valid UWN JSON."
+    UNSUPPORTED_API = "The node did not report a supported UWN API version."
+    INCOMPLETE_INFO = "The node returned an incomplete UWN device description."
+    INVALID_REPORTED_CYCLE = "The node reported an invalid measurement cycle."
+    INVALID_CYCLE = "Measurement cycle must be a whole number from 10 to 600 seconds."
+    INVALID_UNITS = "Select Metric or Imperial units."
+    PASSWORD_REQUIRED = "Enter the node's admin password to change its settings."
+    SETTINGS_REQUEST_UNCONFIRMED = "The node did not confirm the settings request. Check its current settings before retrying."
+    LOGIN_REJECTED = "The node rejected the admin login. Check its password and web settings."
+    SETTINGS_REJECTED = "The node rejected the settings. Check its current configuration."
+    SETTINGS_UNCONFIRMED = "The node did not confirm both settings. Check its current configuration."
+    ID_IN_USE = "A selected UWN ID is already assigned to another sensor."
+    INVALID_ENABLED = "Select whether to enable UWN polling."
+    INVALID_POLL_INTERVAL = "Data retrieval interval must be a whole number from 5 to 3600 seconds."
+    NO_SENSOR_SELECTION = "Select at least one discovered UWN sensor."
+    INVALID_SENSOR_ID = "A selected UWN sensor has an invalid internal ID."
+    SENSOR_MISSING = "A selected sensor is missing. Find UWN sensors again before saving."
+    DUPLICATE_SUFFIX = "Selected sensors have the same six-character ID. Select only one of them."
+    DATABASE_WRITE_FAILED = "UWN readings could not be saved to the database."
+
+
 class UWNError(ValueError):
-    """An operator-facing UWN request or response error."""
+    """A UWN request or response failure with a stable reason."""
+
+    def __init__(self, code: UWNErrorCode):
+        super().__init__(code.value)
+        self.code = code
+
+
+def public_uwn_error(error: UWNError) -> str:
+    """Select a fixed public message without serializing exception details."""
+    for code in UWNErrorCode:
+        if error.code is code:
+            return code.value
+    return "UWN operation failed. Check the Sensorius log."
 
 
 def normalize_node_url(value: object) -> str:
     """Accept a base HTTP(S) URL with an optional port and no embedded credentials."""
     raw = value.strip() if isinstance(value, str) else ""
     if not raw or any(char.isspace() or ord(char) < 32 for char in raw) or "\\" in raw:
-        raise UWNError("Enter a valid Universal Weather Node URL.")
+        raise UWNError(UWNErrorCode.INVALID_URL)
     try:
         url = urlsplit(raw)
         valid_port = url.port is None or url.port > 0
     except ValueError as exc:
-        raise UWNError("Enter a valid Universal Weather Node URL.") from exc
+        raise UWNError(UWNErrorCode.INVALID_URL) from exc
     if (url.scheme not in {"http", "https"} or not url.hostname or url.username is not None
             or not valid_port or url.path not in {"", "/"} or "?" in raw or "#" in raw):
-        raise UWNError("Use the node's HTTP or HTTPS base URL without credentials, a path, or a query.")
+        raise UWNError(UWNErrorCode.BASE_URL_REQUIRED)
     return urlunsplit((url.scheme, url.netloc, "", "", ""))
 
 
@@ -118,23 +158,23 @@ class UniversalWeatherNodeClient:
             response = await self.client.get(f"{self.base_url}/api/{endpoint}")
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise UWNError(f"Could not read UWN /api/{endpoint}. Check the node URL and connection.") from exc
+            raise UWNError(UWNErrorCode.READ_FAILED) from exc
         try:
             payload = response.json()
         except ValueError as exc:
-            raise UWNError("The node did not return valid UWN JSON.") from exc
+            raise UWNError(UWNErrorCode.INVALID_JSON) from exc
         if not isinstance(payload, dict) or type(payload.get("apiVersion")) is not int or payload["apiVersion"] != 1:
-            raise UWNError("The node did not report a supported UWN API version.")
+            raise UWNError(UWNErrorCode.UNSUPPORTED_API)
         return payload
 
     async def info(self) -> dict:
         """Read and validate the device description."""
         info = await self._read("info")
         if not all(isinstance(info.get(key), dict) for key in ("device", "firmware", "measurement", "units")):
-            raise UWNError("The node returned an incomplete UWN device description.")
+            raise UWNError(UWNErrorCode.INCOMPLETE_INFO)
         cycle = info["measurement"].get("cycleSec")
         if type(cycle) is not int or not MIN_CYCLE_SEC <= cycle <= MAX_CYCLE_SEC:
-            raise UWNError("The node reported an invalid measurement cycle.")
+            raise UWNError(UWNErrorCode.INVALID_REPORTED_CYCLE)
         return info
 
     async def data(self) -> dict:
@@ -144,23 +184,23 @@ class UniversalWeatherNodeClient:
     async def configure(self, *, password: str, cycle_sec: int, unit_system: str) -> dict:
         """Apply live cycle and unit settings and verify them through the read API."""
         if type(cycle_sec) is not int or not MIN_CYCLE_SEC <= cycle_sec <= MAX_CYCLE_SEC:
-            raise UWNError("Measurement cycle must be a whole number from 10 to 600 seconds.")
+            raise UWNError(UWNErrorCode.INVALID_CYCLE)
         if not isinstance(unit_system, str) or unit_system not in UNIT_SYSTEMS:
-            raise UWNError("Select Metric or Imperial units.")
+            raise UWNError(UWNErrorCode.INVALID_UNITS)
         if not isinstance(password, str) or not password:
-            raise UWNError("Enter the node's admin password to change its settings.")
+            raise UWNError(UWNErrorCode.PASSWORD_REQUIRED)
         try:
             response = await self.client.post(
                 f"{self.base_url}/api/settings", auth=httpx.DigestAuth("admin", password),
                 data={"form": "1", "measuresec": str(cycle_sec), "unitsys": UNIT_SYSTEMS[unit_system]},
             )
         except httpx.HTTPError as exc:
-            raise UWNError("The node did not confirm the settings request. Check its current settings before retrying.") from exc
+            raise UWNError(UWNErrorCode.SETTINGS_REQUEST_UNCONFIRMED) from exc
         if response.status_code in {401, 403}:
-            raise UWNError("The node rejected the admin login. Check its password and web settings.")
+            raise UWNError(UWNErrorCode.LOGIN_REJECTED)
         if response.status_code not in {200, 303}:
-            raise UWNError("The node rejected the settings. Check its current configuration.")
+            raise UWNError(UWNErrorCode.SETTINGS_REJECTED)
         info = await self.info()
         if info["measurement"]["cycleSec"] != cycle_sec or info["units"].get("system") != unit_system:
-            raise UWNError("The node did not confirm both settings. Check its current configuration.")
+            raise UWNError(UWNErrorCode.SETTINGS_UNCONFIRMED)
         return info
