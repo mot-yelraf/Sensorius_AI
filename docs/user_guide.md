@@ -1046,7 +1046,7 @@ Condition **Type** options:
 - **Timer**: active for a repeated duration, such as 5 minutes every hour.
 - **Astral**: uses sunrise or sunset timing from Astral location.
 - **Calendar**: selects a one-time date/time, BD transition, lunar or seasonal event, or an active stage date range.
-- **Severe Weather**: active NWS warnings and watches at the Astral location.
+- **Severe Weather**: active NWS warnings, watches, Frost Advisories, and Heat Advisories at the Astral location.
 - **System Status**: checks disk space, database write failures, sensor availability, or MQTT connectivity.
 - **Or**: separates groups of conditions. Conditions within a group are AND; groups separated by OR are OR.
 
@@ -1141,9 +1141,9 @@ compatibility details.
 
 ##### Severe Weather And System Status Conditions
 
-**Severe Weather** matches active NWS warnings and watches for the Astral
-location. Check that location and the [Severe Weather](#severe-weather-us-nws)
-setup before using it; this condition has no additional per-row selectors.
+**Severe Weather** matches active NWS warnings, watches, Frost Advisories, and
+Heat Advisories for the Astral location. Check that location and the
+[Severe Weather](#severe-weather-us-nws) setup before using the condition.
 
 For **System Status**, choose:
 
@@ -2119,8 +2119,9 @@ Use switch overlays to answer practical questions: whether a fan cooled the gree
 ## Severe Weather (US NWS)
 
 When **US · National Weather Service** is selected, Sensorius checks the Astral
-location against NWS coverage and polls for official warnings and watches.
-During an active warning/watch, the dashboard forecast content and **Caelus
+location against NWS coverage and polls for official warnings, watches, Frost
+Advisories, and Heat Advisories.
+During an active event, the dashboard forecast content and **Caelus
 Forecast** button turn orange. Caelus replaces the daily forecast statement
 with the event type, start/end times, expected duration, affected area and
 NWS instructions. Normal presentation returns at cancellation or expiry.
@@ -2130,9 +2131,8 @@ condition and choose any existing actor. **Alert** displays the detailed
 message; **Notify** emails it when email is enabled. Each automation/actor
 triggers only once per event, including across NWS updates and hub restarts.
 You can dismiss an Alert toast without it appearing again for that event.
-The orange forecast indication remains until the weather warning ends.
-Advisories, statements, test messages, and other forecast providers do not
-activate this condition. See [Severe Weather automation behavior](automations.md#severe-weather)
+The orange forecast indication remains until all qualifying events end.
+See [Severe Weather automation behavior](automations.md#severe-weather)
 for delay, reversion, and delivery details.
 
 <!-- pdf-keep-together:start -->

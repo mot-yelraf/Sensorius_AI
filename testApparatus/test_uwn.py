@@ -1,6 +1,8 @@
 """Exercise UWN HTTP discovery, setup, and SQLite weather ingest."""
 
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import httpx
@@ -24,7 +26,7 @@ async def test_uwn_routes_and_ingest_preserve_logical_sensor_ids_and_readings(tm
     state = {"cycle": 30, "system": "metric"}
     sensor = {
         "internalId": "L12ABCD", "customId": "garden", "id": "C0FFEE01", "model": "WS90",
-        "ageSec": 0, "temp": 20.0, "humidityPct": 60, "windSpeed": 3.6, "rainTotal": 25.4,
+        "ageSec": 0, "temp": 20.0, "humidityPct": 60, "windSpeed": 3.6, "rainTotal": 25.4, "batteryOk": True,
     }
     changes = []
 
@@ -39,7 +41,7 @@ async def test_uwn_routes_and_ingest_preserve_logical_sensor_ids_and_readings(tm
             })
         if request.url.path == "/api/data":
             return httpx.Response(200, json={"apiVersion": 1, "nextCycleInSec": 11, "rfSensors": [
-                sensor, {"internalId": "A7", "model": "WH31", "ageSec": 0, "temp": 10},
+                sensor, {"internalId": "A7", "protocol": "MQTT", "ageSec": 0, "temp": 10, "batteryOk": True},
                 {"id": "12345678", "temp": 99},
             ]})
         assert request.url.path == "/api/settings" and request.method == "POST"
@@ -80,11 +82,24 @@ async def test_uwn_routes_and_ingest_preserve_logical_sensor_ids_and_readings(tm
             assert await service._poll(node_client) == 60
         status = (await client.get("/uwn/status")).json()
         assert status["reporting_ids"] == ["uwn-12abcd", "uwn-a7"]
+        assert status["battery_statuses"] == {"uwn-12abcd": "OK"}
         values = logger.get_latest_values("uwn-12abcd")
         assert values["Temperature"] == 20.0
         assert values["Wind Speed"] == pytest.approx(2.236936292)
         assert values["Rain Total"] == pytest.approx(1.0)
         assert "Rain" not in values
+
+        async with service._client() as node_client:
+            sensor["batteryOk"] = False
+            await service._poll(node_client)
+            assert service.status()["battery_statuses"] == {"uwn-12abcd": "LOW"}
+            sensor["ageSec"] = 300
+            await service._poll(node_client)
+            assert service.status()["battery_statuses"] == {"uwn-12abcd": "UNKNOWN"}
+            sensor["ageSec"] = 0
+            sensor.pop("batteryOk")
+            await service._poll(node_client)
+            assert service.status()["battery_statuses"] == {"uwn-12abcd": "UNKNOWN"}
 
         sensor["id"] = "C0FFEE02"
         received = datetime.now(timezone.utc) + timedelta(seconds=10)
@@ -126,3 +141,30 @@ async def test_uwn_routes_and_ingest_preserve_logical_sensor_ids_and_readings(tm
 def test_uwn_url_rejects_credentials_paths_and_unsupported_transports(url):
     with pytest.raises(UWNError):
         normalize_node_url(url)
+
+
+@pytest.mark.asyncio
+async def test_dashboard_payload_includes_only_reported_uwn_batteries(tmp_path, monkeypatch):
+    from testApparatus.test_nodus_settings_schema_writes import _build_app
+
+    radio_id = "uwn-e037c5"
+    network_id = "uwn-000001"
+    with closing(saiDataLogger(str(tmp_path / "readings.db"))) as logger:
+        app, _, _, sensor_root, _ = await _build_app(tmp_path, monkeypatch, data_logger=logger)
+        app.state.runtime_services.uwn_service = SimpleNamespace(status=lambda: {
+            "reporting_ids": [radio_id, network_id],
+            "battery_statuses": {radio_id: "LOW"},
+        })
+        manager = SensorSettingsManager(str(sensor_root))
+        for sid in (radio_id, network_id):
+            manager.save(sid, {
+                "Sensor": {"TYPE": "station", "DEVICE": "uwn", "LOCATION": "Weather Station"},
+                "Display": {"METRIC_1": "Temperature"},
+            })
+            assert logger.log_readings(datetime.now(timezone.utc).isoformat(), sid, {"Temperature": 21})
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/?json_only=true")
+            assert response.status_code == 200
+            payload = response.json()
+            assert payload["battery_statuses"] == {radio_id: "LOW"}
+            assert payload["statuses"][radio_id] == payload["statuses"][network_id] == "online"

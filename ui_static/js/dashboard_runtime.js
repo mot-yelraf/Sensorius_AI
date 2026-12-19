@@ -4955,13 +4955,15 @@ function applySensorStatuses(data){
   Object.entries(statuses).forEach(([sid,st]) => {
     const dot = document.getElementById(`${sid}_statusdot`);
     if (!dot) return;
-    if (sid.startsWith('ecowitt-') || sid.startsWith('weewx') || Object.hasOwn(data.battery_statuses || {}, sid)) {
-      let icon = document.getElementById(`${sid}_battery`);
+    let icon = document.getElementById(`${sid}_battery`);
+    if (/^(ecowitt-|acurite-|davis-|oregon-|weewx)/.test(sid) || Object.hasOwn(data.battery_statuses || {}, sid)) {
       if (!icon) { icon = document.createElement('img'); icon.id = `${sid}_battery`; icon.className = 'sensor-battery-icon'; icon.width = 26; icon.height = 18; icon.style.cssText = 'vertical-align:middle;margin-right:6px'; dot.after(icon); }
       const raw = data.battery_statuses?.[sid];
       const battery = ['OK', 'LOW'].includes(raw) ? raw : 'UNKNOWN';
       icon.src = `/ui_static/icons/battery-${battery.toLowerCase()}.svg`;
       icon.alt = icon.title = `Battery Status: ${battery}`;
+    } else {
+      icon?.remove();
     }
     const s = (st||'unknown').toLowerCase();
     const color = SENSOR_STATUS_COLORS[s] || SENSOR_STATUS_COLORS.unknown;

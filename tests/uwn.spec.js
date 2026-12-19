@@ -1,5 +1,32 @@
 import { test, expect } from '@playwright/test';
 
+test('UWN battery status appears between the connection dot and sensor ID', async ({ page }) => {
+  const sid = 'uwn-e037c5';
+  let batteries = { [sid]: 'OK' };
+  await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
+  await page.route('**/*json_only=true*', route => route.fulfill({ json: {
+    available: [sid], values: { [sid]: { Temperature_F: 70 } }, timestamps: {}, stats: {},
+    statuses: { [sid]: 'online' }, battery_statuses: batteries,
+  } }));
+  await page.goto(`/?station=${sid}&battery=OK`);
+  const header = page.locator(`#${sid}_header`);
+  const icon = header.locator(`#${sid}_statusdot + #${sid}_battery`);
+  await expect(icon).toHaveAttribute('alt', 'Battery Status: OK');
+  const refresh = () => page.evaluate(() => window.updateGauges({ ignoreVisibility: true, ignoreModal: true }));
+  batteries = { [sid]: 'LOW' };
+  await refresh();
+  await expect(icon).toHaveAttribute('src', '/ui_static/icons/battery-low.svg');
+  batteries = { [sid]: 'UNKNOWN' };
+  await refresh();
+  await expect(icon).toHaveAttribute('src', '/ui_static/icons/battery-unknown.svg');
+  batteries = {};
+  await refresh();
+  await expect(icon).toHaveCount(0);
+  batteries = { [sid]: 'OK' };
+  await refresh();
+  await expect(icon).toHaveAttribute('src', '/ui_static/icons/battery-ok.svg');
+});
+
 test('Add Device discovers UWN sensors, saves a selection, and configures the node', async ({ page }) => {
   const nodeUrl = 'http://weathernode.test';
   let saved;

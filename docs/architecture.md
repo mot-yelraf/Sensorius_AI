@@ -372,7 +372,8 @@ Weather forecast:
 - `sensorius/saiWeatherAlerts.py` runs as the supervised **NWS Weather Alerts**
   task, independently of connected browsers. Only the `us` forecast provider
   enables it. NWS validates the Astral point before the hub polls active
-  weather warnings/watches every 60 seconds. The `weather_alert_state` SQLite
+  weather warnings, watches, Frost Advisories, and Heat Advisories every
+  60 seconds. The `weather_alert_state` SQLite
   table stores CAP/VTEC event identities, per-automation/actor receipts, and
   pending dashboard Alert messages with separate durable dismissal state.
   Automation monitors read the in-memory snapshot; they never fetch NWS.
