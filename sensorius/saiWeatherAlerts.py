@@ -23,6 +23,7 @@ from .saiUtils import printDM
 from .saiWeatherForecast import normalize_weather_forecast_provider
 
 POLL_SECONDS = 60
+THERMAL_ADVISORIES = frozenset({"frost advisory", "heat advisory"})
 US_STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR VI".split())
 HEADERS = {"User-Agent": f"Sensorius/{__version__} https://github.com/mot-yelraf/Sensorius_AI",
            "Accept": "application/geo+json"}
@@ -85,7 +86,7 @@ class WeatherAlertService:
         return normalize_weather_forecast_provider(self.settings.get_setting("WeatherForecast", "PROVIDER", "met_no")) == "us"
 
     def snapshot(self):
-        """Return unexpired warnings without performing network or disk I/O."""
+        """Return active NWS events without performing network or disk I/O."""
         now = time.time()
         enabled = self.enabled()
         events = []
@@ -190,7 +191,10 @@ class WeatherAlertService:
             categories = event.get("category") or []
             if event.get("messageType") == "Cancel":
                 active.discard(key)
-            elif (name.endswith(" warning") or name.endswith(" watch")) and (not categories or "Met" in categories or "Geo" in categories):
+            elif (
+                (name.endswith((" warning", " watch")) or name in THERMAL_ADVISORIES)
+                and (not categories or "Met" in categories or "Geo" in categories)
+            ):
                 active.add(key)
         # Keep receipts well beyond alert expiry, without unbounded growth.
         records = {key: value for key, value in records.items()

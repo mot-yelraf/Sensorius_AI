@@ -41,6 +41,10 @@ Universal Weather Node ingest:
   can be selected. Pair and manage the radio sensors in the node's **Mine** list.
 - Displays `UWN-` followed by the last six characters of `internalId`, or the
   complete ID if shorter. The full ID remains in the station configuration.
+- Shows a battery icon beside the dashboard connection indicator for radio
+  sensors that report `batteryOk`. It uses the individual sensor's flag for
+  green (OK) or red (LOW) and shows gray (UNKNOWN) when its status is unavailable
+  or stale. The flag is runtime metadata.
 - Converts incoming units to Celsius and Fahrenheit, hPa, mph, and inches as
   appropriate. Missing and stale groups are excluded from new measurements.
   Sensorius derives interval `Rain` from each sensor's UWN rain counter and

@@ -200,7 +200,7 @@ Advanced rules can express:
 - Timer windows through `duration_min`, `period_min`, and legacy `freq_hours`.
 - Calendar events for filtered biodynamic transitions and the eight lunar phases.
 - Calendar Stage Date Range conditions for date-bounded rules.
-- **Severe Weather**: active NWS weather warnings and watches at the Astral location.
+- **Severe Weather**: active NWS warnings, watches, Frost Advisories, and Heat Advisories at the Astral location.
 - **System Status**: low disk space, failed database writes, sensor offline, or lost MQTT liveness.
 - Multi-action rules.
 - Email Notify actors with a per-action recipient when email is enabled.
@@ -525,8 +525,8 @@ requires **US · National Weather Service** as the forecast provider. Sensorius
 validates the Astral coordinates with the NWS point service and a US state or
 territory before polling the location-filtered active-alert feed once per minute.
 MET Norway, Open-Meteo, Disabled, and unsupported locations cannot trigger it.
-Actual weather/geophysical warnings and watches qualify; test messages,
-advisories, statements, future-effective and expired messages do not.
+Actual weather and geophysical warnings and watches qualify, along with Frost
+Advisories and Heat Advisories. An event must be effective and unexpired.
 
 The condition can be combined with other conditions using the existing AND/OR
 groups and can target any existing actor. Each automation/actor runs at most

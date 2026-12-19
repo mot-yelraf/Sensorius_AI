@@ -3177,6 +3177,11 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             return None
 
         ing = services.mqtt_ingest
+        uwn_status = (
+            services.uwn_service.status()
+            if services.uwn_service and any(sid.lower().startswith("uwn-") for sid in available)
+            else {}
+        )
 
         def _host_base_from_sid(sid: str) -> str | None:
             """
@@ -3229,10 +3234,9 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 pass
 
             try:
-                current_settings = saiSettings(apply_live=False)
                 if sid_text.lower().startswith("uwn-"):
-                    service = services.uwn_service
-                    return "online" if service and sid_text.lower() in service.status()["reporting_ids"] else "offline"
+                    return "online" if sid_text.lower() in uwn_status.get("reporting_ids", ()) else "offline"
+                current_settings = saiSettings(apply_live=False)
                 if sid_text.lower().startswith(("acurite-", "davis-", "oregon-")):
                     service = getattr(services, sid_text.split("-", 1)[0] + "_service", None)
                     snapshot = service.status() if service else {}
@@ -3283,7 +3287,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
 
             return "unknown"
 
-        battery_statuses = {}
+        uwn_batteries = uwn_status.get("battery_statuses", {})
+        battery_statuses = {sid: uwn_batteries[sid.lower()] for sid in available if sid.lower() in uwn_batteries}
         for sid in available:
             if sid.startswith("ecowitt-"):
                 battery_statuses[sid] = ecowitt_sensor_health(services.data_logger, sid)["battery_status"]

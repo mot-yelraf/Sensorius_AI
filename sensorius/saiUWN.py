@@ -27,6 +27,7 @@ _MAX_POLL_INTERVAL_SEC = 3600
 _MAX_SENSORS = 64
 _STALE_SECONDS = 300
 _INFO_REFRESH_SEC = 300
+_NETWORK_PROTOCOLS = frozenset({"mqtt", "rest", "ttn"})
 _STALE_FIELDS = {
     "temp": ("temp",), "humidity": ("humidityPct",), "pressure": ("pressure",),
     "wind": ("windSpeed", "windGust", "windDirDeg"), "rain": ("rainTotal", "rainToday"),
@@ -90,6 +91,7 @@ class UniversalWeatherNodeIngest:
         self._state = "waiting"
         self._message = "Waiting for UWN weather data."
         self._reporting_ids: set[str] = set()
+        self._battery_reports: dict[str, tuple[str, float]] = {}
         self._last_sample: dict[str, datetime] = {}
         self._last_metrics: dict[str, set[str]] = {}
         self._rain_checkpoints: dict[str, tuple | None] = {}
@@ -110,12 +112,22 @@ class UniversalWeatherNodeIngest:
     def status(self) -> dict:
         """Return saved selections and current reporting state without contacting the node."""
         enabled, url, identities, interval = self._config()
+        reporting_ids = self._reporting_ids if enabled and url == self._node_url else set()
+        now = time.monotonic()
+        battery_statuses = {}
+        if url == self._node_url:
+            battery_reports = self._battery_reports
+            for identity in identities:
+                if identity in battery_reports:
+                    battery, expires = battery_reports[identity]
+                    sid = _sensor_id(identity)
+                    battery_statuses[sid] = battery if sid in reporting_ids and now < expires else "UNKNOWN"
         return {
             "enabled": enabled, "node_url": url, "selected_ids": list(identities),
             "poll_interval_sec": interval,
             "state": self._state if enabled else "disabled",
             "message": self._message if enabled else "UWN polling is disabled.",
-            "reporting_ids": sorted(self._reporting_ids) if enabled else [],
+            "reporting_ids": sorted(reporting_ids), "battery_statuses": battery_statuses,
         }
 
     @staticmethod
@@ -280,17 +292,32 @@ class UniversalWeatherNodeIngest:
                 self._reporting_ids.clear()
                 return 30
             node = UniversalWeatherNodeClient(client, normalize_node_url(url))
+            if url != self._node_url:
+                self._battery_reports = {}
             if url != self._node_url or self._node_info is None or time.monotonic() - self._info_fetched_at >= _INFO_REFRESH_SEC:
                 self._node_info = await node.info()
                 self._info_fetched_at = time.monotonic()
                 self._node_url = url
             data = await node.data()
             received = datetime.now(timezone.utc)
+            received_monotonic = time.monotonic()
             radios = _radio_sensors(data)
             reporting = set()
+            battery_reports = {}
             for identity in identities:
-                if identity in radios and await self._write_sensor(identity, radios[identity], self._node_info["units"], received):
-                    reporting.add(_sensor_id(identity))
+                sensor = radios.get(identity, {})
+                protocol = str(sensor.get("protocol") or "").lower()
+                battery_ok = sensor.get("batteryOk")
+                if protocol not in _NETWORK_PROTOCOLS and (type(battery_ok) is bool or identity in self._battery_reports):
+                    battery_reports[identity] = ("UNKNOWN", 0.0)
+                if not sensor or not await self._write_sensor(identity, sensor, self._node_info["units"], received):
+                    continue
+                reporting.add(_sensor_id(identity))
+                if identity in battery_reports and type(battery_ok) is bool:
+                    battery_reports[identity] = (
+                        "OK" if battery_ok else "LOW", received_monotonic + _STALE_SECONDS - sensor["ageSec"],
+                    )
+            self._battery_reports = battery_reports
             self._reporting_ids = reporting
             self._state = "online" if reporting else "waiting"
             self._message = "Receiving UWN weather data." if reporting else "Waiting for selected UWN sensors to report."

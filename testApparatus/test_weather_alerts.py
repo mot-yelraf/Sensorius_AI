@@ -61,14 +61,22 @@ def ingest(service, *features):
     service.ingest({"type": "FeatureCollection", "features": list(features)})
 
 
-def test_event_updates_restarts_and_cancellation(service):
-    initial = feature()
+@pytest.mark.parametrize(("name", "severity"), [
+    ("Severe Thunderstorm Warning", "Severe"),
+    ("Frost Advisory", "Minor"),
+    ("Heat Advisory", "Moderate"),
+])
+def test_event_updates_restarts_and_cancellation(service, name, severity):
+    initial = feature(event=name, severity=severity)
     ingest(service, initial)
     event = service.snapshot()["events"][0]
+    assert event["event"] == name
+    assert event["severity"] == severity
     service.mark_triggered([event], "actor-a")
     restarted = WeatherAlertService(settings=service.settings, data_logger=service.data_logger)
     restarted._location = service._location
-    update = feature("event-2", messageType="Update", references=[{"identifier": "event-1"}])
+    update = feature("event-2", event=name, severity=severity, messageType="Update",
+                     references=[{"identifier": "event-1"}])
     ingest(restarted, update)
     assert restarted.snapshot()["active"]
     assert restarted.pending(restarted.snapshot()["events"], "actor-a") == []
@@ -77,7 +85,8 @@ def test_event_updates_restarts_and_cancellation(service):
     assert "Starts:" in restarted.snapshot()["message"]
     assert "Ends:" in restarted.snapshot()["message"]
     assert "2h 0m" in restarted.snapshot()["message"]
-    cancel = feature("event-3", messageType="Cancel", references=[{"identifier": "event-2"}])
+    cancel = feature("event-3", event=name, severity=severity, messageType="Cancel",
+                     references=[{"identifier": "event-2"}])
     ingest(restarted, cancel)
     assert not restarted.snapshot()["active"]
 
