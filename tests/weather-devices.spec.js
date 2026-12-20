@@ -14,7 +14,7 @@ for (const width of [1440, 390]) {
       saved = route.request().postDataJSON();
       return route.fulfill({ status: rejected ? 400 : 200, json: rejected
         ? { ok: false, error: 'Data retrieval interval must be 60–3600 seconds.' }
-        : { ok: true, enabled: true } });
+        : { ok: true, enabled: saved.enabled } });
     });
     await page.route('**/acurite/disable', route => route.fulfill({ json: { ok: true, enabled: false } }));
     await page.goto('/');
@@ -32,14 +32,18 @@ for (const width of [1440, 390]) {
     await modal.locator('#acurite-enabled').check();
     await modal.locator('#btn-acurite-save').click();
     await expect(modal.locator('#acurite-status')).toContainText('Console saved');
+    await expect(modal.locator('#acurite-summary-status')).toHaveText('Waiting for observations');
     expect(saved).toEqual({ enabled: true, model: '02032', usb_serial: 'console-123', poll_interval_sec: '300' });
     await modal.locator('#acurite-enabled').uncheck();
+    await expect(modal.locator('#acurite-summary-status')).toHaveText('Waiting for observations');
     await modal.locator('#btn-acurite-save').click();
     await expect(modal.locator('#acurite-status')).toContainText('historical readings retained');
+    await expect(modal.locator('#acurite-summary-status')).toHaveText('Disabled · history retained');
     expect(saved.enabled).toBe(false);
     rejected = true;
     await modal.locator('#btn-acurite-save').click();
     await expect(modal.locator('#acurite-status')).toContainText('60–3600');
+    await expect(modal.locator('#acurite-summary-status')).toHaveText('Disabled · history retained');
     await expect(modal.locator('#btn-acurite-save')).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath(`acurite-setup-${width}.png`), fullPage: true });
   });
@@ -51,6 +55,11 @@ for (const width of [1440, 390]) {
     await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
     const saved = {};
     let rejected = false;
+    await page.route('**/ecowitt/status', route => route.fulfill({ json: { enabled: true, observation_fresh: true } }));
+    await page.route('**/uwn/status', route => route.fulfill({ json: { enabled: true, reporting_ids: ['UWN-8FDA98'] } }));
+    await page.route('**/acurite/status', route => route.fulfill({ json: {
+      enabled: true, state: 'offline', connected: true, observation_fresh: false,
+    } }));
     for (const kind of ['davis', 'oregon']) {
       await page.route(`**/${kind}/status`, route => route.fulfill({ json: {
         enabled: false, state: 'disabled', port: '/dev/cu.usbserial-test', baud_rate: 19200,
@@ -69,7 +78,7 @@ for (const width of [1440, 390]) {
     await modal.getByRole('button', { name: 'Add Device', exact: true }).click();
     await expect(modal.locator('#pane-add > .integrations-list > details > summary')).toHaveText(['Nodus Device', 'Weather Station']);
     const weather = modal.locator('#add-weather-section');
-    await expect(weather.locator('.integration-block > summary')).toHaveText([
+    await expect(weather.locator('[data-mobile-title]')).toHaveText([
       'Ecowitt Gateway', 'Universal Weather Node', 'AcuRite USB Console', 'Davis Vue USB Console', 'Oregon Scientific USB Console',
     ]);
     if (width < 700) {
@@ -79,8 +88,30 @@ for (const width of [1440, 390]) {
     }
     await expect(modal.locator('#add-davis-section > summary')).toBeHidden();
     await weather.locator(':scope > summary').click();
+    for (const [kind, status] of Object.entries({
+      ecowitt: 'Receiving fresh observations',
+      uwn: 'Receiving fresh observations',
+      acurite: 'Waiting for observations',
+      davis: 'Disabled · history retained',
+      oregon: 'Disabled · history retained',
+    })) {
+      const badge = modal.locator(`#${kind}-summary-status`);
+      await expect(badge).toBeVisible();
+      await expect(badge).toHaveText(status);
+      const section = modal.locator(`#add-${kind}-section`);
+      await expect(section).not.toHaveAttribute('open');
+      const bounds = await badge.boundingBox();
+      const rowBounds = await section.boundingBox();
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(rowBounds.x + rowBounds.width);
+    }
+    await page.screenshot({ path: testInfo.outputPath(`weather-station-status-${width}.png`) });
     for (const kind of ['davis', 'oregon']) {
       await modal.locator(`#add-${kind}-section > summary`).click();
+      if (width < 700) {
+        await expect(modal.locator('.mobile-settings-title')).toHaveText(
+          kind === 'davis' ? 'Davis Vue USB Console' : 'Oregon Scientific USB Console',
+        );
+      }
       if (kind === 'davis') {
         await modal.locator('#davis-port').fill('/dev/cu.usbserial-123');
         await modal.locator('#davis-baud-rate').selectOption('9600');
@@ -122,8 +153,12 @@ for (const enabled of [false, true]) {
   test(`Weather Station checkboxes restore saved enabled=${enabled}`, async ({ page }) => {
     await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
     for (const kind of ['ecowitt', 'acurite', 'davis', 'oregon']) {
-      await page.route(`**/${kind}/status`, route => route.fulfill({ json: { enabled, inventory: [], ...(kind === 'davis' ? {port: '/dev/cu.usbserial-test'} : {}) } }));
+      await page.route(`**/${kind}/status`, route => route.fulfill({ json: {
+        enabled, inventory: [], ...(kind === 'davis' ? {port: '/dev/cu.usbserial-test'} : {}),
+        ...(kind === 'acurite' ? {state: 'offline', connected: false} : {}),
+      } }));
     }
+    await page.route('**/uwn/status', route => route.fulfill({ status: 503 }));
     let disabled = false;
     await page.route('**/ecowitt/disable', route => {
       disabled = true;
@@ -137,10 +172,13 @@ for (const enabled of [false, true]) {
       await expect(modal.locator(`#${kind}-enabled`)).toBeChecked({ checked: enabled });
     }
     await modal.locator('#add-weather-section > summary').click();
+    await expect(modal.locator('#uwn-summary-status')).toHaveText('Status unavailable');
+    await expect(modal.locator('#acurite-summary-status')).toHaveText(enabled ? 'Offline' : 'Disabled · history retained');
     await modal.locator('#add-ecowitt-section > summary').click();
     await modal.locator('#ecowitt-enabled').uncheck();
     await modal.locator('#btn-ecowitt-save').click();
     await expect.poll(() => disabled).toBe(true);
     await expect(modal.locator('#ecowitt-status')).toContainText('polling disabled');
+    await expect(modal.locator('#ecowitt-summary-status')).toHaveText('Disabled · history retained');
   });
 }

@@ -1306,7 +1306,12 @@ Use Add Device to onboard a factory-bootstrapped Nodus device or connect a
 weather station. The pane contains **Nodus Device** and **Weather Station**.
 Expand **Weather Station** for **Ecowitt Gateway**, **Universal Weather Node**, **AcuRite USB Console**,
 **Davis Vue USB Console**, and **Oregon Scientific USB Console**. Each station
-section expands and collapses independently. See [USB console support](weather_adapters.md#additional-usb-consoles)
+section expands and collapses independently.
+
+The header shows whether the station is receiving fresh observations, waiting for data,
+offline, or disabled. Disabling a station retains its historical readings.
+Sensorius updates the labels when you enter **Add Device** or save a station.
+See [USB console support](weather_adapters.md#additional-usb-consoles)
 for supported hardware and configuration.
 The descriptions below follow the same order.
 

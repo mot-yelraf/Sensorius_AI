@@ -154,6 +154,32 @@
 }
 #setupPiModal .integration-block[open] > summary::before { transform: rotate(90deg); }
 #setupPiModal .integration-block[open] > summary { border-bottom: 1px solid #d6dfd8; }
+#setupPiModal .weather-station-heading {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .3rem .65rem;
+  min-width: 0;
+}
+#setupPiModal .weather-station-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .2rem .5rem;
+  border: 1px solid #d6dfd8;
+  border-radius: 999px;
+  background: #f8fbf9;
+  color: #444;
+  font-size: .8rem;
+  font-weight: 600;
+}
+#setupPiModal .weather-station-status .integration-dot { flex: 0 0 .5rem; width: .5rem; height: .5rem; }
+#setupPiModal .weather-station-status[data-state="reporting"] .integration-dot { background: #2f9e44; }
+#setupPiModal .weather-station-status[data-state="offline"] .integration-dot { background: #b3212d; }
+#setupPiModal .weather-station-status[data-state="disabled"] .integration-dot,
+#setupPiModal .weather-station-status[data-state="unknown"] .integration-dot { background: #d6dfd8; }
 #setupPiModal .integration-block-content { padding: .85rem; }
 #setupPiModal .integration-block .pane-footer,
 #setupPiModal .advanced-section .pane-footer {
@@ -1856,8 +1882,19 @@
               <details class="integration-block" id="add-weather-section" data-runtime-section="add-weather">
                 <summary>Weather Station</summary>
                 <div class="integration-block-content integrations-list">
+              {% macro weather_station_summary(kind, title) %}
+                <summary>
+                  <span class="weather-station-heading">
+                    <span data-mobile-title>{{ title }}</span>
+                    <span class="weather-station-status" id="{{ kind }}-summary-status">
+                      <span class="integration-dot" aria-hidden="true"></span>
+                      <span>{{ tr('Checking status…') }}</span>
+                    </span>
+                  </span>
+                </summary>
+              {% endmacro %}
               <details class="integration-block" id="add-ecowitt-section" data-runtime-section="add-ecowitt">
-                <summary>Ecowitt Gateway</summary>
+                {{ weather_station_summary('ecowitt', tr('Ecowitt Gateway')) }}
                 <div class="integration-block-content">
                   <div class="field-grid-stack">
                     <div class="field-stack">
@@ -1897,7 +1934,7 @@
                 </div>
               </details>
               <details class="integration-block" id="add-uwn-section" data-runtime-section="add-uwn">
-                <summary>Universal Weather Node</summary>
+                {{ weather_station_summary('uwn', tr('Universal Weather Node')) }}
                 <div class="integration-block-content">
                   <div id="uwn-setup-grid" class="field-grid-stack">
                     <div class="field-stack">
@@ -1947,7 +1984,7 @@
                 </div>
               </details>
               <details class="integration-block" id="add-acurite-section" data-runtime-section="add-acurite">
-                <summary>AcuRite USB Console</summary>
+                {{ weather_station_summary('acurite', tr('AcuRite USB Console')) }}
                 <div class="integration-block-content">
                   <div class="field-grid-stack">
                     <div class="field-stack">
@@ -1983,7 +2020,7 @@
                 </div>
               </details>
               <details class="integration-block" id="add-davis-section" data-runtime-section="add-davis">
-                <summary>Davis Vue USB Console</summary>
+                {{ weather_station_summary('davis', tr('Davis Vue USB Console')) }}
                 <div class="integration-block-content">
                   <div class="field-grid-stack">
                     <div class="field-stack"><label for="davis-port">USB datalogger serial port</label><input id="davis-port" type="text" maxlength="256" placeholder="/dev/cu.usbserial-123 or COM3" autocomplete="off"></div>
@@ -2003,7 +2040,7 @@
                 </div>
               </details>
               <details class="integration-block" id="add-oregon-section" data-runtime-section="add-oregon">
-                <summary>Oregon Scientific USB Console</summary>
+                {{ weather_station_summary('oregon', tr('Oregon Scientific USB Console')) }}
                 <div class="integration-block-content">
                   <div class="field-grid-stack">
                     <div class="field-stack"><label for="oregon-model">{{ tr('Console model') }}</label><select id="oregon-model"><option>WMR100</option><option>WMR100N</option><option>WMR88</option><option>WMR88A</option><option>WMR180</option><option>WMR180A</option><option>WMRS200</option></select></div>
@@ -2720,6 +2757,7 @@
       startAddScan();
       hydrateEcowittFromData();
       loadEcowittStatus();
+      runUwnAction(null, "", loadUwnStatus);
       loadAcuriteStatus();
       loadUsbWeatherStatus("davis");
       loadUsbWeatherStatus("oregon");
@@ -3672,6 +3710,29 @@
     }
   }
 
+  function renderWeatherStationStatus(kind, data) {
+    const status = document.getElementById(`${kind}-summary-status`);
+    let state = "unknown";
+    let label = {{ tr("Status unavailable") | tojson }};
+    if (data?.enabled === false) {
+      state = "disabled";
+      label = {{ tr("Disabled · history retained") | tojson }};
+    } else if (data?.enabled === true) {
+      if (data.observation_fresh === true || data.reporting_ids?.length > 0) {
+        state = "reporting";
+        label = {{ tr("Receiving fresh observations") | tojson }};
+      } else if (data.state === "offline" && data.connected !== true) {
+        state = "offline";
+        label = {{ tr("Offline") | tojson }};
+      } else {
+        state = "waiting";
+        label = {{ tr("Waiting for observations") | tojson }};
+      }
+    }
+    status.dataset.state = state;
+    status.lastElementChild.textContent = label;
+  }
+
   const usbConsoleBusy = new Set();
 
   function updateUsbConsoleControls(kind) {
@@ -3744,8 +3805,10 @@
       }
       document.getElementById(`${kind}-enabled`).checked = data.enabled === true;
       updateUsbConsoleControls(kind);
+      renderWeatherStationStatus(kind, data);
       setStatus(`${kind}-status`, [data.label, data.state, data.last_error].filter(Boolean).join(" | "));
     } catch (e) {
+      renderWeatherStationStatus(kind);
       setStatus(`${kind}-status`, e.message || "Unable to load console status.");
     }
   }
@@ -3764,6 +3827,7 @@
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) throw new Error(data.error || "Unable to save console settings.");
+      renderWeatherStationStatus(kind, { enabled, ...data });
       setStatus(`${kind}-status`, !enabled ? "Acquisition disabled; historical readings retained." : "Console saved. Waiting for live weather reports.");
     } catch (e) {
       setStatus(`${kind}-status`, e.message || "Unable to save console settings.");
@@ -3788,8 +3852,10 @@
       document.getElementById("acurite-poll-interval").value = data.poll_interval_sec || 60;
       document.getElementById("acurite-enabled").checked = data.enabled === true;
       updateUsbConsoleControls("acurite");
+      renderWeatherStationStatus("acurite", data);
       setStatus("acurite-status", [data.label, data.state, data.last_error].filter(Boolean).join(" | "));
     } catch (e) {
+      renderWeatherStationStatus("acurite");
       setStatus("acurite-status", e.message || "Unable to load AcuRite status.");
     }
   }
@@ -3808,6 +3874,7 @@
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) throw new Error(data.error || "Unable to save AcuRite settings.");
+      renderWeatherStationStatus("acurite", { enabled, ...data });
       setStatus("acurite-status", !enabled
         ? "AcuRite acquisition disabled; historical readings retained."
         : "Console saved. Waiting for USB reports; initial weather fields can take up to two minutes.");
@@ -3865,17 +3932,25 @@
   }
 
   async function loadUwnStatus() {
-    const response = await fetch("/uwn/status", { cache: "no-store" });
-    if (!response.ok) throw new Error("Unable to load UWN settings.");
-    const data = await response.json();
-    uwnUrl.value = data.node_url || "";
-    if (Number.isInteger(data.poll_interval_sec)) uwnPollInterval.value = data.poll_interval_sec;
-    uwnEnabled.checked = data.enabled === true;
-    const ids = data.selected_ids || [];
-    if (ids.length) renderUwnSensors(savedUwnSensors(ids), ids);
-    uwnInventoryUrl = uwnUrl.value;
-    uwnLoaded = true;
-    return data.message;
+    try {
+      const response = await fetch("/uwn/status", { cache: "no-store" });
+      if (!response.ok) throw new Error("Unable to load UWN settings.");
+      const data = await response.json();
+      renderWeatherStationStatus("uwn", data);
+      if (!uwnLoaded) {
+        uwnUrl.value = data.node_url || "";
+        if (Number.isInteger(data.poll_interval_sec)) uwnPollInterval.value = data.poll_interval_sec;
+        uwnEnabled.checked = data.enabled === true;
+        const ids = data.selected_ids || [];
+        if (ids.length) renderUwnSensors(savedUwnSensors(ids), ids);
+        uwnInventoryUrl = uwnUrl.value;
+        uwnLoaded = true;
+      }
+      return data.message;
+    } catch (error) {
+      renderWeatherStationStatus("uwn");
+      throw error;
+    }
   }
 
   async function runUwnAction(action, busyLabel, worker) {
@@ -3937,6 +4012,7 @@
       node_url: url, enabled: uwnEnabled.checked, selected_ids: selectedUwnSensors(),
       poll_interval_sec: uwnPollInterval.valueAsNumber,
     });
+    renderWeatherStationStatus("uwn", data);
     return data.enabled ? "UWN sensors saved. Waiting for weather data." : data.message;
   }));
   document.getElementById("btn-uwn-configure")?.addEventListener("click", () => runUwnAction("configure", "Applying...", async () => {
@@ -4015,11 +4091,13 @@
       const plugInterval = document.getElementById("ecowitt-smart-plug-interval");
       if (plugInterval && data.smart_plug_interval_sec) plugInterval.value = data.smart_plug_interval_sec;
       document.getElementById("ecowitt-enabled").checked = data.enabled === true;
+      renderWeatherStationStatus("ecowitt", data);
       const parts = [data.label || "Ecowitt state unknown"];
       if (data.last_accepted_reading) parts.push("Latest reading: " + data.last_accepted_reading);
       if (data.last_error) parts.push(data.last_error);
       setStatus("ecowitt-status", parts.join(" | "));
     } catch (e) {
+      renderWeatherStationStatus("ecowitt");
       setStatus("ecowitt-status", "Failed to load Ecowitt status.");
     }
   }
@@ -4069,6 +4147,7 @@
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error || "Failed to save Ecowitt gateway.");
+      renderWeatherStationStatus("ecowitt", { enabled });
       if (!enabled) {
         setStatus("ecowitt-status", "Ecowitt polling disabled; settings and historical readings retained.");
         showSettingsToast("Ecowitt polling disabled", "ok");

@@ -30,6 +30,7 @@ const devices = [
 ];
 const ecowitt = {
   gateway_url: 'http://192.0.2.40', gateway_model: 'GW1200', label: 'Receiving Ecowitt weather data',
+  enabled: true, observation_fresh: true,
   inventory: [{id: 'DEMO-ARRAY', name: 'Temperature, Humidity, Solar, Wind & Rain', family: 'WH69', reporting: true}],
   smart_plugs: [{id: 1001, online: true, state: false}], poll_interval_sec: 60,
   smart_plug_interval_sec: 30, live_metric_count: 9, last_accepted_reading: '2026-10-14T11:59:55+00:00',
@@ -39,6 +40,10 @@ const payloads = {
     archive_folder_path: '/mnt/cloud/Sensorius', db_retention_days: 90},
   '/advanced/database/status': {database_size: '2.4 GiB', disk_free: '182.1 GiB'},
   '/ecowitt/status': ecowitt,
+  '/uwn/status': {enabled: false},
+  '/acurite/status': {enabled: false},
+  '/davis/status': {enabled: false},
+  '/oregon/status': {enabled: false},
   '/api/nodus-ota/devices': {ok: true, devices},
   '/api/nodus-ota/jobs': {ok: true, jobs: []},
   '/device-locations': [
@@ -307,7 +312,10 @@ try {
     if (section) {
       await modal.locator('details').evaluateAll(details => details.forEach(detail => { detail.open = false; }));
       await modal.locator('details').evaluateAll((details, label) => {
-        const target = details.find(detail => detail.querySelector(':scope > summary')?.textContent.trim() === label);
+        const target = details.find(detail => {
+          const summary = detail.querySelector(':scope > summary');
+          return (summary?.querySelector('[data-mobile-title]') || summary)?.textContent.trim() === label;
+        });
         if (!target) throw new Error('Documentation section not found');
         for (let ancestor = target.parentElement.closest('details'); ancestor; ancestor = ancestor.parentElement.closest('details')) ancestor.open = true;
       }, section);
