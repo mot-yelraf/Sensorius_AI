@@ -54,7 +54,7 @@ window.initMobileSettings = function initMobileSettings(root) {
   menu.classList.add("mobile-settings-menu");
   content.classList.add("mobile-settings-content");
   [...menu.querySelectorAll("button"), ...content.querySelectorAll("details:not([data-mobile-inline]) > summary")].forEach((item) => {
-    item.dataset.mobileLabel = item.textContent.trim();
+    item.dataset.mobileLabel = (item.querySelector("[data-mobile-title]") || item).textContent.trim();
     const chevron = document.createElement("span");
     chevron.className = "mobile-settings-chevron";
     chevron.setAttribute("aria-hidden", "true");

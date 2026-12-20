@@ -198,7 +198,7 @@ def test_add_device_ui_selects_discovered_ap_and_reloads_dashboard_after_success
     assert '<details class="integration-block" id="add-nodus-section" data-runtime-section="add-nodus">' in text
     assert '<summary>Nodus Device</summary>' in text
     assert '<details class="integration-block" id="add-ecowitt-section" data-runtime-section="add-ecowitt">' in text
-    assert '<summary>Ecowitt Gateway</summary>' in text
+    assert "weather_station_summary('ecowitt', tr('Ecowitt Gateway'))" in text
     assert 'id="ecowitt-gateway-url" name="ecowitt_gateway_url"' in text
     assert 'id="ecowitt-polling-interval" name="ecowitt_polling_interval"' in text
     assert 'fd.set("target_ap", selectedSetupNetwork)' in text

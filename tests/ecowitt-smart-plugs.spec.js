@@ -27,7 +27,7 @@ test('GW1200 discovery separates sensors and plugs and saves query interval', as
   const modal = page.locator('#setupPiModal');
   await modal.getByRole('button', { name: 'Add Device', exact: true }).click();
   await modal.locator('#add-weather-section > summary').click();
-  await modal.locator('summary').filter({ hasText: /^Ecowitt Gateway$/ }).click();
+  await modal.locator('#add-ecowitt-section > summary').click();
   await expect(modal.locator('#ecowitt-enabled')).toBeChecked();
   await modal.getByRole('button', { name: 'Find Devices', exact: true }).click();
   await expect(modal.getByText('Discovered GW Sensors', { exact: true })).toBeVisible();
