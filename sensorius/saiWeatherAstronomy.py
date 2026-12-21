@@ -354,6 +354,24 @@ def _next_season_event(observed_at: datetime, tzinfo: ZoneInfo) -> dict[str, str
         return {"label": "Seasonal event unavailable", "date": "—", "at": ""}
 
 
+def _next_equilux(local: datetime, location: LocationInfo) -> dict[str, str] | None:
+    from .biodynamic_calendar import BiodynamicConfig
+    from .saiSeasonCalendar import equilux_schedule
+
+    config = BiodynamicConfig(location.latitude, location.longitude, location.timezone)
+    today = local.date()
+    for year in (today.year, today.year + 1):
+        for event in equilux_schedule(year, config):
+            day = datetime.fromisoformat(event["transition_at"]).date()
+            if day >= today:
+                return {
+                    "label": event["name"],
+                    "date": f"{day.strftime('%b')} {day.day}, {day.year}",
+                    "at": day.isoformat(),
+                }
+    return None
+
+
 def _apparent_radius_degrees(radius_km: float, distance_km: Any) -> Any:
     """Return an astronomical body's apparent angular radius in degrees."""
     import numpy
@@ -640,6 +658,7 @@ def astronomy_context(settings: Any, at: datetime | None = None) -> dict[str, An
             next_season_label=next_season["label"],
             next_season_date=next_season["date"],
             next_season_at=next_season["at"],
+            next_equilux=_next_equilux(local, location),
             next_eclipses=next_eclipses,
             eclipse_next_24h=_eclipse_in_next_24_hours(observed_at, next_eclipses),
             daylight_progress=daylight_progress,
@@ -686,6 +705,7 @@ def astronomy_context(settings: Any, at: datetime | None = None) -> dict[str, An
             next_season_label="Seasonal event unavailable",
             next_season_date="—",
             next_season_at="",
+            next_equilux=None,
             next_eclipses=[],
             eclipse_next_24h=None,
             daylight_progress=0,

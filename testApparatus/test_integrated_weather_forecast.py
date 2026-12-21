@@ -407,11 +407,27 @@ def test_sunlight_card_uses_ampm_times_and_current_polar_daylight():
     assert context["south_pole_daylight"] == "0h 00m"
     assert context["next_season_label"] == "September Equinox"
     assert context["next_season_date"] == "Sep 22, 2026"
+    assert context["next_equilux"] == {
+        "label": "Autumn Equilux", "date": "Sep 26, 2026", "at": "2026-09-26",
+    }
     assert 0 < len(context["next_eclipses"]) <= 3
     assert context["next_eclipses"][0]["kind"] == "Partial lunar eclipse"
     assert context["next_eclipses"][0]["date"] == "Aug 27, 2026"
     assert context["next_eclipses"][0]["starts_at"] < context["next_eclipses"][0]["ends_at"]
     assert context["eclipse_next_24h"] is None
+
+
+@pytest.mark.parametrize(("latitude", "longitude", "tz", "at", "expected"), [
+    (-33.87, 151.21, "Australia/Sydney", "2026-09-18T20:00:00+00:00",
+     {"label": "Spring Equilux", "date": "Sep 19, 2026", "at": "2026-09-19"}),
+    (-33.87, 151.21, "Australia/Sydney", "2026-12-29T00:00:00+00:00",
+     {"label": "Autumn Equilux", "date": "Mar 24, 2027", "at": "2027-03-24"}),
+    (0, 0, "UTC", "2026-08-19T18:00:00+00:00", None),
+])
+def test_caelus_equilux_follows_local_date_and_hemisphere(latitude, longitude, tz, at, expected):
+    settings = SimpleNamespace(latitude=latitude, longitude=longitude, timezone=tz, location_name="Test station")
+
+    assert astronomy_context(settings, datetime.fromisoformat(at))["next_equilux"] == expected
 
 
 def test_caelus_omits_local_sun_and_moon_events_without_an_astral_location(monkeypatch):
@@ -424,6 +440,7 @@ def test_caelus_omits_local_sun_and_moon_events_without_an_astral_location(monke
     assert astronomy["sunrise_display"] == "—"
     assert astronomy["moonrise_display"] == "—"
     assert astronomy["moon_altitude"] is None
+    assert astronomy["next_equilux"] is None
 
 
 def test_missing_twilight_does_not_blank_available_astronomy():

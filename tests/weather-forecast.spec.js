@@ -278,6 +278,33 @@ test('the full-width Windy map reloads and Caelus headings use the station-local
   await expect(sunMoonHeading).toHaveText('Sun & Moon - September 10');
 });
 
+test('Caelus renders the equinox and local equilux and updates the equilux row', async ({ page }) => {
+  await page.route('https://embed.windy.com/**', route => route.abort());
+  let nextEquilux = { label: 'Spring Equilux', date: 'Sep 19, 2026', at: '2026-09-19' };
+  await page.route('**/api/weather-forecast-app/astronomy', route => route.fulfill({ json: {
+    updated_at: '2026-09-09T15:00:00Z',
+    next_season_label: 'September Equinox', next_season_date: 'Sep 23, 2026',
+    next_season_at: '2026-09-23T10:05:00+10:00', next_equilux: nextEquilux,
+  } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/weather-forecast?documentation=true');
+  const seasonal = page.getByRole('region', { name: 'Next seasonal event' });
+  const equilux = seasonal.locator('#nextEquilux');
+  await expect(seasonal.locator('#nextSeasonLabel')).toHaveText('September Equinox');
+  await expect(equilux).toBeVisible();
+  await expect(equilux.locator('strong')).toHaveText('Autumn Equilux');
+
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(equilux.locator('strong')).toHaveText('Spring Equilux');
+  await expect(equilux.locator('time')).toHaveText('Sep 19, 2026');
+  await expect(equilux.locator('time')).toHaveAttribute('datetime', '2026-09-19');
+  await expect(seasonal.locator('#nextSeasonDate')).toHaveText('Sep 23, 2026');
+
+  nextEquilux = null;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(equilux).toBeHidden();
+});
+
 test('Caelus draws a day and night chart with aligned event times', async ({ page }) => {
   const sun = [[0, -40], [360, 0], [720, 53], [1080, 0], [1440, -40]];
   const moon = [[0, 40], [250, 0], [720, -30], [1050, 0], [1440, 40]];

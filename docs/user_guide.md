@@ -2168,9 +2168,11 @@ hourly forecast. Sun & Moon shows the daylight duration in hours and minutes,
 for example **09h 47m of daylight**. The chart draws smooth Sun and Moon paths over a
 light upper half and a dark lower half. Sunrise, solar noon, and sunset
 appear above the chart, with moonrise and moonset below. Colored ticks mark
-each event on the time axis. The tile also shows the next seasonal event and
-up to three solar or lunar eclipses visible from the configured Astral
-location during the next twelve months. The Windy radar map spans the full
+each event on the time axis. **Next seasonal event** shows the next equinox or
+solstice and the next local spring or autumn equilux, when available. The
+equilux is the local date when sunrise-to-sunset daylight is closest to 12 hours.
+The tile also shows up to three solar or lunar eclipses visible from the
+configured Astral location during the next twelve months. The Windy radar map spans the full
 row below those panels. The display also provides
 theme-matched six-day details. It reuses the Sensorius forecast and does not
 maintain a separate settings file or readings database.
