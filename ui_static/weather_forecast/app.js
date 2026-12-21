@@ -557,6 +557,12 @@
       const nextSeasonDate = document.getElementById("nextSeasonDate");
       nextSeasonDate.textContent = moon.next_season_date ?? "—";
       nextSeasonDate.setAttribute("datetime", moon.next_season_at || "");
+      const equilux = moon.next_equilux;
+      document.getElementById("nextEquilux").hidden = !equilux;
+      document.getElementById("nextEquiluxLabel").textContent = equilux ? t(equilux.label) : "";
+      const nextEquiluxDate = document.getElementById("nextEquiluxDate");
+      nextEquiluxDate.textContent = equilux?.date ?? "";
+      nextEquiluxDate.dateTime = equilux?.at ?? "";
       const eclipseList = document.getElementById("nextEclipseList");
       eclipseList.replaceChildren();
       const eclipses = Array.isArray(moon.next_eclipses) ? moon.next_eclipses.slice(0, 3) : [];

@@ -132,6 +132,8 @@
         <section class="daylight-detail-section" aria-labelledby="nextSeasonHeading">
           <h3 id="nextSeasonHeading">{{ forecast_text('Next seasonal event') }}</h3>
           <p class="next-season-note"><strong id="nextSeasonLabel">{{ forecast_text(moon.get('next_season_label', '—')) }}</strong><time id="nextSeasonDate" datetime="{{ moon.get('next_season_at', '') }}">{{ moon.get('next_season_date', '—') }}</time></p>
+          {% set equilux = moon.get('next_equilux') %}
+          <p class="next-season-note" id="nextEquilux"{% if not equilux %} hidden{% endif %}><strong id="nextEquiluxLabel">{{ forecast_text(equilux.label) if equilux else '' }}</strong><time id="nextEquiluxDate" datetime="{{ equilux.at if equilux else '' }}">{{ equilux.date if equilux else '' }}</time></p>
         </section>
         <section class="daylight-detail-section eclipse-section" aria-labelledby="nextEclipseHeading">
           <h3 id="nextEclipseHeading">{{ forecast_text('Next eclipse for your location') }}</h3>

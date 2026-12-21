@@ -34,7 +34,9 @@ def _event(key: str, at: datetime, config, detail: str = "") -> dict:
     }
 
 
-def _equilux_events(year: int, config) -> list[dict]:
+@lru_cache(maxsize=6)
+def equilux_schedule(year: int, config) -> tuple[dict, ...]:
+    """Return the local equilux events for a year without using an ephemeris."""
     from astral import Observer
     from astral.sun import sunrise, sunset
 
@@ -66,7 +68,7 @@ def _equilux_events(year: int, config) -> list[dict]:
                 events.append(_event(key, best[1], config, detail))
         previous = current
         day += timedelta(days=1)
-    return events
+    return tuple(events)
 
 
 def season_schedule(year: int, config) -> tuple[dict, ...]:
@@ -95,7 +97,7 @@ def _season_schedule(year: int, config, ephemeris_available: bool) -> tuple[dict
                 day = 30
         at = datetime(year, month, day, tzinfo=tz)
         events.append(_event(key, at, config, "Traditional calendar observance at local midnight."))
-    events.extend(_equilux_events(year, config))
+    events.extend(equilux_schedule(year, config))
     runtime = get_skyfield_runtime_if_installed() if ephemeris_available else None
     if runtime is not None:
         _, ts, eph, _ = runtime
