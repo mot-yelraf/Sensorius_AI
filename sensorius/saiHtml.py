@@ -19,6 +19,7 @@ from .saiUtils import printDM, debug_enabled, html_escape, normalize_hostname_ba
 from .saiBiodynamics import get_biodynamic_payload, get_skyfield_runtime_if_installed
 from .sensor_modules.station_weewx import DEFAULT_SENSOR_ID as WEEWX_DEFAULT_SENSOR_ID, WEEWX_GAUGE_CONFIG
 from .sensor_modules.station_ecowitt import ECOWITT_GAUGE_CONFIG, ecowitt_gauge_config_for_metric
+from .saiWeatherStation import is_ecowitt_soil_sensor
 from .weather_adapters.metrics import ACURITE_GAUGE_CONFIG
 from .saiRainClimate import style_rain_gauges
 from .saiDisplayUnits import convert_display_value
@@ -58,6 +59,8 @@ GAUGE_SIZES = {
 def dashboard_sensor_label(sensor_id: str, *, weather_station: bool = False) -> str:
     """Shorten weather station UUIDs for display without changing canonical IDs."""
     label = str(sensor_id or "").upper()
+    if match := re.fullmatch(r"ECOWITT-([0-9A-F]{1,10})", label):
+        return f"Ecowitt-{match[1]}"
     match = re.fullmatch(r"(ECOWITT|ACURITE|DAVIS|OREGON)-([A-Z0-9]+)", label)
     if match:
         return f"{match[1]}-{match[2][-6:]}"
@@ -69,11 +72,12 @@ def dashboard_sensor_label(sensor_id: str, *, weather_station: bool = False) -> 
 
 
 def _dashboard_switch_label(switch_id: str) -> str:
-    """Shorten the gateway and plug suffixes in AC1100 dashboard headings."""
+    """Present the same Ecowitt device ID used in discovery."""
     match = re.fullmatch(r"ecowitt-(.+)-ac1100-([0-9a-f]{8})", switch_id, re.I)
     if match:
-        gateway, plug = match.groups()
-        return f"Ecowitt-{gateway[-6:]}-AC1100-{plug[-6:]}"
+        return f"Ecowitt-{int(match[2], 16)}"
+    if match := re.fullmatch(r"ecowitt-([0-9]{1,10})", switch_id, re.I):
+        return f"Ecowitt-{match[1]}"
     return switch_id.upper()
 
 
@@ -1994,7 +1998,8 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
             f"             border-radius:50%;vertical-align:middle;margin-right:6px;"
             f"             background:{_dot_color};border:1px solid #666;'></span>"
         )
-        if sid.startswith(("ecowitt-", "acurite-", "davis-", "oregon-", "weewx")) or sid in (battery_statuses or {}):
+        if ((sid.startswith(("ecowitt-", "acurite-", "davis-", "oregon-", "weewx"))
+             and not is_ecowitt_soil_sensor(sid)) or sid in (battery_statuses or {})):
             battery_status = (battery_statuses or {}).get(sid, "UNKNOWN")
             if battery_status not in {"OK", "LOW", "UNKNOWN"}:
                 battery_status = "UNKNOWN"

@@ -1,14 +1,22 @@
 import { test, expect } from '@playwright/test';
 
-const sid = 'ecowitt-aabbccddeeff-ac1100-000008d1';
+const sid = 'ecowitt-2257';
 const discovery = {
   gateway_url: 'http://gateway.test', gateway_model: 'GW1200A_V1.0.0',
-  inventory: [{ id: 'AB12', name: 'Weather array', reporting: true }],
+  inventory: [
+    { id: 'AB12', name: 'Weather array', reporting: true },
+    ...Array.from({ length: 5 }, (_, index) => ({
+      id: `BB${index}`, name: `Garden ${index}`, model: index === 0 ? 'WH51' : 'WH52',
+      channel: index + 1, reporting: index !== 4,
+    })),
+  ],
+  soil_sensor_ids: ['BB0', 'BB1', 'BB2', 'BB3'], soil_interval_sec: 1800,
   smart_plugs: [{ id: 2257, model: 2, online: true }, { id: 2258, model: 2, online: false }],
   live_metric_count: 9, poll_interval_sec: 300, smart_plug_interval_sec: 30,
 };
 
-test('GW1200 discovery separates sensors and plugs and saves query interval', async ({ page }, testInfo) => {
+for (const width of [1280, 390]) test(`GW1200 discovery selects soil probes and saves independent intervals at ${width}px`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 900 });
   await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
   await page.route('**/ecowitt/status', route => route.fulfill({ json: { ...discovery, enabled: true, label: 'Online' } }));
   await page.route('**/ecowitt/discover', route => route.fulfill({ json: discovery }));
@@ -20,7 +28,7 @@ test('GW1200 discovery separates sensors and plugs and saves query interval', as
   });
   await page.route('**/ecowitt/save', route => {
     saved = route.request().postDataJSON();
-    return route.fulfill({ json: { ...discovery, smart_plug_interval_sec: 15 } });
+    return route.fulfill({ json: { ...discovery, ...saved } });
   });
   await page.goto('/');
   await page.getByRole('link', { name: 'Open General Settings' }).click();
@@ -29,20 +37,65 @@ test('GW1200 discovery separates sensors and plugs and saves query interval', as
   await modal.locator('#add-weather-section > summary').click();
   await modal.locator('#add-ecowitt-section > summary').click();
   await expect(modal.locator('#ecowitt-enabled')).toBeChecked();
+  await expect(modal.locator('#ecowitt-sensors-section')).toHaveJSProperty('open', false);
+  await expect(modal.locator('#ecowitt-switches-section')).toHaveJSProperty('open', false);
   await modal.getByRole('button', { name: 'Find Devices', exact: true }).click();
-  await expect(modal.getByText('Discovered GW Sensors', { exact: true })).toBeVisible();
-  await expect(modal.getByText('Discovered GW Smart Plugs', { exact: true })).toBeVisible();
+  const sensorSummary = modal.getByText('Discovered GW Sensors', { exact: true });
+  const switchSummary = modal.getByText('Discovered Switches', { exact: true });
+  await expect(sensorSummary).toBeVisible();
+  await expect(switchSummary).toBeVisible();
+  await expect(sensorSummary).toHaveCSS('font-size', '14.4px');
+  expect(await sensorSummary.evaluate(element => getComputedStyle(element, '::before').display)).toBe('block');
+  const weatherList = modal.locator('#ecowitt-sensor-list');
+  const soilList = modal.locator('#ecowitt-soil-list');
+  await expect(weatherList.getByRole('listitem')).toHaveCount(1);
+  await expect(weatherList).toContainText('Weather array — Ecowitt-AB12');
+  await expect(soilList.getByRole('listitem')).toHaveCount(5);
+  await expect(soilList).toContainText('Ecowitt-BB1');
+  const layout = await modal.locator('#add-ecowitt-section').evaluate(section => {
+    const controls = id => section.querySelector(id).getBoundingClientRect();
+    const field = id => section.querySelector(id).closest('.field-stack').getBoundingClientRect();
+    return [
+      [controls('#ecowitt-gateway-url'), controls('#btn-ecowitt-find')],
+      [field('#ecowitt-sensor-list'), field('#ecowitt-polling-interval')],
+      [field('#ecowitt-soil-list'), field('#ecowitt-soil-interval')],
+      [controls('#ecowitt-smart-plug-list'), field('#ecowitt-smart-plug-interval')],
+      [controls('#ecowitt-status'), controls('#btn-ecowitt-save')],
+    ].map(([result, control]) => ({ right: result.right, controlX: control.x, controlY: control.y, y: result.y }));
+  });
+  for (const [index, row] of layout.entries()) {
+    if (index) expect(row.y).toBeGreaterThan(layout[index - 1].y);
+    if (width > 700) expect(row.controlX).toBeGreaterThan(row.right);
+    else expect(row.controlY).toBeGreaterThan(row.y);
+  }
+  await page.screenshot({ path: testInfo.outputPath('ecowitt-discovery.png'), fullPage: true });
+  await expect(modal.locator('#ecowitt-soil-limit')).toHaveText('4 of 4 soil sensors selected');
+  const fifthProbe = modal.getByRole('checkbox', { name: /WH52 · CH 5/ });
+  await expect(fifthProbe).toBeDisabled();
+  await modal.getByRole('checkbox', { name: /WH51 · CH 1/ }).uncheck();
+  await fifthProbe.check();
+  await expect(modal.locator('#ecowitt-soil-interval')).toHaveValue('1800');
+  await modal.locator('#ecowitt-soil-interval').fill('3600');
   await expect(modal.locator('#ecowitt-smart-plug-list [role="listitem"]')).toHaveCount(2);
   await expect(modal.locator('#ecowitt-smart-plug-list')).toContainText('2258 — offline');
+  await switchSummary.click();
+  await expect(modal.locator('#ecowitt-smart-plug-list')).toBeHidden();
+  await expect(weatherList).toBeVisible();
+  await expect(soilList).toBeVisible();
+  await switchSummary.click();
   await modal.locator('#ecowitt-smart-plug-interval').fill('15');
+  await sensorSummary.click();
+  await expect(weatherList).toBeHidden();
+  await expect(soilList).toBeHidden();
   await modal.getByRole('button', { name: 'Save Gateway', exact: true }).click();
   await expect.poll(() => saved?.smart_plug_interval_sec).toBe('15');
+  expect(saved.soil_interval_sec).toBe('3600');
+  expect(saved.soil_sensor_ids).toEqual(['BB1', 'BB2', 'BB3', 'BB4']);
   expect(saved.enabled).toBe(true);
   await modal.locator('#ecowitt-enabled').uncheck();
   await modal.getByRole('button', { name: 'Save Gateway', exact: true }).click();
   await expect.poll(() => disabled).toBe(true);
   await expect(modal.locator('#ecowitt-status')).toContainText('polling disabled');
-  await page.screenshot({ path: testInfo.outputPath('ecowitt-discovery.png'), fullPage: true });
 });
 
 test('AC1100 uses switch card, canonical toggle key, and event list', async ({ page }, testInfo) => {
@@ -63,7 +116,7 @@ test('AC1100 uses switch card, canonical toggle key, and event list', async ({ p
   const toggle = page.locator(`button[data-switch-id="${sid}"][data-switch-name="Plug"]`);
   await expect(toggle).toHaveText('Off');
   await expect(page.locator('.ecowitt-plug-status')).toHaveText('Online');
-  await expect(page.locator('.switch-device-title')).toHaveText('Ecowitt-ddeeff-AC1100-0008d1 Greenhouse');
+  await expect(page.locator('.switch-device-title')).toHaveText('Ecowitt-2257 Greenhouse');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-busy', 'true');
   await expect(toggle).toHaveText('Off');

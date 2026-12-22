@@ -28,7 +28,7 @@
 - [Edit Locations](#edit-locations-pane)
 - [Add Device](#add-device-pane)
   - [Nodus Device](#nodus-device)
-  - [Weather Station](#weather-station)
+  - [Wireless Devices](#weather-station)
     - [Ecowitt Gateway](#ecowitt-gateway)
     - [Universal Weather Node](#universal-weather-node)
     - [AcuRite USB Console](#acurite-usb-console)
@@ -1303,8 +1303,8 @@ use the new value.
 ### Add Device Pane
 
 Use Add Device to onboard a factory-bootstrapped Nodus device or connect a
-weather station. The pane contains **Nodus Device** and **Weather Station**.
-Expand **Weather Station** for **Ecowitt Gateway**, **Universal Weather Node**, **AcuRite USB Console**,
+weather station. The pane contains **Nodus Device** and **Wireless Devices**.
+Expand **Wireless Devices** for **Ecowitt Gateway**, **Universal Weather Node**, **AcuRite USB Console**,
 **Davis Vue USB Console**, and **Oregon Scientific USB Console**. Each station
 section expands and collapses independently.
 
@@ -1352,7 +1352,7 @@ SSH process, during this transition.
 
 ##### Nodus on macOS
 
-![Add Device pane on macOS with Weather Station expanded](<../assets/screenshots/system-settings-add-device-macos.png>)
+![Add Device pane on macOS with device setup expanded](<../assets/screenshots/system-settings-add-device-macos.png>)
 
 macOS requires administrator authorization when an application changes Wi-Fi
 networks programmatically and may request the administrator username and
@@ -1401,7 +1401,7 @@ without a manual browser refresh.
 
 <a id="weather-station"></a>
 
-#### Weather Station
+#### Wireless Devices
 
 The AcuRite, Davis Vue, and Oregon Scientific USB sections have a status message
 at the bottom left and **Test** / **Save** buttons on the right. Select **Enable**
@@ -1416,7 +1416,8 @@ a decoded console reply, while outdoor sensor freshness is reported separately.
 
 ![Add Device Ecowitt Gateway pane](<../assets/screenshots/system-settings-add-device-ecowitt.png>)
 
-Ecowitt Gateway fields and controls are arranged in two columns:
+Ecowitt Gateway pairs discovery results with their settings in two columns on
+wider screens. Narrow screens stack each pair.
 
 - **GW1100 / GW1200 / GW2000 / GW3000 URL**: the gateway base address, such as
   `http://192.168.1.100` or a local hostname. Do not include a path,
@@ -1424,18 +1425,38 @@ Ecowitt Gateway fields and controls are arranged in two columns:
 - **Find Devices**: queries the gateway's read-only version, network, sensor
   inventory, live-data, and rain-priority endpoints. Both inventory pages are
   checked; GW1200 gateways also return their registered AC1100 smart plugs.
-- **Discovered GW Sensors**: lists registered gateway sensors and whether
-  their data family is present in the current live response. All valid listed
-  sensors and supported additional channels are ingested.
-- **Data Retrieval Interval**: weather polling period from 60 through 3600 seconds.
-- **Discovered GW Smart Plugs**: lists all paired AC1100 plugs, including offline
-  plugs. AC1100 support in Sensorius requires a GW1200.
-- **Smart Plug Query Interval (seconds)**: independent status polling from 15
-  through 60 seconds, default 30. Weather polling keeps its own interval.
-- **Save Gateway**: revalidates the gateway, derives a stable Sensorius station
-  ID from its MAC address, creates station and plug settings, and enables polling.
-- **Disable**: stops polling without deleting station settings or historical
-  readings. It also prevents Sensorius plug commands while disabled.
+- **Discovered GW Sensors** has a weather row and a soil row. Each places
+  discovered devices beside its retrieval interval. Both intervals range from
+  60 through 3600 seconds. The soil interval defaults to 1800 seconds. Select up
+  to four WH51 or WH52 probes per gateway. On first discovery, Sensorius
+  preselects up to four probes in channel order.
+- **Discovered Switches** pairs the AC1100 list, including offline plugs, with
+  the shared **Switch Query Interval**. The interval ranges from 15 through 60
+  seconds and defaults to 30. AC1100 support requires a GW1200.
+- Select **Enable** and choose **Save Gateway** to revalidate the gateway, create
+  settings for the station, selected soil probes, and switches, and start polling.
+  Sensorius uses the ID reported by each Ecowitt device. For example, an outdoor
+  array with ID `12924` appears as `Ecowitt-12924`.
+- Clear **Enable** and choose **Save Gateway** to stop polling and block plug commands.
+
+Pair the soil probes with the Ecowitt gateway before choosing **Find Devices**.
+Each saved probe gets its own dashboard row and reading history. WH51 reports
+soil moisture. WH52 reports soil moisture, temperature, and electrical
+conductivity. Sensorius stores these as `Soil Moisture` (%), `Soil Temp_C` (°C),
+and `Soil EC` (mS/cm). WH52 identification requires gateway firmware that
+provides the `ch_ec` live-data block. If a probe is offline at discovery, its
+model can update once the gateway reports its measurements. Saving the probe
+selection starts new soil readings under the individual probe IDs. Historical
+soil channel readings remain in the weather station's history.
+[Ecowitt LAN live-data documentation](https://doctest.ecowitt.net/gw-http-api/live-data)
+
+On upgrade, Sensorius migrates known Ecowitt device settings, active database
+history, and saved automation and graph references. If a legacy weather station
+has no saved outdoor array ID, run **Find Devices** and **Save Gateway** once the
+array appears in discovery. A gateway supplying only gateway measurements keeps
+its gateway identity. Home Assistant discovery retains existing entity IDs and
+updates their state and command topics. Existing database backups and exported
+archives are snapshots of their original IDs.
 
 Configure the Ecowitt gateway on the same trusted LAN first. A DHCP reservation
 is recommended. For an Ambient Weather WS-2000 outdoor array, use a North
@@ -1454,8 +1475,7 @@ rain settings, MQTT, firmware, weather-service configuration, or gateway units.
 
 Pair each AC1100 with the GW1200 using Ecowitt first, then choose **Find Devices**
 and **Save Gateway**. Saved plugs appear in the normal dashboard switch cards.
-The card displays `Ecowitt-<gateway suffix>-AC1100-<plug suffix>` using the last
-six characters of each ID.
+The card uses the plug's discovery ID, for example `Ecowitt-2257`.
 
 Open the switch settings gear to set its location and channel label (default
 **Plug**). The normal toggle, event list, timers, and Advanced automations apply;
@@ -1511,7 +1531,7 @@ details before combining sensors on one node. [UWN wireless sensor compatibility
 
 1. In UWN, confirm that each sensor is reporting, then mark it **Mine**. This
    gives each sensor the stable `internalId` Sensorius uses during discovery.
-2. In Sensorius, open **General Settings → Add Device → Weather Station →
+2. In Sensorius, open **General Settings → Add Device → Wireless Devices →
    Universal Weather Node**. Enter the node's LAN URL, such as
    `http://weathernode.local`, and choose **Find UWN Sensors**.
 3. Select the sensors to import and set **Data Retrieval Interval**. Sensorius
@@ -1539,7 +1559,7 @@ remain available.
 
 ![Add Device AcuRite USB Console pane](<../assets/screenshots/system-settings-add-device-acurite.png>)
 
-Open **General Settings > Add Device > Weather Station > AcuRite USB Console**. Choose your console
+Open **General Settings > Add Device > Wireless Devices > AcuRite USB Console**. Choose your console
 family, optionally enter its USB serial, select the retrieval interval, select
 **Enable**, and choose **Save**. Supported profiles include 01536-RX/06056, 01025, 01035,
 01036/01092/06006, 01525 and 02032/02033/01093/06037. Select mode 4 on consoles
@@ -1564,7 +1584,7 @@ for setup, supported fields and physical-validation limitations.
 
 ##### Davis Vue USB Console
 
-Open **General Settings > Add Device > Weather Station > Davis Vue USB Console**.
+Open **General Settings > Add Device > Wireless Devices > Davis Vue USB Console**.
 Use a Vantage Vue console with a compatible USB serial datalogger and one Vue
 ISS transmitter. Enter the USB datalogger’s serial port, match the console baud
 rate, set the retrieval interval, and select **Enable** and **Save**. Enable is
@@ -1577,7 +1597,7 @@ readers. Outdoor readings appear after reception progress is verified.
 
 ##### Oregon Scientific USB Console
 
-Open **General Settings > Add Device > Weather Station > Oregon Scientific USB
+Open **General Settings > Add Device > Wireless Devices > Oregon Scientific USB
 Console**. Connect a supported WMR100-family console and close WeeWX or other
 USB readers. Select the console model, set the snapshot interval, and select
 **Enable** and **Save**. Leave the USB serial number blank for one

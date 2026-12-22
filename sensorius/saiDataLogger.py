@@ -29,6 +29,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from .saiMetricNames import convert_metric_value, metric_query_names, native_metric_name
 from .saiUtils import printDM, debug_enabled
+from .saiWeatherStation import is_ecowitt_soil_sensor
 import threading
 import os
 import shutil
@@ -1574,7 +1575,7 @@ class saiDataLogger:
             except (TypeError, ValueError, OverflowError):
                 printDM(f"Invalid rain checkpoint for {sensor_id}", location=MODULE)
                 return False
-        if str(sensor_id).lower().startswith("ecowitt-"):
+        if str(sensor_id).lower().startswith("ecowitt-") and not is_ecowitt_soil_sensor(sensor_id):
             raw_values = dict(values or {})
             # Missing gateway totals must clear old snapshots, including totals
             # derived by earlier releases. Historical records remain untouched.
@@ -3057,6 +3058,58 @@ class saiDataLogger:
             printDM(f"[prune_switch_identities] {sid} error: {e}", location=MODULE)
             return 0
         return removed
+
+    def migrate_ecowitt_devices(self, sensors: dict[str, str], switches: dict[str, str]) -> None:
+        """Move Ecowitt history and identities without changing timestamps or channels."""
+        if not sensors and not switches:
+            return
+        with self._writer_lock:
+            self._ensure_writer()
+            with self._writer_conn as conn:
+                for old, new in sensors.items():
+                    conn.execute("UPDATE readings SET sensor_id = ? WHERE sensor_id = ? COLLATE NOCASE", (new, old))
+                    conn.execute("UPDATE sensor_events SET sensor_id = ? WHERE sensor_id = ? COLLATE NOCASE", (new, old))
+                    prefix = f"ecowitt:{old}:"
+                    conn.execute(
+                        """INSERT INTO weather_rain_counters
+                           SELECT ?, CASE WHEN substr(source_id, 1, ?) = ? COLLATE NOCASE
+                               THEN ? || substr(source_id, ?) ELSE source_id END,
+                               counter, sampled_at, sample_epoch
+                           FROM weather_rain_counters WHERE sensor_id = ? COLLATE NOCASE
+                           ON CONFLICT(sensor_id) DO UPDATE SET source_id=excluded.source_id,
+                               counter=excluded.counter, sampled_at=excluded.sampled_at, sample_epoch=excluded.sample_epoch
+                           WHERE excluded.sample_epoch > weather_rain_counters.sample_epoch""",
+                        (new, len(prefix), prefix, f"ecowitt:{new}:", len(prefix) + 1, old),
+                    )
+                    conn.execute("DELETE FROM weather_rain_counters WHERE sensor_id = ? COLLATE NOCASE", (old,))
+
+                for old, new in switches.items():
+                    prefix = f"{old}::"
+                    conn.execute(
+                        """INSERT OR IGNORE INTO switch_ids (switch_key, switch_id, label, location)
+                           SELECT ? || substr(switch_key, ?), ?, label, location FROM switch_ids
+                           WHERE substr(switch_key, 1, ?) = ? COLLATE NOCASE""",
+                        (f"{new}::", len(prefix) + 1, new, len(prefix), prefix),
+                    )
+                    conn.execute("DELETE FROM switch_ids WHERE substr(switch_key, 1, ?) = ? COLLATE NOCASE",
+                                 (len(prefix), prefix))
+                    conn.execute("UPDATE switch_ids SET switch_id = ? WHERE switch_id = ? COLLATE NOCASE", (new, old))
+                    conn.execute("UPDATE sw_events SET switch_key = ? || substr(switch_key, ?) "
+                                 "WHERE substr(switch_key, 1, ?) = ? COLLATE NOCASE",
+                                 (f"{new}::", len(prefix) + 1, len(prefix), prefix))
+                    conn.execute("UPDATE sw_events SET sensor_id = ? WHERE sensor_id = ? COLLATE NOCASE",
+                                 (f"Switch_{new}", f"Switch_{old}"))
+                    conn.execute("UPDATE sw_events SET sensor_id = ? WHERE sensor_id = ? COLLATE NOCASE", (new, old))
+
+            for sid in {*sensors, *sensors.values()}:
+                self.sensor_values.pop(sid, None)
+                self.sensor_timestamps.pop(sid, None)
+                self.sensor_stats.pop(sid, None)
+                self.sensor_metric_names.pop(sid, None)
+                self._available_metrics_cache.pop(sid.casefold(), None)
+            self._available_sensors_cache = None
+            self._available_metrics_by_sensor_cache = None
+            self._switch_identities_cache = None
 
     def migrate_switch_keys(self, mapping: dict[str, str] | None) -> int:
         """

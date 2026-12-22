@@ -24,7 +24,7 @@ from starlette.background import BackgroundTask
 
 from .saiArchiveFolderPicker import folder_picker_available, local_dashboard
 from .saiEcowitt import ecowitt_sensor_health
-from .saiWeatherStation import station_health
+from .saiWeatherStation import is_ecowitt_soil_sensor, station_health
 from .saiServiceRestart import find_restart_service, restart_service
 from .saiRuntimeServices import RuntimeServices
 from .saiUtils import mdns_hostname, normalize_hostname_base, normalize_sensor_id, printDM
@@ -267,13 +267,14 @@ class DeviceStatistics:
         weather_health = (await asyncio.to_thread(station_health, data_logger, normalized_id)
                           if is_usb_console else {})
         weather_health = {**(await asyncio.to_thread(ecowitt_sensor_health, data_logger, normalized_id)), **weather_health}
-        has_reporting_uptime = is_usb_console or normalized_id.startswith("ecowitt-")
+        is_ecowitt = normalized_id.startswith("ecowitt-") and not is_ecowitt_soil_sensor(normalized_id)
+        has_reporting_uptime = is_usb_console or is_ecowitt
         uptime_start = weather_health.get("uptime_started_epoch") if has_reporting_uptime else last_offline_epoch
         uptime_label = _format_stats_duration(stats_now - float(uptime_start) if uptime_start is not None else None)
         if has_reporting_uptime and uptime_start is None:
             uptime_label = weather_health.get("uptime_empty_label", "Waiting for station data")
         return {
-            "is_ecowitt": normalized_id.startswith("ecowitt-"),
+            "is_ecowitt": is_ecowitt,
             "is_acurite": normalized_id.startswith("acurite-"),
             "is_usb_weather": normalized_id.startswith(("davis-", "oregon-")),
             **weather_health,

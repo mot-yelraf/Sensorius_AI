@@ -4,7 +4,9 @@ const { translate: tr, number: localeNumber, date: localeDate } = locale;
 const weatherStationLabels = Object.assign(Object.create(null), config.weatherStationLabels);
 
 function displaySensorId(sid) {
-  return weatherStationLabels[sid] || String(sid || '').toUpperCase();
+  const label = String(sid || '').toUpperCase();
+  const ecowittId = /^ECOWITT-([0-9A-F]{1,10})$/.exec(label);
+  return weatherStationLabels[sid] || (ecowittId ? `Ecowitt-${ecowittId[1]}` : label);
 }
 let pressureAltitude = config.pressureAltitude;
 let pressureSensorContext = config.pressureSensorContext;
@@ -4956,7 +4958,7 @@ function applySensorStatuses(data){
     const dot = document.getElementById(`${sid}_statusdot`);
     if (!dot) return;
     let icon = document.getElementById(`${sid}_battery`);
-    if (/^(ecowitt-|acurite-|davis-|oregon-|weewx)/.test(sid) || Object.hasOwn(data.battery_statuses || {}, sid)) {
+    if (/^(acurite-|davis-|oregon-|weewx)/.test(sid) || Object.hasOwn(data.battery_statuses || {}, sid)) {
       if (!icon) { icon = document.createElement('img'); icon.id = `${sid}_battery`; icon.className = 'sensor-battery-icon'; icon.width = 26; icon.height = 18; icon.style.cssText = 'vertical-align:middle;margin-right:6px'; dot.after(icon); }
       const raw = data.battery_statuses?.[sid];
       const battery = ['OK', 'LOW'].includes(raw) ? raw : 'UNKNOWN';

@@ -164,7 +164,7 @@ after the greater of 120 seconds or twice the configured interval without
 progress. Oregon samples expire individually after
 180 seconds. Indoor/pressure packets cannot refresh stale outdoor readings.
 
-Open **General Settings > Add Device > Weather Station**, then expand the console
+Open **General Settings > Add Device > Wireless Devices**, then expand the console
 section. Davis requires a local port, for example `/dev/ttyUSB0` on Linux/Pi,
 `/dev/cu.usbserial-123` on macOS, or `COM3` on Windows. Baud defaults to 19200.
 Davis Enable is unavailable while the port is blank; clearing it unchecks Enable

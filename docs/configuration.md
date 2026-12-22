@@ -278,8 +278,11 @@ UPDATE_PERIOD_SEC = 300
 ENABLED = false
 GATEWAY_URL = ""
 POLL_INTERVAL_SEC = 300
+SOIL_INTERVAL_SEC = 1800
+SOIL_SENSOR_IDS = []
 SMART_PLUG_INTERVAL_SEC = 30
 SMART_PLUGS_JSON = "[]"
+GATEWAY_ID = ""
 SENSOR_ID = ""
 INVENTORY_JSON = "[]"
 RAIN_SOURCE = ""
@@ -302,7 +305,7 @@ unit_system = "Imperial"
 of each selected sensor, and the Sensorius polling interval in seconds.
 The interval defaults to 60 and accepts whole numbers from 5 to 3600.
 Update the URL, sensor selections, and interval in
-**General Settings → Add Device → Weather Station → Universal Weather Node**.
+**General Settings → Add Device → Wireless Devices → Universal Weather Node**.
 The UWN admin password is not stored in TOML.
 
 `SensorNetwork.REMOVED_NODUS_IDS` is maintained by the Remove Device workflow.
@@ -332,13 +335,17 @@ Runtime notes:
   when available. If MQTT ingest is not running, the settings apply when MQTT
   ingest starts.
 - Ecowitt settings control weather polling from one GW1100, GW1200, or compatible
-  Ecowitt LAN gateway, plus AC1100 discovery and control on GW1200. `SENSOR_ID` is generated
-  from the gateway MAC during discovery; `INVENTORY_JSON` is an informational
+  Ecowitt LAN gateway, plus AC1100 discovery and control on GW1200. `SENSOR_ID` uses
+  the outdoor array's discovered radio ID. `GATEWAY_ID` records the gateway MAC
+  identity separately. `INVENTORY_JSON` is an informational
   snapshot of valid registered sensors. `RAIN_SOURCE` and `RAIN_RESET_HOUR` are
   discovered gateway metadata used to preserve rain-counter correctness.
+  `SOIL_SENSOR_IDS` holds up to four registered WH51/WH52 RF IDs. The probes
+  share `SOIL_INTERVAL_SEC` (60–3600 seconds, default 1800) and each keeps a
+  separate device ID based on the probe's RF ID.
   `SMART_PLUG_INTERVAL_SEC` independently controls AC1100 status queries (15–60
   seconds, default 30); `SMART_PLUGS_JSON` stores the last discovered plug list.
-  Disable stops both pollers and blocks plug commands. Enable/disable and interval
+  Disable stops weather, soil, and switch polling and blocks plug commands. Enable/disable and interval
   changes apply without a process restart. Saving discovery activates new plugs
   and their automation monitors immediately.
 - Home Assistant and farmOS secrets are obfuscated at rest by `sensorius.saiSettings`.
@@ -711,7 +718,7 @@ Missing offsets default to zero. Changes affect future stored snapshots. See
 
 ## Davis Vue and Oregon Scientific USB devices
 
-**General Settings > Add Device > Weather Station** saves each console through
+**General Settings > Add Device > Wireless Devices** saves each console through
 the system settings manager. Defaults keep both disabled on existing hubs:
 
 ```toml

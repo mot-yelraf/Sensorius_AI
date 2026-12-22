@@ -50,7 +50,7 @@ for (const width of [1440, 390]) {
 }
 
 for (const width of [1440, 390]) {
-  test(`Weather Station groups console setup and supports Davis and Oregon at ${width}px`, async ({ page }, testInfo) => {
+  test(`Wireless Devices groups console setup and supports Davis and Oregon at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
     const saved = {};
@@ -76,7 +76,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('link', { name: 'Open General Settings' }).click();
     const modal = page.locator('#setupPiModal');
     await modal.getByRole('button', { name: 'Add Device', exact: true }).click();
-    await expect(modal.locator('#pane-add > .integrations-list > details > summary')).toHaveText(['Nodus Device', 'Weather Station']);
+    await expect(modal.locator('#pane-add > .integrations-list > details > summary')).toHaveText(['Nodus Device', 'Wireless Devices']);
     const weather = modal.locator('#add-weather-section');
     await expect(weather.locator('[data-mobile-title]')).toHaveText([
       'Ecowitt Gateway', 'Universal Weather Node', 'AcuRite USB Console', 'Davis Vue USB Console', 'Oregon Scientific USB Console',
@@ -150,7 +150,7 @@ for (const width of [1440, 390]) {
 }
 
 for (const enabled of [false, true]) {
-  test(`Weather Station checkboxes restore saved enabled=${enabled}`, async ({ page }) => {
+  test(`Wireless Devices checkboxes restore saved enabled=${enabled}`, async ({ page }) => {
     await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
     for (const kind of ['ecowitt', 'acurite', 'davis', 'oregon']) {
       await page.route(`**/${kind}/status`, route => route.fulfill({ json: {

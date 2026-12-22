@@ -6,15 +6,32 @@ settings, SQLite, automation, Home Assistant and dashboard paths.
 
 from collections import OrderedDict
 import asyncio
+import re
 import threading
 import time
 from .saiSensorSettingsManager import SensorSettingsManager
+from .sensor_modules.station_ecowitt import LEGACY_SOIL_SENSOR_PREFIX
 
 
-def is_weather_station_sensor(sensor_id: str, weewx_sensor_id: str) -> bool:
+def is_ecowitt_soil_sensor(sensor_id: str, *, device: str | None = None) -> bool:
+    """Distinguish probes from weather arrays sharing the Ecowitt ID namespace."""
+    sid = str(sensor_id or "").strip().lower()
+    if sid.startswith(LEGACY_SOIL_SENSOR_PREFIX):
+        return True
+    if not re.fullmatch(r"ecowitt-[0-9a-f]{1,8}", sid):
+        return False
+    if device is None:
+        try:
+            device = SensorSettingsManager("sensor_settings").get_setting(sid, "Sensor.DEVICE", "")
+        except FileNotFoundError:
+            return False
+    return device == "ecowitt_soil"
+
+
+def is_weather_station_sensor(sensor_id: str, weewx_sensor_id: str, *, device: str | None = None) -> bool:
     """Recognize built-in station adapters and a custom WeeWX station ID."""
     normalized_id = str(sensor_id or "").strip().lower()
-    return bool(normalized_id) and (
+    return bool(normalized_id) and not is_ecowitt_soil_sensor(normalized_id, device=device) and (
         normalized_id.startswith(("ecowitt-", "acurite-", "davis-", "oregon-", "weewx", "uwn-"))
         or normalized_id == str(weewx_sensor_id or "").strip().lower()
     )

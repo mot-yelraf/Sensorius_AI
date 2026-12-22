@@ -16,6 +16,10 @@ from typing import Any
 DEFAULT_POLL_INTERVAL_SEC = 300
 MIN_POLL_INTERVAL_SEC = 60
 MAX_POLL_INTERVAL_SEC = 3600
+DEFAULT_SOIL_INTERVAL_SEC = 1800
+MAX_SOIL_SENSORS = 4
+LEGACY_SOIL_SENSOR_PREFIX = "soil-ecowitt-"
+SOIL_METRICS = ("Soil Moisture", "Soil Temp_C", "Soil EC")
 ECOWITT_DISPLAY_METRICS = [
     "Temperature_F",
     "Rel-Humidity",
@@ -281,6 +285,72 @@ def _parse_rain(items: Any, out: dict[str, float]) -> None:
 def _channel(item: dict[str, Any]) -> str:
     raw = str(item.get("channel", item.get("ch", "")) or "").strip()
     return raw if raw.isdigit() else ""
+
+
+def ecowitt_soil_inventory(inventory: list[dict], live: Any) -> tuple[list[dict], dict[str, dict]]:
+    """Match WH51 and WH52 readings to registered probe IDs by channel."""
+    live = live if isinstance(live, dict) else {}
+    channels = {}
+    for section, model in (("ch_soil", "WH51"), ("ch_ec", "WH52")):
+        rows = live.get(section)
+        for row in rows if isinstance(rows, list) else ():
+            if isinstance(row, dict) and (channel := _channel(row)):
+                channels[channel] = (model, row)
+
+    probes = {}
+    readings = {}
+    for sensor in inventory:
+        sensor_type = sensor.get("type", "")
+        code = int(sensor_type) if sensor_type.isascii() and sensor_type.isdecimal() and len(sensor_type) <= 2 else -1
+        if 14 <= code <= 21:
+            channel = str(code - 13)
+        elif 58 <= code <= 65:
+            channel = str(code - 49)
+        else:
+            continue
+        probe_id = sensor["id"]
+        if not re.fullmatch(r"[0-9A-F]{1,8}", probe_id):
+            continue
+        model, row = channels.get(channel, ("WH52" if sensor.get("family", "").lower() == "wh52" else "WH51", {}))
+        values = {}
+        moisture = _number(row.get("humidity"))
+        if moisture is not None and 0 <= moisture <= 100:
+            values[SOIL_METRICS[0]] = round(moisture, 2)
+        if model == "WH52":
+            raw_temp = row.get("temp")
+            temperature = _number(raw_temp)
+            if temperature is not None:
+                celsius = _temperature_c(temperature, _unit(row, raw_temp))
+                if celsius is not None:
+                    values[SOIL_METRICS[1]] = round(celsius, 2)
+            raw_ec = row.get("ec")
+            conductivity = _number(raw_ec)
+            if conductivity is not None and conductivity >= 0:
+                ec_text = str(raw_ec).strip().replace("µ", "u").replace("μ", "u")
+                ec_unit = "us/cm" if _NUMBER_RE.fullmatch(ec_text) else _unit({}, ec_text)
+                normalized = _conductivity_ms_cm(conductivity, ec_unit)
+                if normalized is not None:
+                    values[SOIL_METRICS[2]] = round(normalized, 3)
+        probes[probe_id] = {**sensor, "model": model, "channel": int(channel), "reporting": bool(values)}
+        if values:
+            readings[probe_id] = values
+    return sorted(probes.values(), key=lambda probe: probe["channel"]), readings
+
+
+def ecowitt_device_id(device_id: str | int) -> str:
+    """Form a storage ID from the gateway's RF ID or decimal switch ID."""
+    value = str(device_id or "").lower()
+    return f"ecowitt-{value}" if re.fullmatch(r"[0-9a-f]{1,10}", value) else ""
+
+
+def ecowitt_weather_id(inventory: list[dict]) -> str:
+    """Use the registered outdoor array ID in the gateway station identity."""
+    for sensor_type in ("48", "2", "0", "5", "1"):
+        for sensor in inventory:
+            if isinstance(sensor, dict) and str(sensor.get("type")) == sensor_type and sensor.get("registered") is not False:
+                if result := ecowitt_device_id(sensor.get("id")):
+                    return result
+    return ""
 
 
 def _parse_channel_arrays(payload: dict[str, Any], out: dict[str, float]) -> None:

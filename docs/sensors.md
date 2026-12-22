@@ -55,6 +55,13 @@ Universal Weather Node ingest:
 
 Ecowitt gateway ingest:
 
+WH51 and WH52 probes paired with a supported Ecowitt gateway appear as individual
+soil sensors. Select up to four per gateway. All selected probes share a retrieval
+interval of 60–3600 seconds, with a 1800-second default. WH51 reports moisture.
+WH52 also reports soil temperature and electrical conductivity through the
+gateway's `ch_ec` live data. A probe keeps its settings and history when moved
+to another channel on the same gateway.
+
 AC1100 smart plugs paired with a GW1200 use a separate local IoT API and appear
 as switches, with configurable labels and locations. Their 15–60 second status
 queries are independent of weather polling. Commands are followed by status
@@ -66,7 +73,7 @@ See the Ecowitt section in the [user guide](user_guide.md#ecowitt-gateway).
   support includes WH65/WS69-class traditional-rain arrays; the Ambient Weather
   WS-2000 outdoor array is sold as a WH65B and must use the same regional RF
   frequency as the gateway (915 MHz in North America).
-- Uses `ecowitt-<gateway_mac>` as one stable station identity and marks the
+- Uses `ecowitt-<outdoor_array_id>` as the station identity and marks the
   sensor settings as `TYPE = "station"`, `DEVICE = "ecowitt"`.
 - Normalizes temperature, humidity, pressure, wind, rain, solar/light, UV,
   lightning, gateway indoor, air-quality, and supported additional channel
@@ -335,7 +342,7 @@ Direct weather-station acquisition also supports Davis Vantage Vue with a USB
 serial datalogger and the Oregon Scientific WMR100 USB family (WMR100, WMR100N,
 WMR88/A, WMR180/A, WMRS200). They run independently alongside Ecowitt and AcuRite,
 without WeeWX or GPIO, on Raspberry Pi, Linux, macOS and Windows. Expand
-**General Settings > Add Device > Weather Station** to configure them. All four
+**General Settings > Add Device > Wireless Devices** to configure them. All four
 station types default to disabled. Set the **Enable** checkbox and save to apply
 the desired acquisition state. See
 [USB console support](weather_adapters.md#additional-usb-consoles) for exact

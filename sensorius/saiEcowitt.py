@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import json
+import re
 import subprocess
 import time
 from collections import OrderedDict
@@ -25,13 +26,20 @@ from .weather_adapters.observations import Observation, RainPolicy, ChannelCapab
 from .saiSensorSettingsManager import SensorSettingsManager
 from .saiWeatherStation import StationReportingHealth
 from .saiEcowittRecovery import request_in_fresh_process
+from .saiEcowittIdentity import EcowittIdentityConflict, migrate_ecowitt_device_ids
 from .saiUtils import debug_enabled, printDM
 from .sensor_modules.station_ecowitt import (
     DEFAULT_POLL_INTERVAL_SEC,
+    DEFAULT_SOIL_INTERVAL_SEC,
     ECOWITT_DISPLAY_METRICS,
     ECOWITT_DISPLAY_STYLES,
     MAX_POLL_INTERVAL_SEC,
+    MAX_SOIL_SENSORS,
     MIN_POLL_INTERVAL_SEC,
+    SOIL_METRICS,
+    ecowitt_soil_inventory,
+    ecowitt_device_id,
+    ecowitt_weather_id,
     normalize_ecowitt_livedata,
     gateway_family,
     normalize_sensor_inventory,
@@ -44,10 +52,13 @@ from .sensor_modules.station_ecowitt import (
 MODULE = "saiEcowitt"
 DEBUG = debug_enabled(MODULE)
 TASK_NAME = "Ecowitt Gateway Ingest"
+SOIL_TASK_NAME = "Ecowitt Soil Sensors"
 HEARTBEAT_INTERVAL_SEC = 20.0
 REQUEST_TIMEOUT_SEC = 5.0
 MAX_RESPONSE_BYTES = 512 * 1024
 RECOVERY_FAILURE_THRESHOLD = 3
+SOIL_INTERVAL_ERROR = "Soil sensor retrieval interval must be a whole number from 60 to 3600 seconds."
+SOIL_SELECTION_ERROR = "Select up to four distinct soil sensors discovered on this gateway."
 
 
 def gateway_ip_address(network: Any, base_url: str) -> str:
@@ -191,6 +202,31 @@ def ensure_ecowitt_sensor_settings(
     mgr.save(sensor_id, doc)
 
 
+def _ensure_soil_settings(sensor_id: str, probe: dict, manager: SensorSettingsManager) -> None:
+    try:
+        doc = manager.load(sensor_id)
+    except FileNotFoundError:
+        doc = OrderedDict()
+    sensor = doc.setdefault("Sensor", OrderedDict())
+    if sensor and sensor.get("DEVICE") != "ecowitt_soil":
+        raise EcowittError("Discovered Ecowitt devices have conflicting IDs.")
+    model = probe["model"]
+    prior_model = sensor.get("MODEL")
+    if prior_model == "WH52":
+        model = prior_model
+    if prior_model == model:
+        return
+    sensor.update(TYPE="station", DEVICE="ecowitt_soil", SENSOR_ID=sensor_id, MODEL=model)
+    sensor.setdefault("LOCATION", f"Soil CH{probe['channel']}")
+    display = doc.setdefault("Display", OrderedDict())
+    if not prior_model or (display.get("METRIC_1") == SOIL_METRICS[0] and not any(
+            display.get(f"METRIC_{i}") for i in range(2, 7))):
+        metrics = SOIL_METRICS if model == "WH52" else SOIL_METRICS[:1]
+        for index, metric in enumerate(metrics, 1):
+            display.setdefault(f"METRIC_{index}", metric)
+    manager.save(sensor_id, doc)
+
+
 class EcowittGatewayIngest:
     """Discover and poll one Ecowitt gateway through its local HTTP API."""
 
@@ -203,8 +239,10 @@ class EcowittGatewayIngest:
         self._last_reading_source = ""
         self.supervisor = supervisor
         self.switch_controllers = {}
+        self.identity_error = ""
         self.dashboard_broadcast: DashboardBroadcast | None = None
         self._request_lock = asyncio.Lock()
+        self.configuration_lock = asyncio.Lock()
         self._last_rain_day: float | None = None
         self._last_rain_timestamp: str = ""
         self._rain_sensor_id = ""
@@ -246,7 +284,7 @@ class EcowittGatewayIngest:
 
     @property
     def enabled(self) -> bool:
-        return bool(self.settings.get_setting("Ecowitt", "ENABLED", False, reload_if_changed=True))
+        return not self.identity_error and bool(self.settings.get_setting("Ecowitt", "ENABLED", False, reload_if_changed=True))
 
     @property
     def gateway_url(self) -> str:
@@ -257,6 +295,12 @@ class EcowittGatewayIngest:
         return str(self.settings.get_setting("Ecowitt", "SENSOR_ID", "", reload_if_changed=True) or "").strip()
 
     @property
+    def gateway_id(self) -> str:
+        """Return the gateway MAC identity independently of its outdoor array."""
+        stored = self.settings.get_setting("Ecowitt", "GATEWAY_ID", "", reload_if_changed=True)
+        return str(stored or self.sensor_id).strip()
+
+    @property
     def poll_interval_sec(self) -> float:
         try:
             value = float(self.settings.get_setting(
@@ -265,6 +309,42 @@ class EcowittGatewayIngest:
         except Exception:
             value = DEFAULT_POLL_INTERVAL_SEC
         return max(MIN_POLL_INTERVAL_SEC, min(MAX_POLL_INTERVAL_SEC, value))
+
+    @staticmethod
+    def _soil_interval(value: Any) -> int:
+        try:
+            interval = int(value)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise EcowittError(SOIL_INTERVAL_ERROR) from exc
+        if str(value).strip() != str(interval) or not MIN_POLL_INTERVAL_SEC <= interval <= MAX_POLL_INTERVAL_SEC:
+            raise EcowittError(SOIL_INTERVAL_ERROR)
+        return interval
+
+    @property
+    def soil_interval_sec(self) -> int:
+        """Return the shared interval for configured soil probes."""
+        try:
+            return self._soil_interval(self.settings.get_setting(
+                "Ecowitt", "SOIL_INTERVAL_SEC", DEFAULT_SOIL_INTERVAL_SEC, reload_if_changed=True))
+        except EcowittError:
+            return DEFAULT_SOIL_INTERVAL_SEC
+
+    @property
+    def soil_sensor_ids(self) -> list[str]:
+        """Return saved RF identities, scoped to the configured gateway."""
+        ids = self.settings.get_setting("Ecowitt", "SOIL_SENSOR_IDS", [], reload_if_changed=True)
+        if not isinstance(ids, list):
+            return []
+        valid_ids = (probe_id.upper() for probe_id in ids
+                     if isinstance(probe_id, str) and re.fullmatch(r"[0-9a-fA-F]{1,8}", probe_id))
+        return list(dict.fromkeys(valid_ids))[:MAX_SOIL_SENSORS]
+
+    def active_soil_sensor_ids(self) -> list[str]:
+        """Return dashboard IDs for the selected probes while polling is enabled."""
+        gateway_id = self.gateway_id
+        if not self.enabled or not re.fullmatch(r"ecowitt-[0-9a-f]{12}", gateway_id):
+            return []
+        return [ecowitt_device_id(probe_id) for probe_id in self.soil_sensor_ids]
 
     async def _get_json(self, client: httpx.AsyncClient, base_url: str, endpoint: str, **params) -> Any:
         # Forget failures from former gateway addresses instead of growing state.
@@ -334,27 +414,33 @@ class EcowittGatewayIngest:
         version_text = str(version.get("version", "") or "").strip()
         if platform_name and platform_name != "ecowitt":
             raise EcowittError("The device does not identify itself as an Ecowitt gateway.")
-        sensor_id = normalized_gateway_sensor_id(network.get("mac"))
+        gateway_id = normalized_gateway_sensor_id(network.get("mac"))
         inventory = normalize_sensor_inventory([page1, page2])
+        sensor_id = ecowitt_weather_id(inventory) or (self.sensor_id if gateway_id == self.gateway_id else gateway_id)
         self._record_health(inventory, network, base_url)
         source = rain_source_from_totals(rain_totals if isinstance(rain_totals, dict) else {})
         reset_hour = rain_reset_hour_from_totals(rain_totals if isinstance(rain_totals, dict) else {})
         self._rain_source = source
         self._rain_reset_hour = reset_hour
         self._last_rain_config_refresh_mono = time.monotonic()
-        live_sections = {key for key, value in live.items() if isinstance(value, list) and bool(value)}
-        for sensor in inventory:
-            sensor["reporting"] = self._sensor_reporting(sensor, live_sections)
+        soil_sensors, _ = self._annotate_inventory(inventory, live)
+        saved = self.settings.get_setting("Ecowitt", "SOIL_SENSOR_IDS", None, reload_if_changed=True)
+        probe_ids = [probe["id"] for probe in soil_sensors]
+        selected = ([probe_id for probe_id in self.soil_sensor_ids if probe_id in probe_ids]
+                    if gateway_id == self.gateway_id and isinstance(saved, list) else probe_ids[:MAX_SOIL_SENSORS])
         values = normalize_ecowitt_livedata(live, rain_source=source)
         now = datetime.now(timezone.utc).isoformat()
         result = {
             "ok": True,
             "gateway_url": base_url,
+            "gateway_id": gateway_id,
             "sensor_id": sensor_id,
             "gateway_model": version_text or "Ecowitt Gateway",
             "gateway_family": gateway_family(version_text),
             "firmware": version_text,
             "inventory": inventory,
+            "soil_sensors": soil_sensors,
+            "soil_sensor_ids": selected,
             "smart_plugs": smart_plugs,
             "rain_source": source,
             "rain_reset_hour": reset_hour,
@@ -375,6 +461,18 @@ class EcowittGatewayIngest:
         })
         return result
 
+    def _annotate_inventory(self, inventory: list[dict], live: Any) -> tuple[list[dict], dict[str, dict]]:
+        soil_sensors, readings = ecowitt_soil_inventory(inventory, live)
+        soil_by_id = {(probe["type"], probe["id"]): probe for probe in soil_sensors}
+        live_sections = {key for key, value in live.items() if isinstance(value, list) and value} if isinstance(live, dict) else set()
+        for sensor in inventory:
+            probe = soil_by_id.get((sensor["type"], sensor["id"]))
+            if probe:
+                sensor.update(probe)
+            else:
+                sensor["reporting"] = self._sensor_reporting(sensor, live_sections)
+        return soil_sensors, readings
+
     @staticmethod
     def _sensor_reporting(sensor: dict[str, Any], live_sections: set[str]) -> bool:
         try:
@@ -383,8 +481,8 @@ class EcowittGatewayIngest:
             sensor_type = -1
         if sensor_type in range(6, 14):
             return "ch_aisle" in live_sections
-        if sensor_type in list(range(14, 22)) + list(range(58, 66)):
-            return "ch_soil" in live_sections
+        if sensor_type in range(14, 22) or sensor_type in range(58, 66):
+            return False
         if sensor_type in range(22, 26):
             return "ch_pm25" in live_sections
         if sensor_type == 26:
@@ -399,10 +497,14 @@ class EcowittGatewayIngest:
             return "ch_leaf" in live_sections
         if sensor_type in range(66, 70):
             return "ch_lds" in live_sections
-        return bool(live_sections.intersection({"common_list", "rain", "piezoRain", "wh25", "ch_ec"}))
+        return bool(live_sections.intersection({"common_list", "rain", "piezoRain", "wh25"}))
 
-    def save_configuration(self, discovery: dict[str, Any], poll_interval_sec: Any, smart_plug_interval_sec: Any = 30) -> None:
-        """Persist a successfully discovered gateway and materialize its station."""
+    def save_configuration(self, discovery: dict[str, Any], poll_interval_sec: Any,
+                           smart_plug_interval_sec: Any = 30, soil_interval_sec: Any = DEFAULT_SOIL_INTERVAL_SEC,
+                           soil_sensor_ids: Any = None) -> None:
+        """Persist a discovered gateway and materialize its station and selected probes."""
+        if self.identity_error:
+            raise EcowittError("Discovered Ecowitt devices have conflicting IDs.")
         try:
             interval = int(poll_interval_sec)
         except Exception as exc:
@@ -413,18 +515,57 @@ class EcowittGatewayIngest:
             )
         from .saiEcowittSwitch import query_interval, save_smart_plugs
         plug_interval = query_interval(smart_plug_interval_sec)
+        soil_interval = self._soil_interval(soil_interval_sec)
+        selected = discovery.get("soil_sensor_ids", []) if soil_sensor_ids is None else soil_sensor_ids
+        probes = {probe["id"]: probe for probe in discovery.get("soil_sensors", [])}
+        if (not isinstance(selected, list) or len(selected) > MAX_SOIL_SENSORS
+                or any(not isinstance(probe_id, str) or probe_id not in probes for probe_id in selected)
+                or len(set(selected)) != len(selected)):
+            raise EcowittError(SOIL_SELECTION_ERROR)
         sensor_id = str(discovery.get("sensor_id", "") or "").strip()
+        gateway_id = str(discovery.get("gateway_id") or sensor_id)
         inventory = discovery.get("inventory") if isinstance(discovery.get("inventory"), list) else []
+        manager = SensorSettingsManager("sensor_settings")
+        from .saiSwitchSettingsManager import SwitchSettingsManager
+        switches = SwitchSettingsManager("switch_settings")
+        requested = [(sensor_id, "ecowitt"), *((ecowitt_device_id(probe_id), "ecowitt_soil") for probe_id in selected)]
+        plug_ids = [ecowitt_device_id(plug["id"]) for plug in discovery.get("smart_plugs", [])]
+        all_ids = [device_id for device_id, _ in requested] + plug_ids
+        if not all(all_ids) or len(set(all_ids)) != len(all_ids):
+            raise EcowittError("Discovered Ecowitt devices have conflicting IDs.")
+        for device_id, device in requested:
+            if switches.load(device_id):
+                raise EcowittError("Discovered Ecowitt devices have conflicting IDs.")
+            try:
+                existing = manager.load(device_id).get("Sensor", {})
+            except FileNotFoundError:
+                continue
+            if existing.get("DEVICE") != device:
+                raise EcowittError("Discovered Ecowitt devices have conflicting IDs.")
+        for plug_id in plug_ids:
+            existing = (switches.load(plug_id) or {}).get("Switch", {})
+            if plug_id in manager.list_ids() or (existing and (
+                    existing.get("TYPE") != "ecowitt" or existing.get("ECOWITT_GATEWAY_ID") != gateway_id)):
+                raise EcowittError("Discovered Ecowitt devices have conflicting IDs.")
+        try:
+            migrate_ecowitt_device_ids(self.settings, self.data_logger, discovery=discovery)
+        except EcowittIdentityConflict as exc:
+            raise EcowittError("Discovered Ecowitt devices have conflicting IDs.") from exc
         ensure_ecowitt_sensor_settings(
             sensor_id,
             inventory=inventory,
             gateway_model=str(discovery.get("gateway_model", "") or "Ecowitt Gateway"),
         )
+        for probe_id in selected:
+            _ensure_soil_settings(ecowitt_device_id(probe_id), probes[probe_id], manager)
         save_smart_plugs(discovery)
         self.settings.set_many_in_memory([
             ("Ecowitt", "ENABLED", True),
             ("Ecowitt", "GATEWAY_URL", str(discovery.get("gateway_url", "") or "")),
+            ("Ecowitt", "GATEWAY_ID", gateway_id),
             ("Ecowitt", "POLL_INTERVAL_SEC", interval),
+            ("Ecowitt", "SOIL_INTERVAL_SEC", soil_interval),
+            ("Ecowitt", "SOIL_SENSOR_IDS", selected),
             ("Ecowitt", "SMART_PLUG_INTERVAL_SEC", plug_interval),
             ("Ecowitt", "SMART_PLUGS_JSON", _inventory_json(discovery.get("smart_plugs", []))),
             ("Ecowitt", "SENSOR_ID", sensor_id),
@@ -446,7 +587,10 @@ class EcowittGatewayIngest:
         result.update({
             "enabled": self.enabled,
             "gateway_url": self.gateway_url,
+            "gateway_id": self.gateway_id,
             "poll_interval_sec": self.poll_interval_sec,
+            "soil_interval_sec": self.soil_interval_sec,
+            "soil_sensor_ids": self.soil_sensor_ids,
             "smart_plug_interval_sec": self.smart_plug_interval_sec,
             "smart_plugs": self.smart_plug_status(),
             "sensor_id": self.sensor_id or result.get("sensor_id", ""),
@@ -466,8 +610,12 @@ class EcowittGatewayIngest:
                     result["inventory"] = parsed
             except Exception:
                 pass
+        result["soil_sensors"] = [sensor for sensor in result["inventory"]
+                                  if isinstance(sensor, dict) and sensor.get("model") in {"WH51", "WH52"}]
         if not result["enabled"]:
             result.update({"state": "disabled", "label": "Ecowitt integration disabled"})
+        if self.identity_error:
+            result["last_error"] = self.identity_error
         same_gateway = self._health_gateway_url == self.gateway_url.rstrip("/")
         fresh = (
             self._health_checked_mono > 0
@@ -577,9 +725,7 @@ class EcowittGatewayIngest:
                     page1 = await self._get_json(client, base_url, "get_sensors_info", page=1)
                     page2 = await self._get_json(client, base_url, "get_sensors_info", page=2)
                     inventory = normalize_sensor_inventory([page1, page2])
-                    live_sections = {key for key, value in live.items() if isinstance(value, list) and value} if isinstance(live, dict) else set()
-                    for sensor in inventory:
-                        sensor["reporting"] = self._sensor_reporting(sensor, live_sections)
+                    self._annotate_inventory(inventory, live)
                     self._record_health(inventory, {}, base_url)
                     self._status["inventory"] = inventory
                 except EcowittError:
@@ -607,11 +753,13 @@ class EcowittGatewayIngest:
                         self._status["rain_config_error"] = str(exc)
         if not isinstance(live, dict):
             raise EcowittError("Gateway live-data response schema is not supported.")
+        if isinstance(self.settings.get_setting("Ecowitt", "SOIL_SENSOR_IDS", None, reload_if_changed=True), list):
+            live = {key: value for key, value in live.items() if key not in {"ch_soil", "ch_ec"}}
         # Unknown source must not select the wrong rain array during an outage.
         values = normalize_ecowitt_livedata(
             live, rain_source=self._rain_source or "none"
         )
-        if not values:
+        if not values and not self.soil_sensor_ids:
             raise EcowittError("Gateway returned no supported live sensor values.")
         self._status["last_gateway_success"] = datetime.now(timezone.utc).isoformat()
         now = datetime.now(timezone.utc)
@@ -639,6 +787,11 @@ class EcowittGatewayIngest:
         if observation.source_id != current_source:
             return False
         values = observation.measurements
+        if not values:
+            self._status.update(state="online", label="Ecowitt gateway reachable. Waiting for weather data.",
+                                last_error="", sensor_id=sensor_id, live_metric_count=0, live_metrics=[])
+            await self._health.update(sensor_id, {"enabled": self.enabled, "station": {"reporting": False}})
+            return False
         rain_timestamp = self._add_interval_rain(values, sensor_id)
         written = await persist_observation(self.data_logger, sensor_id, observation)
         if written is not True:
@@ -676,7 +829,8 @@ class EcowittGatewayIngest:
                 if sensor_id and self._migrated_sensor_id != sensor_id:
                     await asyncio.to_thread(migrate_ecowitt_display_defaults, sensor_id)
                     self._migrated_sensor_id = sensor_id
-                await self.poll_once()
+                async with self.configuration_lock:
+                    await self.poll_once()
                 self._feed_watchdog()
             except Exception as exc:
                 self._feed_watchdog(error=True)
@@ -688,6 +842,64 @@ class EcowittGatewayIngest:
                     self._last_error_log_mono = now_mono
                     printDM(message, location=MODULE, level="warning")
             await self._sleep_with_heartbeat(self.poll_interval_sec)
+
+    async def poll_soil_once(self) -> None:
+        """Read the selected probes together and store each under its own sensor ID."""
+        selected = self.soil_sensor_ids
+        gateway_id, gateway_url = self.gateway_id, self.gateway_url
+        if not self.enabled or not selected or not gateway_url or not re.fullmatch(r"ecowitt-[0-9a-f]{12}", gateway_id):
+            return
+        base_url = normalize_gateway_url(gateway_url)
+        async with self._request_lock:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(REQUEST_TIMEOUT_SEC), follow_redirects=False) as client:
+                page1 = await self._get_json(client, base_url, "get_sensors_info", page=1)
+                page2 = await self._get_json(client, base_url, "get_sensors_info", page=2)
+                live = await self._get_json(client, base_url, "get_livedata_info")
+        if not isinstance(live, dict):
+            raise EcowittError("Gateway live-data response schema is not supported.")
+        if not self.enabled or (self.gateway_id, self.gateway_url) != (gateway_id, gateway_url):
+            return
+        inventory = normalize_sensor_inventory([page1, page2])
+        probes, readings = self._annotate_inventory(inventory, live)
+        self._status["inventory"] = inventory
+        sampled_at = datetime.now(timezone.utc).isoformat()
+        manager = SensorSettingsManager("sensor_settings")
+        for probe in probes:
+            probe_id = probe["id"]
+            if not self.enabled or (self.gateway_id, self.gateway_url) != (gateway_id, gateway_url):
+                return
+            if probe_id not in selected or probe_id not in self.soil_sensor_ids or probe_id not in readings:
+                continue
+            sensor_id = ecowitt_device_id(probe_id)
+            await asyncio.to_thread(_ensure_soil_settings, sensor_id, probe, manager)
+            if not await asyncio.to_thread(self.data_logger.log_readings, sampled_at, sensor_id, readings[probe_id]):
+                raise EcowittError("Ecowitt soil readings could not be saved to the database.")
+
+    async def run_soil_sensors(self) -> None:
+        """Poll soil on its own schedule while applying live gateway settings."""
+        identity = None
+        last_attempt = None
+        while True:
+            if self.supervisor:
+                self.supervisor.feedthedogs(SOIL_TASK_NAME)
+            current = (self.gateway_url, self.sensor_id, self.soil_sensor_ids) if self.enabled else None
+            if current != identity:
+                identity = current
+                last_attempt = None
+                self._status.pop("soil_error", None)
+            if (current and all(current) and
+                    (last_attempt is None or time.monotonic() - last_attempt >= self.soil_interval_sec)):
+                last_attempt = time.monotonic()
+                try:
+                    async with self.configuration_lock:
+                        await self.poll_soil_once()
+                except Exception as exc:
+                    message = str(exc) if isinstance(exc, EcowittError) else "Ecowitt soil polling failed."
+                    self._status["soil_error"] = message
+                    printDM(message, location=MODULE, level="warning")
+                else:
+                    self._status.pop("soil_error", None)
+            await asyncio.sleep(5)
 
     @property
     def smart_plug_interval_sec(self) -> int:
@@ -713,7 +925,7 @@ class EcowittGatewayIngest:
             if not isinstance(plug, dict) or type(plug.get("id")) is not int:
                 continue
             row = {**plug, "online": False}
-            sid = f"{self.sensor_id}-ac1100-{plug['id']:08x}"
+            sid = ecowitt_device_id(plug['id'])
             ctrl = self.switch_controllers.get(sid)
             if ctrl:
                 row.update(online=ctrl.available, state=ctrl.get_state(ctrl.get_switch_names()[0])

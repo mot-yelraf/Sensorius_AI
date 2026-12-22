@@ -19,13 +19,13 @@
 
     <div class="modal-body">
       <h3 style="text-align:center; margin-top:0.25rem; margin-bottom:0.75rem;">
-        {{ switch_id | upper }}
+        {{ ('Ecowitt-' ~ switch_id[8:]) if switch_id.startswith('ecowitt-') else (switch_id | upper) }}
       </h3>
 
       <div class="split switch-dialog-split">
         <aside class="panel switch-dialog-menu" aria-label="Switch dialog sections">
           <div class="list-header">
-            <span>{{ switch_id }}</span>
+            <span>{{ ('Ecowitt-' ~ switch_id[8:]) if switch_id.startswith('ecowitt-') else switch_id }}</span>
           </div>
           <button class="switch-menu-btn active" type="button" id="switchMenuSettings" aria-selected="true">
             Switch Settings

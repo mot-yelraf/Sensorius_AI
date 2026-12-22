@@ -350,14 +350,22 @@ WeeWX:
 
 Ecowitt:
 
-- One always-registered supervised service polls the configured gateway only
-  while `[Ecowitt].ENABLED` is true.
+- The always-registered Ecowitt service supervises separate weather, soil,
+  and switch polling while `[Ecowitt].ENABLED` is true.
 - Repeated read-endpoint connection failures can use a bounded fresh Python
   worker, while each poll continues trying the direct connection. Smart-plug
   commands remain on their existing controller path. Optional rain metadata
   failures retain known configuration and do not stop other measurements.
-- Discovery reads both inventory pages, uses the gateway MAC for stable station
-  identity, and materializes a `TYPE = "station"`, `DEVICE = "ecowitt"` sensor.
+- Discovery reads both inventory pages and materializes a `TYPE = "station"`,
+  `DEVICE = "ecowitt"` sensor under the outdoor array's radio ID. The gateway MAC
+  remains the separate controller association.
+- Selected WH51 and WH52 probes share a retrieval interval and a live gateway
+  snapshot. The current inventory maps each radio ID to its channel, and the
+  radio ID ties each probe to its settings and reading history.
+- At startup, the Ecowitt identity migration copies device settings, moves SQLite
+  history and rain checkpoints, updates saved automation and graph references,
+  then removes the previous settings entries. Existing switch channels keep their
+  channel IDs. Conflicting destination IDs stop the migration before writing.
 - The parser supports the main weather array, indoor gateway readings, both
   rain families, and additional temperature/humidity, soil, leaf, PM2.5, leak,
   lightning, LDS, CO2/air-quality, and EC channels.

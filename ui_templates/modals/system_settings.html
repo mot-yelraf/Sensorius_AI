@@ -154,6 +154,35 @@
 }
 #setupPiModal .integration-block[open] > summary::before { transform: rotate(90deg); }
 #setupPiModal .integration-block[open] > summary { border-bottom: 1px solid #d6dfd8; }
+#setupPiModal .ecowitt-discovery > summary {
+  font-size: .9rem;
+  padding: .55rem .65rem;
+}
+#setupPiModal.mobile-settings .ecowitt-discovery > summary { min-height: 44px; box-sizing: border-box; }
+#setupPiModal.mobile-settings .ecowitt-discovery > summary::before { display: block; }
+#setupPiModal .field-grid-stack.ecowitt-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: .65rem .9rem;
+  text-align: left;
+}
+#setupPiModal .ecowitt-fields > .ecowitt-discovery,
+#setupPiModal .ecowitt-fields > .ecowitt-footer { grid-column: 1 / -1; }
+#setupPiModal #btn-ecowitt-find { align-self: end; justify-self: start; }
+#setupPiModal .ecowitt-fields .integration-state { margin: 0; overflow-wrap: anywhere; }
+#setupPiModal .ecowitt-fields.integration-block-content { padding: .7rem .85rem; }
+#setupPiModal .ecowitt-footer .inline-actions { justify-content: flex-end; }
+#setupPiModal .field-grid-stack.ecowitt-footer { align-items: center; }
+#setupPiModal .ecowitt-list-label { font-weight: 600; }
+@media (max-width: 700px) {
+  #setupPiModal .field-grid-stack.ecowitt-fields { grid-template-columns: minmax(0, 1fr); }
+}
+#setupPiModal .ecowitt-soil-option {
+  display: flex;
+  align-items: flex-start;
+  gap: .4rem;
+}
+#setupPiModal .ecowitt-soil-option > input { width: auto; flex: 0 0 auto; margin: .12rem 0 0; }
 #setupPiModal .weather-station-heading {
   display: flex;
   flex: 1;
@@ -1880,7 +1909,7 @@
                 </div>
               </details>
               <details class="integration-block" id="add-weather-section" data-runtime-section="add-weather">
-                <summary>Weather Station</summary>
+                <summary>{{ tr('Wireless Devices') }}</summary>
                 <div class="integration-block-content integrations-list">
               {% macro weather_station_summary(kind, title) %}
                 <summary>
@@ -1896,41 +1925,58 @@
               <details class="integration-block" id="add-ecowitt-section" data-runtime-section="add-ecowitt">
                 {{ weather_station_summary('ecowitt', tr('Ecowitt Gateway')) }}
                 <div class="integration-block-content">
-                  <div class="field-grid-stack">
+                  <div class="field-grid-stack ecowitt-fields">
                     <div class="field-stack">
                       <label for="ecowitt-gateway-url">GW1100 / GW1200 / GW2000 / GW3000 URL</label>
                       <input type="url" id="ecowitt-gateway-url" name="ecowitt_gateway_url" placeholder="http://192.168.1.100" autocomplete="url">
                     </div>
-                    <div class="field-stack">
-                      <label>Gateway Discovery</label>
-                      <button type="button" class="button yellow" id="btn-ecowitt-find">Find Devices</button>
-                    </div>
-                    <div class="field-stack">
-                      <label>Discovered GW Sensors</label>
-                      <div id="ecowitt-sensor-list" class="integration-state" role="list" aria-live="polite">
-                        <div class="integration-state-detail">Enter the gateway URL and choose Find Devices.</div>
+                    <button type="button" class="button yellow" id="btn-ecowitt-find">Find Devices</button>
+                    <details class="integration-block ecowitt-discovery" id="ecowitt-sensors-section" data-runtime-section="add-ecowitt-sensors" data-mobile-inline>
+                      <summary>{{ tr('Discovered GW Sensors') }}</summary>
+                      <div class="integration-block-content field-grid-stack ecowitt-fields">
+                        <div class="field-stack" role="group" aria-labelledby="ecowitt-weather-label">
+                          <span class="ecowitt-list-label" id="ecowitt-weather-label">Weather sensors</span>
+                          <div id="ecowitt-sensor-list" class="integration-state" role="list" aria-live="polite">
+                            <div class="integration-state-detail">Choose Find Devices to discover weather sensors.</div>
+                          </div>
+                        </div>
+                        <div class="field-stack">
+                          <label for="ecowitt-polling-interval">Weather Data Retrieval Interval (seconds)</label>
+                          <input type="number" id="ecowitt-polling-interval" name="ecowitt_polling_interval" value="{{ ecowitt_poll_interval_sec | default(300) }}" min="60" max="3600" step="1" inputmode="numeric">
+                        </div>
+                        <div class="field-stack" role="group" aria-labelledby="ecowitt-soil-label">
+                          <span class="ecowitt-list-label" id="ecowitt-soil-label">Soil sensors</span>
+                          <div id="ecowitt-soil-list" class="integration-state" role="list" aria-live="polite">
+                            <div class="integration-state-detail">Choose Find Devices to discover soil sensors.</div>
+                          </div>
+                          <div id="ecowitt-soil-limit" class="detail" aria-live="polite" hidden></div>
+                        </div>
+                        <div class="field-stack">
+                          <label for="ecowitt-soil-interval">Soil Data Retrieval Interval (seconds)</label>
+                          <input type="number" id="ecowitt-soil-interval" value="1800" min="60" max="3600" step="1" inputmode="numeric">
+                        </div>
+                      </div>
+                    </details>
+                    <details class="integration-block ecowitt-discovery" id="ecowitt-switches-section" data-runtime-section="add-ecowitt-switches" data-mobile-inline>
+                      <summary>{{ tr('Discovered Switches') }}</summary>
+                      <div class="integration-block-content field-grid-stack ecowitt-fields">
+                        <div id="ecowitt-smart-plug-list" class="integration-state" role="list" aria-live="polite">
+                          <div class="integration-state-detail">Choose Find Devices to discover GW1200 smart plugs.</div>
+                        </div>
+                        <div class="field-stack">
+                          <label for="ecowitt-smart-plug-interval">Switch Query Interval (seconds)</label>
+                          <input type="number" id="ecowitt-smart-plug-interval" value="30" min="15" max="60" step="1" inputmode="numeric">
+                        </div>
+                      </div>
+                    </details>
+                    <div class="field-grid-stack ecowitt-fields ecowitt-footer">
+                      <div class="detail" id="ecowitt-status" aria-live="polite"></div>
+                      <div class="inline-actions">
+                        <label for="ecowitt-enabled"><input type="checkbox" id="ecowitt-enabled"> Enable</label>
+                        <button type="button" class="button green" id="btn-ecowitt-save">{{ tr('Save Gateway') }}</button>
                       </div>
                     </div>
-                    <div class="field-stack">
-                      <label for="ecowitt-polling-interval">Data Retrieval Interval</label>
-                      <input type="number" id="ecowitt-polling-interval" name="ecowitt_polling_interval" value="{{ ecowitt_poll_interval_sec | default(300) }}" min="60" max="3600" step="1" inputmode="numeric">
-                    </div>
-                    <div class="field-stack">
-                      <label>Discovered GW Smart Plugs</label>
-                      <div id="ecowitt-smart-plug-list" class="integration-state" role="list" aria-live="polite">
-                        <div class="integration-state-detail">Choose Find Devices to discover GW1200 smart plugs.</div>
-                      </div>
-                    </div>
-                    <div class="field-stack">
-                      <label for="ecowitt-smart-plug-interval">Smart Plug Query Interval (seconds)</label>
-                      <input type="number" id="ecowitt-smart-plug-interval" value="30" min="15" max="60" step="1" inputmode="numeric">
-                    </div>
                   </div>
-                  <div class="inline-actions" style="justify-content:flex-end;margin-top:.65rem;">
-                    <label for="ecowitt-enabled"><input type="checkbox" id="ecowitt-enabled"> Enable</label>
-                    <button type="button" class="button green" id="btn-ecowitt-save">{{ tr('Save Gateway') }}</button>
-                  </div>
-                  <div class="detail" id="ecowitt-status" aria-live="polite" style="margin-top:.55rem;"></div>
                 </div>
               </details>
               <details class="integration-block" id="add-uwn-section" data-runtime-section="add-uwn">
@@ -4035,27 +4081,50 @@
     if (interval) interval.value = shell.dataset.ecowittPollInterval || "60";
   }
 
-  function renderEcowittSensors(inventory) {
-    const list = document.getElementById("ecowitt-sensor-list");
-    if (!list) return;
-    list.innerHTML = "";
+  function updateEcowittSoilSelection() {
+    const inputs = Array.from(document.querySelectorAll("#ecowitt-soil-list input[type=checkbox]"));
+    const selected = inputs.filter(input => input.checked).map(input => input.value);
+    inputs.forEach(input => { input.disabled = !input.checked && selected.length >= 4; });
+    const limit = document.getElementById("ecowitt-soil-limit");
+    limit.hidden = inputs.length === 0;
+    limit.textContent = `${selected.length} of 4 soil sensors selected`;
+    return selected;
+  }
+
+  function renderEcowittSensors(inventory, soilSensorIds = []) {
+    const weatherList = document.getElementById("ecowitt-sensor-list");
+    const soilList = document.getElementById("ecowitt-soil-list");
+    weatherList.replaceChildren();
+    soilList.replaceChildren();
     const sensors = Array.isArray(inventory) ? inventory : [];
-    if (!sensors.length) {
-      const empty = document.createElement("div");
-      empty.className = "integration-state-detail";
-      empty.textContent = "No valid registered gateway sensors found.";
-      list.appendChild(empty);
-      return;
-    }
     sensors.forEach((sensor) => {
+      const soil = sensor.model === "WH51" || sensor.model === "WH52";
       const row = document.createElement("div");
       row.setAttribute("role", "listitem");
       row.className = "integration-state-detail";
-      const family = sensor.family ? ` (${sensor.family})` : "";
       const reporting = sensor.reporting ? "reporting" : "not present in live data";
-      row.textContent = `${sensor.name || "Ecowitt sensor"}${family} — ID ${sensor.id} — ${reporting}`;
-      list.appendChild(row);
+      const name = sensor.name || "Ecowitt sensor";
+      if (soil) {
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = sensor.id;
+        checkbox.checked = soilSensorIds.includes(sensor.id);
+        checkbox.addEventListener("change", updateEcowittSoilSelection);
+        const label = document.createElement("label");
+        label.className = "ecowitt-soil-option";
+        const text = document.createElement("span");
+        text.textContent = `${sensor.model} · CH ${sensor.channel} · ${name} · Ecowitt-${sensor.id} · ${reporting}`;
+        label.append(checkbox, text);
+        row.appendChild(label);
+      } else {
+        const family = sensor.family ? ` (${sensor.family})` : "";
+        row.textContent = `${name}${family} — Ecowitt-${sensor.id} — ${reporting}`;
+      }
+      (soil ? soilList : weatherList).appendChild(row);
     });
+    if (!weatherList.childElementCount) weatherList.textContent = "No registered weather sensors found.";
+    if (!soilList.childElementCount) soilList.textContent = "No registered soil sensors found.";
+    updateEcowittSoilSelection();
   }
 
   function renderEcowittSmartPlugs(plugs) {
@@ -4072,7 +4141,7 @@
       row.setAttribute("role", "listitem");
       row.className = "integration-state-detail";
       const state = typeof plug.state === "boolean" ? (plug.state ? " — On" : " — Off") : "";
-      row.textContent = `AC1100 — ID ${plug.id} — ${plug.online ? "online" : "offline"}${state}${plug.error ? " — " + plug.error : ""}`;
+      row.textContent = `AC1100 — Ecowitt-${plug.id} — ${plug.online ? "online" : "offline"}${state}${plug.error ? " — " + plug.error : ""}`;
       list.appendChild(row);
     });
   }
@@ -4086,7 +4155,9 @@
       const interval = document.getElementById("ecowitt-polling-interval");
       if (url && !url.value && data.gateway_url) url.value = data.gateway_url;
       if (interval && data.poll_interval_sec) interval.value = String(data.poll_interval_sec);
-      if (Array.isArray(data.inventory) && data.inventory.length) renderEcowittSensors(data.inventory);
+      if (Array.isArray(data.inventory) && data.inventory.length) renderEcowittSensors(data.inventory, data.soil_sensor_ids);
+      const soilInterval = document.getElementById("ecowitt-soil-interval");
+      if (data.soil_interval_sec) soilInterval.value = data.soil_interval_sec;
       renderEcowittSmartPlugs(data.smart_plugs);
       const plugInterval = document.getElementById("ecowitt-smart-plug-interval");
       if (plugInterval && data.smart_plug_interval_sec) plugInterval.value = data.smart_plug_interval_sec;
@@ -4095,6 +4166,7 @@
       const parts = [data.label || "Ecowitt state unknown"];
       if (data.last_accepted_reading) parts.push("Latest reading: " + data.last_accepted_reading);
       if (data.last_error) parts.push(data.last_error);
+      if (data.soil_error) parts.push(data.soil_error);
       setStatus("ecowitt-status", parts.join(" | "));
     } catch (e) {
       renderWeatherStationStatus("ecowitt");
@@ -4116,8 +4188,10 @@
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error || "Gateway discovery failed.");
       ecowittDiscovery = data;
-      renderEcowittSensors(data.inventory);
+      renderEcowittSensors(data.inventory, data.soil_sensor_ids);
       renderEcowittSmartPlugs(data.smart_plugs);
+      document.getElementById("ecowitt-sensors-section").open = true;
+      document.getElementById("ecowitt-switches-section").open = true;
       setStatus("ecowitt-status", `${data.gateway_model || "Ecowitt gateway"}: ${data.inventory.length} valid sensor(s), ${data.live_metric_count || 0} live metric(s).`);
     } catch (e) {
       renderEcowittSensors([]);
@@ -4143,7 +4217,12 @@
       const resp = await fetch(enabled ? "/ecowitt/save" : "/ecowitt/disable", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled, gateway_url, poll_interval_sec, smart_plug_interval_sec: document.getElementById("ecowitt-smart-plug-interval").value })
+        body: JSON.stringify({
+          enabled, gateway_url, poll_interval_sec,
+          soil_interval_sec: document.getElementById("ecowitt-soil-interval").value,
+          soil_sensor_ids: updateEcowittSoilSelection(),
+          smart_plug_interval_sec: document.getElementById("ecowitt-smart-plug-interval").value
+        })
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error || "Failed to save Ecowitt gateway.");
@@ -4156,7 +4235,7 @@
       shell.dataset.ecowittGatewayUrl = data.gateway_url || gateway_url;
       shell.dataset.ecowittPollInterval = String(data.poll_interval_sec || poll_interval_sec);
       ecowittDiscovery = data;
-      renderEcowittSensors(data.inventory);
+      renderEcowittSensors(data.inventory, data.soil_sensor_ids);
       renderEcowittSmartPlugs(data.smart_plugs);
       setStatus("ecowitt-status", "Ecowitt gateway saved and polling enabled.");
       showSettingsToast("Ecowitt gateway saved", "ok");

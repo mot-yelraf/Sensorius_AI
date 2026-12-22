@@ -335,6 +335,9 @@ Notes:
 - Nodus onboarding uses a manual macOS Wi-Fi join and verifies the setup AP by
   its local address and HTTP metadata endpoint.
 - GUI is optional. Set `SENSORIUS_GUI=0` to force headless mode.
+- When Sensorius starts the hub and desktop together, the desktop waits for
+  the local web server to start listening. Database initialization and migrations
+  complete before the desktop begins checking the health endpoint.
 - Both macOS installers create `/Users/<user>/Applications/Sensorius.app`.
   Double-click it in Finder or drag it to the Dock. It targets the selected
   installation and virtualenv, opens the desktop against an existing healthy
@@ -650,6 +653,6 @@ Reconnect the console after Linux permission setup. See [AcuRite USB setup](acur
 for profiles, mode 4 instructions and existing-installation steps.
 
 Davis Vantage Vue USB datalogger and Oregon Scientific WMR100-family setup is
-available under **General Settings > Add Device > Weather Station**. See
+available under **General Settings > Add Device > Wireless Devices**. See
 [USB console support](weather_adapters.md#additional-usb-consoles) for serial-port
 permissions, Linux USB rule updates and supported models.

@@ -10,7 +10,7 @@ test('all settings sections start collapsed and reset when the runtime changes',
   await page.getByRole('link', { name: 'Open General Settings' }).click();
   const modal = page.locator('#setupPiModal');
   const openSections = modal.locator('details[open]');
-  await expect(modal.locator('details')).toHaveCount(29);
+  await expect(modal.locator('details')).toHaveCount(31);
   await expect(openSections).toHaveCount(0);
   const advanced = modal.getByRole('button', { name: 'Advanced', exact: true });
   await advanced.click();
@@ -39,14 +39,15 @@ test('all settings sections start collapsed and reset when the runtime changes',
   expect(preview.y - (selector.y + selector.height)).toBeGreaterThanOrEqual(12);
   expect(Math.abs((preview.x + host.x + host.width) / 2 - (selector.x + selector.width / 2))).toBeLessThan(2);
   await modal.getByRole('button', { name: 'Add Device', exact: true }).click();
-  for (const id of ['add-nodus-section', 'add-weather-section', 'add-acurite-section', 'add-uwn-section']) {
+  for (const id of ['add-nodus-section', 'add-weather-section', 'add-acurite-section', 'add-uwn-section',
+    'add-ecowitt-section', 'ecowitt-sensors-section', 'ecowitt-switches-section']) {
     await modal.locator(`#${id} > summary`).click();
   }
   await modal.getByRole('button', { name: 'Device Maintenance', exact: true }).click();
   await modal.locator('[data-runtime-section="device-update"] > summary').click();
-  await expect(openSections).toHaveCount(9);
+  await expect(openSections).toHaveCount(12);
   await advanced.click();
-  await expect(openSections).toHaveCount(9);
+  await expect(openSections).toHaveCount(12);
   runtime = 'after-restart';
   await advanced.click();
   await expect.poll(() => page.evaluate(() => window.__sensoriusExpandableSectionState.runtimeInstanceId)).toBe(runtime);

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const sid = 'ecowitt-aabbccddeeff-ac1100-000008d1';
+const sid = 'ecowitt-2257';
 const key = `${sid}-1::Plug`;
 const now = new Date('2026-10-16T18:00:00Z');
 const at = minutesAgo => new Date(now.getTime() - minutesAgo * 60000).toISOString();
