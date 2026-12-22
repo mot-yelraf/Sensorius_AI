@@ -56,7 +56,7 @@ async def test_discovery_selection_and_independent_readings(gateway):
         ("A1", "WH51", 1, True), ("C2", "WH52", 2, True), ("C3", "WH51", 3, False),
         ("C4", "WH51", 4, False), ("C5", "WH51", 9, True),
     ]
-    assert discovery["soil_sensor_ids"] == ["A1", "C2", "C3", "C4"]
+    assert discovery["soil_sensor_ids"] == ["A1", "C2", "C3", "C4", "C5"]
     assert next(row for row in discovery["inventory"] if row["id"] == "C2")["model"] == "WH52"
     service.save_configuration(discovery, 3600, 15, soil_sensor_ids=["A1", "C2", "C3"])
     assert service.soil_interval_sec == 1800
@@ -94,17 +94,21 @@ async def test_discovery_selection_and_independent_readings(gateway):
     assert manager.get_setting(offline_id, "Sensor.MODEL") == "WH52"
     assert manager.get_display_metrics(offline_id) == ["Soil Moisture", "Soil Temp_C", "Soil EC"]
     assert service.data_logger.get_latest_values(offline_id)["Soil EC"] == 0
+    service.save_configuration(discovery, 3600, soil_sensor_ids=discovery["soil_sensor_ids"])
+    await service.poll_soil_once()
+    assert len(service.active_soil_sensor_ids()) == 5
+    assert service.data_logger.get_latest_values(ecowitt_device_id("C5"))["Soil Moisture"] == 18
     service.disable()
     assert service.active_soil_sensor_ids() == []
     assert service.data_logger.get_latest_values(ec_id)["Soil EC"] == 0.95
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("selection", [["A1", "C2", "C3", "C4", "C5"], ["A1", "A1"], ["FFFF"], "A1"])
+@pytest.mark.parametrize("selection", [["A1", "A1"], ["FFFF"], "A1"])
 async def test_save_rejects_invalid_probe_selection_before_writing(gateway, selection):
     service, _, _ = gateway
     discovery = await service.discover("http://gateway.test")
-    with pytest.raises(EcowittError, match="up to four"):
+    with pytest.raises(EcowittError, match="distinct soil sensors"):
         service.save_configuration(discovery, 300, soil_sensor_ids=selection)
     assert not service.enabled
     assert not SensorSettingsManager().list_ids()
@@ -160,6 +164,29 @@ async def test_gateway_with_only_soil_data_remains_available(gateway):
     assert not service.data_logger.get_latest_values(service.sensor_id)
     await service.poll_soil_once()
     assert service.data_logger.get_latest_values(service.active_soil_sensor_ids()[0])["Soil EC"] == 0.8
+
+
+@pytest.mark.asyncio
+async def test_weather_selection_filters_by_registered_channel(gateway):
+    service, inventory, live = gateway
+    inventory.extend([{"id": "D1", "type": "6"}, {"id": "D2", "type": "7"}])
+    live["ch_aisle"] = [
+        {"channel": "1", "temp": "15", "unit": "C"},
+        {"channel": "2", "temp": "18", "unit": "C"},
+    ]
+    discovery = await service.discover("http://gateway.test")
+    assert discovery["weather_sensor_ids"] == ["E8", "D1", "D2"]
+    service.save_configuration(discovery, 300, weather_sensor_ids=["D2"], soil_sensor_ids=[])
+    assert service.status()["weather_sensor_ids"] == ["D2"]
+    assert (await service.discover("http://gateway.test"))["weather_sensor_ids"] == ["D2"]
+    assert await service.poll_once()
+    values = service.data_logger.get_latest_values(service.sensor_id)
+    assert values["WH31 CH2 Temperature"] == 18
+    assert "WH31 CH1 Temperature" not in values
+    assert "Temperature" not in values
+    service.save_configuration(discovery, 300, weather_sensor_ids=[], soil_sensor_ids=[])
+    assert not await service.poll_once()
+    assert (await service.discover("http://gateway.test"))["weather_sensor_ids"] == []
 
 
 @pytest.mark.asyncio

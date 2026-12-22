@@ -17,7 +17,6 @@ DEFAULT_POLL_INTERVAL_SEC = 300
 MIN_POLL_INTERVAL_SEC = 60
 MAX_POLL_INTERVAL_SEC = 3600
 DEFAULT_SOIL_INTERVAL_SEC = 1800
-MAX_SOIL_SENSORS = 4
 LEGACY_SOIL_SENSOR_PREFIX = "soil-ecowitt-"
 SOIL_METRICS = ("Soil Moisture", "Soil Temp_C", "Soil EC")
 ECOWITT_DISPLAY_METRICS = [
@@ -448,6 +447,60 @@ def _parse_indoor_and_air(payload: dict[str, Any], out: dict[str, float]) -> Non
         count = _number(lightning.get("count"))
         if count is not None:
             out["Lightning Count"] = round(count)
+
+
+def filter_ecowitt_weather(
+    payload: dict[str, Any], inventory: list[dict], selected_ids: list[str],
+) -> dict[str, Any]:
+    """Keep selected RF readings and any built-in gateway readings.
+
+    The LAN API identifies accessory readings by channel. Shared weather fields
+    carry no RF ID, so omit them if any registered source was unchecked.
+    """
+    selected = set(selected_ids)
+    by_type: dict[str, set[str]] = {}
+    for sensor in inventory:
+        by_type.setdefault(sensor["type"], set()).add(sensor["id"])
+
+    def allowed(types: tuple[int, ...], *, built_in: bool = False) -> bool:
+        candidates = set().union(*(by_type.get(str(code), set()) for code in types))
+        return candidates <= selected if candidates else built_in
+
+    filtered = {}
+    indoor = allowed((4,), built_in=True)
+    temperature = allowed((0, 2, 5, 48))
+    wind = allowed((0, 1, 2, 48, 49))
+    light = allowed((0, 1, 2, 48))
+    traditional = allowed((3,) if "3" in by_type else (0, 1))
+    common_ids = set()
+    for include, ids in (
+        (indoor, ("01", "06", "08", "09")),
+        (temperature, ("02", "03", "04", "05", "07")),
+        (wind, ("0a", "0b", "0c", "19")),
+        (light, ("15", "16", "17")),
+        (traditional, ("0d", "0e", "7c", "10", "11", "12", "13", "14")),
+    ):
+        if include:
+            common_ids.update(f"0x{item_id}" for item_id in ids)
+    filtered["common_list"] = [
+        item for item in payload.get("common_list") or []
+        if isinstance(item, dict) and _item_id(item) in common_ids
+    ]
+    for section, include in (
+        ("wh25", indoor), ("co2", allowed((39,))), ("lightning", allowed((26,))),
+        ("rain", traditional), ("piezoRain", allowed((48, 49))),
+    ):
+        if include and section in payload:
+            filtered[section] = payload[section]
+    for section, first_type, count in (
+        ("ch_aisle", 6, 8), ("ch_pm25", 22, 4), ("ch_leak", 27, 4),
+        ("ch_temp", 31, 8), ("ch_leaf", 40, 8), ("ch_lds", 66, 4),
+    ):
+        channels = {str(channel) for channel in range(1, count + 1)
+                    if allowed((first_type + channel - 1,))}
+        filtered[section] = [item for item in payload.get(section) or []
+                             if isinstance(item, dict) and _channel(item) in channels]
+    return filtered
 
 
 def normalize_ecowitt_livedata(payload: dict[str, Any], *, rain_source: str = "traditional") -> dict[str, float]:

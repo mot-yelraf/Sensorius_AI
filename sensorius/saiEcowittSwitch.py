@@ -130,21 +130,27 @@ class EcowittSwitchController(SwitchController):
         return super().get_state(name)
 
     @property
+    def selected(self):
+        """Report whether this plug belongs to the saved gateway selection."""
+        sw = self._switch_block()
+        return bool(self.service and self.service.plug_selected(sw.get("ECOWITT_GATEWAY_ID"), sw.get("ECOWITT_DEVICE_ID")))
+
+    @property
     def available(self):
         """Report freshness and whether this plug belongs to the enabled gateway."""
-        return bool(self.service and self.service.enabled and self.online and self.confirmed
-                    and self._switch_block().get("ECOWITT_GATEWAY_ID") == self.service.gateway_id
+        return bool(self.selected and self.service.enabled and self.online and self.confirmed
                     and time.monotonic() - self.last_query <= self.service.smart_plug_interval_sec * 2 + 10)
 
     async def _request(self, command):
         from .saiEcowitt import EcowittError, MAX_RESPONSE_BYTES, normalize_gateway_url
-        if not self.service or not self.service.enabled:
+        if not self.service:
             raise EcowittError("Ecowitt gateway is disabled.")
-        sw = self._switch_block()
-        if sw.get("ECOWITT_GATEWAY_ID") != self.service.gateway_id:
-            raise EcowittError("Plug belongs to a different Ecowitt gateway.")
-        command = {**command, "model": 2, "id": int(sw["ECOWITT_DEVICE_ID"])}
         async with self.service._request_lock:
+            if not self.service.enabled:
+                raise EcowittError("Ecowitt gateway is disabled.")
+            if not self.selected:
+                raise EcowittError("Plug is outside the Ecowitt gateway selection.")
+            command = {**command, "model": 2, "id": int(self._switch_block()["ECOWITT_DEVICE_ID"])}
             async with httpx.AsyncClient(timeout=5, follow_redirects=False) as client:
                 response = await client.post(
                     f"{normalize_gateway_url(self.service.gateway_url)}/parse_quick_cmd_iot",

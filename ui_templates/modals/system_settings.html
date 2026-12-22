@@ -177,12 +177,12 @@
 @media (max-width: 700px) {
   #setupPiModal .field-grid-stack.ecowitt-fields { grid-template-columns: minmax(0, 1fr); }
 }
-#setupPiModal .ecowitt-soil-option {
+#setupPiModal .ecowitt-device-option {
   display: flex;
   align-items: flex-start;
   gap: .4rem;
 }
-#setupPiModal .ecowitt-soil-option > input { width: auto; flex: 0 0 auto; margin: .12rem 0 0; }
+#setupPiModal .ecowitt-device-option > input { width: auto; flex: 0 0 auto; margin: .12rem 0 0; }
 #setupPiModal .weather-station-heading {
   display: flex;
   flex: 1;
@@ -1949,7 +1949,6 @@
                           <div id="ecowitt-soil-list" class="integration-state" role="list" aria-live="polite">
                             <div class="integration-state-detail">Choose Find Devices to discover soil sensors.</div>
                           </div>
-                          <div id="ecowitt-soil-limit" class="detail" aria-live="polite" hidden></div>
                         </div>
                         <div class="field-stack">
                           <label for="ecowitt-soil-interval">Soil Data Retrieval Interval (seconds)</label>
@@ -1969,6 +1968,7 @@
                         </div>
                       </div>
                     </details>
+                    <div class="detail" id="ecowitt-selection-help" hidden>Use Sensorius or another Nodus for additional soil sensors or smart plugs.</div>
                     <div class="field-grid-stack ecowitt-fields ecowitt-footer">
                       <div class="detail" id="ecowitt-status" aria-live="polite"></div>
                       <div class="inline-actions">
@@ -4071,7 +4071,9 @@
     return "Node settings applied and verified.";
   }));
 
-  let ecowittDiscovery = null;
+  let ecowittDiscoveryUrl = null;
+  let ecowittBusy = false;
+  let ecowittRevision = 0;
 
   function hydrateEcowittFromData() {
     if (!shell) return;
@@ -4081,84 +4083,80 @@
     if (interval) interval.value = shell.dataset.ecowittPollInterval || "60";
   }
 
-  function updateEcowittSoilSelection() {
-    const inputs = Array.from(document.querySelectorAll("#ecowitt-soil-list input[type=checkbox]"));
-    const selected = inputs.filter(input => input.checked).map(input => input.value);
-    inputs.forEach(input => { input.disabled = !input.checked && selected.length >= 4; });
-    const limit = document.getElementById("ecowitt-soil-limit");
-    limit.hidden = inputs.length === 0;
-    limit.textContent = `${selected.length} of 4 soil sensors selected`;
-    return selected;
+  function selectedEcowittDevices(listId) {
+    return [...new Set(Array.from(document.querySelectorAll(`#${listId} input:checked`), input => input.value))];
   }
 
-  function renderEcowittSensors(inventory, soilSensorIds = []) {
+  function ecowittSelections() {
+    return {
+      weather_sensor_ids: selectedEcowittDevices("ecowitt-sensor-list"),
+      soil_sensor_ids: selectedEcowittDevices("ecowitt-soil-list"),
+      smart_plug_ids: selectedEcowittDevices("ecowitt-smart-plug-list").map(Number),
+    };
+  }
+
+  function appendEcowittDevice(list, id, description, selected) {
+    const row = document.createElement("div");
+    row.setAttribute("role", "listitem");
+    row.className = "integration-state-detail";
+    const label = document.createElement("label");
+    label.className = "ecowitt-device-option";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = id;
+    checkbox.checked = selected;
+    const text = document.createElement("span");
+    text.textContent = description;
+    label.append(checkbox, text);
+    row.appendChild(label);
+    list.appendChild(row);
+  }
+
+  function renderEcowittDevices(data) {
     const weatherList = document.getElementById("ecowitt-sensor-list");
     const soilList = document.getElementById("ecowitt-soil-list");
-    weatherList.replaceChildren();
-    soilList.replaceChildren();
-    const sensors = Array.isArray(inventory) ? inventory : [];
-    sensors.forEach((sensor) => {
-      const soil = sensor.model === "WH51" || sensor.model === "WH52";
-      const row = document.createElement("div");
-      row.setAttribute("role", "listitem");
-      row.className = "integration-state-detail";
+    const plugList = document.getElementById("ecowitt-smart-plug-list");
+    [weatherList, soilList, plugList].forEach(list => list.replaceChildren());
+    for (const sensor of data.inventory || []) {
       const reporting = sensor.reporting ? "reporting" : "not present in live data";
       const name = sensor.name || "Ecowitt sensor";
-      if (soil) {
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.value = sensor.id;
-        checkbox.checked = soilSensorIds.includes(sensor.id);
-        checkbox.addEventListener("change", updateEcowittSoilSelection);
-        const label = document.createElement("label");
-        label.className = "ecowitt-soil-option";
-        const text = document.createElement("span");
-        text.textContent = `${sensor.model} · CH ${sensor.channel} · ${name} · Ecowitt-${sensor.id} · ${reporting}`;
-        label.append(checkbox, text);
-        row.appendChild(label);
+      if (sensor.model === "WH51" || sensor.model === "WH52") {
+        appendEcowittDevice(soilList, sensor.id,
+          `${sensor.model} · CH ${sensor.channel} · ${name} · Ecowitt-${sensor.id} · ${reporting}`,
+          (data.soil_sensor_ids || []).includes(sensor.id));
       } else {
         const family = sensor.family ? ` (${sensor.family})` : "";
-        row.textContent = `${name}${family} — Ecowitt-${sensor.id} — ${reporting}`;
+        appendEcowittDevice(weatherList, sensor.id, `${name}${family} — Ecowitt-${sensor.id} — ${reporting}`,
+          data.weather_sensor_ids?.includes(sensor.id) ?? true);
       }
-      (soil ? soilList : weatherList).appendChild(row);
-    });
+    }
+    for (const plug of data.smart_plugs || []) {
+      const state = typeof plug.state === "boolean" ? (plug.state ? " — On" : " — Off") : "";
+      appendEcowittDevice(plugList, plug.id,
+        `AC1100 — Ecowitt-${plug.id} — ${plug.online ? "online" : "offline"}${state}${plug.error ? " — " + plug.error : ""}`,
+        data.smart_plug_ids?.includes(plug.id) ?? true);
+    }
     if (!weatherList.childElementCount) weatherList.textContent = "No registered weather sensors found.";
     if (!soilList.childElementCount) soilList.textContent = "No registered soil sensors found.";
-    updateEcowittSoilSelection();
-  }
-
-  function renderEcowittSmartPlugs(plugs) {
-    const list = document.getElementById("ecowitt-smart-plug-list");
-    if (!list) return;
-    list.replaceChildren();
-    const devices = Array.isArray(plugs) ? plugs : [];
-    if (!devices.length) {
-      list.textContent = "No AC1100 smart plugs discovered (GW1200 required).";
-      return;
-    }
-    devices.forEach(plug => {
-      const row = document.createElement("div");
-      row.setAttribute("role", "listitem");
-      row.className = "integration-state-detail";
-      const state = typeof plug.state === "boolean" ? (plug.state ? " — On" : " — Off") : "";
-      row.textContent = `AC1100 — Ecowitt-${plug.id} — ${plug.online ? "online" : "offline"}${state}${plug.error ? " — " + plug.error : ""}`;
-      list.appendChild(row);
-    });
+    if (!plugList.childElementCount) plugList.textContent = "No AC1100 smart plugs discovered (GW1200 required).";
   }
 
   async function loadEcowittStatus() {
+    const revision = ecowittRevision;
+    const initialUrl = document.getElementById("ecowitt-gateway-url").value;
     try {
       const resp = await fetch("/ecowitt/status", { cache: "no-store" });
       if (!resp.ok) throw new Error("HTTP " + resp.status);
       const data = await resp.json();
       const url = document.getElementById("ecowitt-gateway-url");
       const interval = document.getElementById("ecowitt-polling-interval");
-      if (url && !url.value && data.gateway_url) url.value = data.gateway_url;
+      if (revision !== ecowittRevision || ecowittBusy || initialUrl !== url.value) return;
+      if (!url.value && data.gateway_url) url.value = data.gateway_url;
+      ecowittDiscoveryUrl = null;
       if (interval && data.poll_interval_sec) interval.value = String(data.poll_interval_sec);
-      if (Array.isArray(data.inventory) && data.inventory.length) renderEcowittSensors(data.inventory, data.soil_sensor_ids);
+      if ((data.inventory || []).length || (data.smart_plugs || []).length) renderEcowittDevices(data);
       const soilInterval = document.getElementById("ecowitt-soil-interval");
       if (data.soil_interval_sec) soilInterval.value = data.soil_interval_sec;
-      renderEcowittSmartPlugs(data.smart_plugs);
       const plugInterval = document.getElementById("ecowitt-smart-plug-interval");
       if (plugInterval && data.smart_plug_interval_sec) plugInterval.value = data.smart_plug_interval_sec;
       document.getElementById("ecowitt-enabled").checked = data.enabled === true;
@@ -4175,8 +4173,12 @@
   }
 
   async function findEcowittSensors() {
-    const gateway_url = (document.getElementById("ecowitt-gateway-url")?.value || "").trim();
-    ecowittDiscovery = null;
+    if (ecowittBusy) return;
+    const urlInput = document.getElementById("ecowitt-gateway-url");
+    const gateway_url = urlInput.value.trim();
+    const selection = gateway_url === ecowittDiscoveryUrl ? ecowittSelections() : null;
+    ecowittBusy = true;
+    ecowittRevision++;
     setStatus("ecowitt-status", "Querying gateway...");
     setButtonBusy("btn-ecowitt-find", true, "Finding...");
     try {
@@ -4187,30 +4189,36 @@
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error || "Gateway discovery failed.");
-      ecowittDiscovery = data;
-      renderEcowittSensors(data.inventory, data.soil_sensor_ids);
-      renderEcowittSmartPlugs(data.smart_plugs);
+      if (urlInput.value.trim() !== gateway_url) {
+        setStatus("ecowitt-status", "Choose Find Devices for the current gateway URL.");
+        return;
+      }
+      ecowittDiscoveryUrl = gateway_url;
+      renderEcowittDevices({ ...data, ...selection });
+      document.getElementById("ecowitt-selection-help").hidden = false;
       document.getElementById("ecowitt-sensors-section").open = true;
       document.getElementById("ecowitt-switches-section").open = true;
-      setStatus("ecowitt-status", `${data.gateway_model || "Ecowitt gateway"}: ${data.inventory.length} valid sensor(s), ${data.live_metric_count || 0} live metric(s).`);
+      setStatus("ecowitt-status", "Check the devices you want to use, then save the gateway.");
     } catch (e) {
-      renderEcowittSensors([]);
-      renderEcowittSmartPlugs([]);
       const msg = e && e.message ? e.message : "Gateway discovery failed.";
       setStatus("ecowitt-status", msg);
       showSettingsToast(msg, "error");
     } finally {
+      ecowittBusy = false;
       setButtonBusy("btn-ecowitt-find", false);
     }
   }
 
   async function saveEcowittGateway() {
+    if (ecowittBusy) return;
     const enabled = document.getElementById("ecowitt-enabled").checked;
-    if (enabled && !ecowittDiscovery) {
+    const gateway_url = document.getElementById("ecowitt-gateway-url").value.trim();
+    if (enabled && ecowittDiscoveryUrl !== gateway_url) {
       setStatus("ecowitt-status", "Choose Find Devices before saving.");
       return;
     }
-    const gateway_url = (document.getElementById("ecowitt-gateway-url")?.value || "").trim();
+    ecowittBusy = true;
+    ecowittRevision++;
     const poll_interval_sec = parseInt(document.getElementById("ecowitt-polling-interval")?.value || "300", 10) || 300;
     setButtonBusy("btn-ecowitt-save", true, "Saving...");
     try {
@@ -4220,7 +4228,7 @@
         body: JSON.stringify({
           enabled, gateway_url, poll_interval_sec,
           soil_interval_sec: document.getElementById("ecowitt-soil-interval").value,
-          soil_sensor_ids: updateEcowittSoilSelection(),
+          ...ecowittSelections(),
           smart_plug_interval_sec: document.getElementById("ecowitt-smart-plug-interval").value
         })
       });
@@ -4234,9 +4242,7 @@
       }
       shell.dataset.ecowittGatewayUrl = data.gateway_url || gateway_url;
       shell.dataset.ecowittPollInterval = String(data.poll_interval_sec || poll_interval_sec);
-      ecowittDiscovery = data;
-      renderEcowittSensors(data.inventory, data.soil_sensor_ids);
-      renderEcowittSmartPlugs(data.smart_plugs);
+      renderEcowittDevices(data);
       setStatus("ecowitt-status", "Ecowitt gateway saved and polling enabled.");
       showSettingsToast("Ecowitt gateway saved", "ok");
     } catch (e) {
@@ -4244,6 +4250,7 @@
       setStatus("ecowitt-status", msg);
       showSettingsToast(msg, "error");
     } finally {
+      ecowittBusy = false;
       setButtonBusy("btn-ecowitt-save", false);
     }
   }

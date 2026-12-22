@@ -6,6 +6,7 @@ SQLite and settings use isolated real files to verify event and identity behavio
 
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 
 import httpx
@@ -208,10 +209,49 @@ async def test_activation_is_idempotent_and_disable_blocks_commands(plug):
     assert len(service.switch_controllers) == 1
     assert service.switch_controllers[SID].dashboard_broadcast is broadcast
     assert len(registered) == 1
+    active = service.switch_controllers[SID]
+    assert active.selected
+    service.settings.replace_setting("Ecowitt", "SMART_PLUG_IDS", [])
+    assert not active.selected
+    active.online = active.confirmed = True
+    active.last_query = time.monotonic()
+    assert not active.set_state("Plug", True)
+    assert await active.poll_status() is None
+    assert "outside the Ecowitt gateway selection" in active.last_error
+    service.settings.replace_setting("Ecowitt", "SMART_PLUG_IDS", [2257])
+    assert active.selected
     service.disable()
     ctrl.online = ctrl.confirmed = True
     assert not ctrl.available
     assert not ctrl.set_state("Plug", True)
+
+
+@pytest.mark.asyncio
+async def test_save_materializes_only_selected_plugs_and_preserves_deselected_settings(plug, monkeypatch):
+    from sensorius import saiHtml
+
+    ctrl, manager, logger = plug
+    service = ctrl.service
+    discovery = {**DISCOVERY, "smart_plugs": [{"id": 2257}, {"id": 2258, "online": False}]}
+    manager.update_setting(SID, "SWITCH_1_LABEL", "Heater")
+    with pytest.raises(EcowittError, match="distinct smart plugs"):
+        service.save_configuration(discovery, 300, smart_plug_ids=[9999])
+    service.save_configuration(discovery, 300, smart_plug_ids=[2258])
+    await service.activate_smart_plugs()
+    assert not service.switch_controllers[SID].selected
+    assert service.switch_controllers["ecowitt-2258"].selected
+    assert service.status()["smart_plug_ids"] == [2258]
+    assert [row["id"] for row in service.status()["smart_plugs"]] == [2257, 2258]
+    assert manager.load(SID)["Switch"]["SWITCH_1_LABEL"] == "Heater"
+    monkeypatch.setattr(saiHtml, "data_logger", logger, raising=False)
+    dashboard = "".join(saiHtml.render_dashboard(
+        "All", None, [], {}, {}, SimpleNamespace(), switch_controllers=service.switch_controllers,
+        gauge_config={}, expected_gauge_map={}, expected_display_style_map={},
+    ))
+    assert "data-switch-id='ecowitt-2258'" in dashboard
+    assert "data-switch-id='ecowitt-2257'" not in dashboard
+    service.save_configuration(discovery, 300, smart_plug_ids=[])
+    assert not service.switch_controllers["ecowitt-2258"].selected
 
 
 @pytest.mark.asyncio
