@@ -195,7 +195,7 @@ def test_poll_interval_is_clamped_for_existing_bad_settings():
 
 
 @pytest.mark.asyncio
-async def test_discovery_reads_both_pages_and_uses_gateway_mac(monkeypatch):
+async def test_discovery_reads_both_pages_and_separates_array_and_gateway_ids(monkeypatch):
     _Client.responses = {
         "get_version": {"version": "Version: GW1100A_V2.3.1", "platform": "ecowitt"},
         "get_network_info": {"mac": "E8:DB:84:0F:15:43", "ssid": "private"},
@@ -209,7 +209,8 @@ async def test_discovery_reads_both_pages_and_uses_gateway_mac(monkeypatch):
 
     result = await ingest.discover("http://gw1100.local")
 
-    assert result["sensor_id"] == "ecowitt-e8db840f1543"
+    assert result["sensor_id"] == "ecowitt-e8"
+    assert result["gateway_id"] == "ecowitt-e8db840f1543"
     assert [sensor["id"] for sensor in result["inventory"]] == ["E8", "C4BC"]
     assert result["live_metric_count"] == 3
     assert "ssid" not in result
@@ -256,7 +257,8 @@ async def test_gw1200_discovers_wh65_array_and_normalizes_ws2000_metrics(monkeyp
     result = await ingest.discover("http://gw1200.local")
 
     assert result["gateway_model"] == "Version: GW1200A_V1.0.0"
-    assert result["sensor_id"] == "ecowitt-a4cf12345678"
+    assert result["sensor_id"] == "ecowitt-12ab34cd"
+    assert result["gateway_id"] == "ecowitt-a4cf12345678"
     assert result["inventory"] == [{
         "id": "12AB34CD",
         "type": "0",

@@ -11,6 +11,7 @@ import asyncio
 import importlib.util
 from threading import Event, Thread
 import socket
+from time import monotonic
 from datetime import datetime
 from . import __version__
 from .saiUtils import printDM, debug_enabled, configure_logging
@@ -29,7 +30,8 @@ from .saiWatchdog import WatchdogMonitor
 from .saiMQTTIngest import saiMQTTIngest
 from .saiFarmOSBridge import saiFarmOSBridge
 from .saiWeeWX import WeeWXArchiveIngest
-from .saiEcowitt import EcowittGatewayIngest
+from .saiEcowitt import EcowittGatewayIngest, SOIL_TASK_NAME
+from .saiEcowittIdentity import EcowittIdentityConflict, migrate_ecowitt_device_ids
 from .saiUWN import TASK_NAME as UWN_TASK_NAME, UniversalWeatherNodeIngest
 from .saiAcuRite import AcuRiteUsbIngest
 from .saiUsbWeather import UsbWeatherIngest
@@ -507,7 +509,7 @@ async def _wait_for_shutdown_request(shutdown_requested: Event) -> None:
         await asyncio.sleep(0.1)
 
 
-async def main(shutdown_requested: Event | None = None):
+async def main(shutdown_requested: Event | None = None, web_server_ready: Event | None = None):
     """Initialize the Sensorius runtime and return its task supervisor."""
     printDM(f"Sensorius startup... version={__version__}", location=f"{MODULE}:main")
 
@@ -527,7 +529,18 @@ async def main(shutdown_requested: Event | None = None):
     from .saiDatabaseArchive import DatabaseArchives
     from .saiArchiveSftp import ArchiveCopy
 
+    database_started = monotonic()
     data_logger = saiDataLogger()
+    printDM(f"Database initialization took {monotonic() - database_started:.1f}s", location=f"{MODULE}:main")
+    ecowitt_identity_error = ""
+    migration_started = monotonic()
+    try:
+        await asyncio.to_thread(migrate_ecowitt_device_ids, settings, data_logger)
+    except EcowittIdentityConflict as exc:
+        ecowitt_identity_error = str(exc)
+        printDM(str(exc), location=MODULE, level="warning")
+    finally:
+        printDM(f"Ecowitt ID migration check took {monotonic() - migration_started:.1f}s", location=f"{MODULE}:main")
     data_logger.archives = DatabaseArchives(data_logger, settings)
     data_logger.archive_copy = ArchiveCopy(data_logger.archives)
 
@@ -700,6 +713,7 @@ async def main(shutdown_requested: Event | None = None):
     supervisor.add(weather_alerts.run, name="NWS Weather Alerts", fatal_on_timeout=False, fatal_on_error=False)
     weewx_ingest = WeeWXArchiveIngest(settings=settings, data_logger=data_logger, supervisor=supervisor)
     ecowitt_ingest = EcowittGatewayIngest(settings=settings, data_logger=data_logger, supervisor=supervisor)
+    ecowitt_ingest.identity_error = ecowitt_identity_error
     uwn_ingest = UniversalWeatherNodeIngest(settings=settings, data_logger=data_logger, supervisor=supervisor)
     acurite_ingest = AcuRiteUsbIngest(settings=settings, data_logger=data_logger, supervisor=supervisor)
     davis_ingest = UsbWeatherIngest("davis", settings=settings, data_logger=data_logger, supervisor=supervisor)
@@ -735,6 +749,7 @@ async def main(shutdown_requested: Event | None = None):
         supervisor.add(service.run, name=service.label, fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(acurite_ingest.run, name="AcuRite USB Ingest", fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(ecowitt_ingest.run, name="Ecowitt Gateway Ingest", fatal_on_timeout=False, fatal_on_error=False)
+    supervisor.add(ecowitt_ingest.run_soil_sensors, name=SOIL_TASK_NAME, fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(uwn_ingest.run, name=UWN_TASK_NAME, fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(data_logger.archives.run, supervisor, name="Database Archives", fatal_on_timeout=False, fatal_on_error=False)
     supervisor.add(data_logger.archive_copy.run, supervisor, name="Archive Copy", fatal_on_timeout=False, fatal_on_error=False)
@@ -829,7 +844,7 @@ async def main(shutdown_requested: Event | None = None):
     shutdown_task = None
     try:
         await web_server.initialize_server()
-        server_task = asyncio.create_task(web_server.run_async())
+        server_task = asyncio.create_task(web_server.run_async(ready_event=web_server_ready))
         if shutdown_requested is None:
             await server_task
         else:
@@ -867,12 +882,12 @@ async def main(shutdown_requested: Event | None = None):
     return supervisor
 
 
-def run_main_thread(shutdown_requested: Event | None = None):
-    """Run the asynchronous Sensorius runtime from the process main thread."""
+def run_main_thread(shutdown_requested: Event | None = None, web_server_ready: Event | None = None):
+    """Run the asynchronous Sensorius runtime on its own event loop."""
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
-        loop.run_until_complete(main(shutdown_requested))
+        loop.run_until_complete(main(shutdown_requested, web_server_ready))
     except asyncio.CancelledError:
         pass
     except Exception as e:
@@ -928,8 +943,10 @@ def run_application(*, require_gui: bool = False):
     instance_lock = None
     main_thread = None
     shutdown_requested = Event()
+    web_server_ready = Event()
     window = None
     previous_sigint_handler = None
+    interrupted = False
     try:
         if relaunch_as_named_macos_app():
             return
@@ -957,7 +974,7 @@ def run_application(*, require_gui: bool = False):
         # Start backend system in a daemon thread
         main_thread = Thread(
             target=run_main_thread,
-            args=(shutdown_requested,),
+            args=(shutdown_requested, web_server_ready),
             daemon=True,
         )
         main_thread.start()
@@ -967,6 +984,8 @@ def run_application(*, require_gui: bool = False):
         is_linux = platform.startswith("linux")
 
         def handle_sigint(_signum, _frame):
+            nonlocal interrupted
+            interrupted = True
             if not shutdown_requested.is_set():
                 printDM(
                     "Keyboard interrupt received. Shutting down.",
@@ -992,10 +1011,18 @@ def run_application(*, require_gui: bool = False):
             want_gui = False
 
         if want_gui:
+            if not web_server_ready.is_set():
+                printDM("Waiting for the local web server to finish starting.", location=f"{MODULE}:__main__")
+            while not shutdown_requested.is_set() and main_thread.is_alive():
+                if web_server_ready.wait(timeout=0.2):
+                    break
+            if not web_server_ready.is_set() or shutdown_requested.is_set():
+                if require_gui and not interrupted:
+                    raise RuntimeError("Sensorius stopped before its desktop web server was ready.")
+                return
             try:
                 window = asyncio.run(launch_webview(
                     url=os.environ.get("SENSORIUS_GUI_URL") or f"http://127.0.0.1:{http_port}/",
-                    retries=10, delay=7.0,
                 ))
                 if window:
                     try:

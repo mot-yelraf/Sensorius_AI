@@ -1,6 +1,6 @@
 # AcuRite USB consoles
 
-In **General Settings > Add Device > Weather Station > AcuRite USB Console**,
+In **General Settings > Add Device > Wireless Devices > AcuRite USB Console**,
 choose the console family, optionally enter its USB serial, select a retrieval
 interval (60–3600 seconds), and select **Enable**. **Test** requests one bounded
 live-data retrieval with the entered values and reports success or failure in a

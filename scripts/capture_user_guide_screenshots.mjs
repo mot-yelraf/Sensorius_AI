@@ -31,7 +31,11 @@ const devices = [
 const ecowitt = {
   gateway_url: 'http://192.0.2.40', gateway_model: 'GW1200', label: 'Receiving Ecowitt weather data',
   enabled: true, observation_fresh: true,
-  inventory: [{id: 'DEMO-ARRAY', name: 'Temperature, Humidity, Solar, Wind & Rain', family: 'WH69', reporting: true}],
+  inventory: [
+    {id: '12924', name: 'Outdoor weather array', family: 'WH69', reporting: true},
+    {id: '52A1', name: 'Garden bed', model: 'WH52', channel: 1, reporting: true},
+  ],
+  soil_sensor_ids: ['52A1'], soil_interval_sec: 1800,
   smart_plugs: [{id: 1001, online: true, state: false}], poll_interval_sec: 60,
   smart_plug_interval_sec: 30, live_metric_count: 9, last_accepted_reading: '2026-10-14T11:59:55+00:00',
 };
@@ -325,7 +329,7 @@ try {
     assert.equal(await modal.locator('#email_username').inputValue(), 'operator@example.com');
     if (section === 'Update Device') await page.waitForFunction(() => document.querySelector('#ota-device-list')?.textContent.includes('avpd-demo02'));
     if (section === 'Remove Device') await page.waitForFunction(() => document.querySelectorAll('#remove-device-list input').length === 4);
-    if (pane === 'Add Device') await page.waitForFunction(() => document.querySelector('#ecowitt-sensor-list')?.textContent.includes('DEMO-ARRAY'));
+    if (pane === 'Add Device') await page.waitForFunction(() => document.querySelector('#ecowitt-sensor-list')?.textContent.includes('Ecowitt-12924'));
     if (prepare) await prepare(page, modal);
     if (section || pane === 'Automations') {
       // Give expanded sections enough space for their Save controls in the guide.
@@ -358,7 +362,10 @@ try {
 
   await systemCapture('system-settings-overview.png', null, 'Network Settings');
   await systemCapture('system-settings-notifications.png', null, 'Notifications');
-  await systemCapture('system-settings-add-device-ecowitt.png', 'Add Device', 'Ecowitt Gateway');
+  await systemCapture('system-settings-add-device-ecowitt.png', 'Add Device', 'Ecowitt Gateway', async (page, modal) => {
+    await modal.locator('#ecowitt-sensors-section > summary').click();
+    await modal.locator('#ecowitt-switches-section > summary').click();
+  });
   await systemCapture('system-settings-update-device.png', 'Device Maintenance', 'Update Device');
   await systemCapture('system-settings-halt-device.png', 'Device Maintenance', 'Halt Device', async page => {
     await page.waitForFunction(() => document.querySelectorAll('#halt-device-list input').length === 3);
@@ -435,12 +442,12 @@ try {
     payloads['/scan-nodus-setup'] = {platform, found: platform === 'Linux', ssids: ['Nodus_Setup'],
       manual_join_required: platform === 'Darwin', current_ssid: 'Example Garden',
       message: platform === 'Darwin' ? 'Join a Nodus setup network in macOS Wi-Fi, then click Add.' : 'Nodus setup network found'};
-    await systemCapture(`system-settings-add-device-${filename}.png`, 'Add Device', platform === 'Darwin' ? 'Weather Station' : 'Nodus Device', async (page, modal) => {
+    await systemCapture(`system-settings-add-device-${filename}.png`, 'Add Device', platform === 'Darwin' ? 'Wireless Devices' : 'Nodus Device', async (page, modal) => {
       if (platform === 'Darwin') {
         await page.setViewportSize({width: 1400, height: 1000});
         assert.equal(await modal.locator('#add-nodus-section').evaluate(element => element.open), false);
         assert.equal(await modal.locator('#add-weather-section').evaluate(element => element.open), true);
-        assert.equal(await modal.locator('#add-weather-section details').count(), 4);
+        assert.equal(await modal.locator('#add-weather-section > .integration-block-content > details').count(), 5);
         assert.equal(await modal.locator('#add-weather-section details[open]').count(), 0);
       } else {
         await page.waitForFunction(() => !document.querySelector('#btn-onboard-add').disabled);

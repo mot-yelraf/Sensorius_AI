@@ -9,7 +9,7 @@ const stations = [
 ];
 
 for (const width of [1440, 390]) {
-  for (const [sid, label] of stations) {
+  for (const [sid, label] of [...stations, ['ecowitt-12924', 'Ecowitt-12924']]) {
     test(`weather header shortens only visible ID for ${sid} at ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 1000 });
       await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));

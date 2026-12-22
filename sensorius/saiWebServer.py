@@ -14,6 +14,7 @@ import subprocess
 import sys
 import uvicorn
 from pathlib import Path
+from threading import Event
 from . import __version__
 from .project_paths import PROJECT_ROOT
 from fastapi import FastAPI
@@ -393,18 +394,27 @@ class WebServerController:
             printDM(f"Starting FastAPI on {host}:{port}", location=MODULE)
         uvicorn.run(self.app, host=host, port=port)
         
-    async def run_async(self, host=None, port=None):
-        import uvicorn
+    async def run_async(self, host=None, port=None, *, ready_event: Event | None = None):
+        """Run Uvicorn and signal the desktop once its listener has started."""
         host = host or self.host
         port = int(port if port is not None else self.port)
         if DEBUG:
             printDM(f"Starting uvicorn on {host}:{port}", location=MODULE)
         self.config = uvicorn.Config(self.app, host=host, port=port, log_level="info", access_log=False)
         self.server = uvicorn.Server(self.config)
-        
-        # wait for actual server readiness
-        # This blocks until server exits
-        await self.server.serve()
+
+        async def announce_ready():
+            while not self.is_ready():
+                await asyncio.sleep(0.1)
+            ready_event.set()
+
+        ready_task = asyncio.create_task(announce_ready()) if ready_event is not None else None
+        try:
+            await self.server.serve()
+        finally:
+            if ready_task is not None:
+                ready_task.cancel()
+                await asyncio.gather(ready_task, return_exceptions=True)
 
     def _health_response(self):
         """Keep readiness text stable and advertise the selected startup color."""

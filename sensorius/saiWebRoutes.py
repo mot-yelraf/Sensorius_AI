@@ -88,7 +88,7 @@ from .saiDisplayUnits import (
     apply_display_units_to_gauge_config,
     normalize_display_unit_system,
 )
-from .saiWeatherStation import is_weather_station_sensor, station_health
+from .saiWeatherStation import is_ecowitt_soil_sensor, is_weather_station_sensor, station_health
 from .saiEcowitt import EcowittError, EcowittGatewayIngest, ecowitt_sensor_health
 from .sensor_modules.station_ecowitt import DEFAULT_POLL_INTERVAL_SEC as ECOWITT_DEFAULT_POLL_INTERVAL_SEC
 from .saiRuntimePaths import resolve_runtime_base_dir
@@ -1171,7 +1171,13 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 continue
         return False
 
+    def _configured_ecowitt_soil_ids() -> list[str]:
+        getter = getattr(services.ecowitt_service, "active_soil_sensor_ids", None)
+        return getter() if callable(getter) else []
+
     def _is_dashboard_visible_sensor(sid: str) -> bool:
+        if is_ecowitt_soil_sensor(sid):
+            return sid in _configured_ecowitt_soil_ids()
         if _is_recent_sensor(sid):
             return True
         return _sensor_shadow_is_remote_nodus(sid) and _mqtt_sensor_looks_live(sid)
@@ -1218,7 +1224,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
     def _current_dashboard_sensor_ids() -> list[str]:
         sensors_from_logger = services.data_logger.get_available_sensors()
         mqtt_discovered = services.mqtt_ingest.get_known_devices() if services.mqtt_ingest else []
-        merged_local = list(_get_local_sensor_ids() or [])
+        merged_local = [*_get_local_sensor_ids(), *_configured_ecowitt_soil_ids()]
         for sid in (sensors_from_logger or []):
             if sid and sid not in merged_local:
                 merged_local.append(sid)
@@ -2573,7 +2579,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 mqtt_discovered = services.mqtt_ingest.get_known_devices()
                 local_ids = _get_local_sensor_ids()
                 # Include sensors that have logged data, even if discovery missed /itaot.
-                merged_local = list(local_ids or [])
+                merged_local = [*local_ids, *_configured_ecowitt_soil_ids()]
                 for sid in (sensors_from_logger or []):
                     if sid and sid not in merged_local:
                         merged_local.append(sid)
@@ -2910,7 +2916,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 configured_metrics = []
             extra_layout = display_metric_tail(pressure_doc.get("Display") or {})
             vals = all_values.get(sid) or {}
-            weather_station = is_weather_station_sensor(sid, configured_weewx_id)
+            weather_station = is_weather_station_sensor(sid, configured_weewx_id, device=(pressure_doc.get("Sensor") or {}).get("DEVICE"))
             if weather_station:
                 weather_station_labels[sid] = dashboard_sensor_label(sid, weather_station=True)
                 deduped, _ = weather_station_gauge_metrics(
@@ -3198,6 +3204,12 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
 
         def _resolve_meas_status_for_sid(sid: str) -> str:
             sid_text = str(sid or "").strip()
+            if is_ecowitt_soil_sensor(sid_text):
+                service = services.ecowitt_service
+                if service and sid_text in _configured_ecowitt_soil_ids():
+                    window = timedelta(seconds=max(180, service.soil_interval_sec * 2))
+                    return "online" if _is_recent_sensor(sid_text, window) else "offline"
+                return "offline"
             # 1) Direct/local SensorController.status
             try:
                 sc = _active_sensor_for(sid_text)
@@ -3290,7 +3302,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         uwn_batteries = uwn_status.get("battery_statuses", {})
         battery_statuses = {sid: uwn_batteries[sid.lower()] for sid in available if sid.lower() in uwn_batteries}
         for sid in available:
-            if sid.startswith("ecowitt-"):
+            if sid.startswith("ecowitt-") and not is_ecowitt_soil_sensor(sid):
                 battery_statuses[sid] = ecowitt_sensor_health(services.data_logger, sid)["battery_status"]
             elif sid.startswith(("acurite-", "davis-", "oregon-")):
                 battery_statuses[sid] = station_health(services.data_logger, sid)["battery_status"]
@@ -3439,7 +3451,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 gauge_config=gauge_config, 
                 gauge_size = gaugeSize,
                 battery_statuses = battery_statuses,
-                sensor_statuses={sid: _resolve_meas_status_for_sid(sid) for sid in available if sid.startswith(("acurite-", "davis-", "oregon-"))},
+                sensor_statuses={sid: _resolve_meas_status_for_sid(sid) for sid in available
+                                 if sid.startswith(("acurite-", "davis-", "oregon-")) or is_ecowitt_soil_sensor(sid)},
                 dashboard_row_order = _effective_dashboard_row_order(available + ["__switches__"], sensor_locations),
                 switch_row_order = display_settings.get("switch_row_order", "location_device"),
                 switch_card_order = display_settings.get("switch_card_order", []),
@@ -5629,7 +5642,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         sensor = doc.get("Sensor") or {}
         device = str(sensor.get("DEVICE") or "").strip().lower()
         weewx_id = settings.get_setting("WeeWX", "SENSOR_ID", WEEWX_DEFAULT_SENSOR_ID)
-        return device in {"ecowitt", "acurite_usb", "davis_vue", "wmr100_usb", "weewx"} or is_weather_station_sensor(sensor_id, weewx_id)
+        return device in {"ecowitt", "acurite_usb", "davis_vue", "wmr100_usb", "weewx"} or is_weather_station_sensor(sensor_id, weewx_id, device=device)
 
     async def _sensor_display_cards(sensor_id, doc):
         """Resolve editable metrics from sensor-specific capabilities, telemetry, and preferences."""
@@ -5903,7 +5916,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             network_info = await _build_device_network_info(normalized_id, device_type="sensor")
             sensor_statistics = {} if defer_details else await _build_sensor_statistics_payload(normalized_id)
             sensor_statistics.update(
-                is_ecowitt=(device_kind == "ecowitt" or normalized_id.lower().startswith("ecowitt-")),
+                is_ecowitt=normalized_id.startswith("ecowitt-") and device_kind != "ecowitt_soil",
                 is_acurite=is_acurite,
                 is_usb_weather=is_usb_weather,
             )
@@ -5917,6 +5930,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             template = templates.get_template("modals/sensor_settings.html")
             modal_html = template.render(
                 sensor_id=normalized_id,
+                device_id_label=(dashboard_sensor_label(normalized_id) if normalized_id.startswith("ecowitt-") else normalized_id),
                 settings=settings_dict,
                 metric_cards=metric_cards,
                 display_style_options=METRIC_DISPLAY_STYLES,
@@ -5945,7 +5959,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 can_restart_device=(sensor_type in ("picow", "pico2w", "nodus", "remote", "mqtt")),
                 network_info=network_info,
                 is_usb_console=(is_acurite or is_usb_weather),
-                tracks_reporting_uptime=(is_acurite or is_usb_weather or device_kind == "ecowitt" or normalized_id.startswith("ecowitt-")),
+                tracks_reporting_uptime=(is_acurite or is_usb_weather or
+                                         (normalized_id.startswith("ecowitt-") and device_kind != "ecowitt_soil")),
                 **sensor_statistics,
             )
 

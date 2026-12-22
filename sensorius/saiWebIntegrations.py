@@ -8,16 +8,18 @@ contracts remain unchanged; no runtime services are created at import time.
 import asyncio
 import re
 from typing import Callable
+from contextlib import nullcontext
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from .saiEcowitt import EcowittError
+from .saiEcowitt import EcowittError, SOIL_INTERVAL_ERROR, SOIL_SELECTION_ERROR
 from .saiRuntimeServices import RuntimeServices
 from .saiWebContracts import DashboardBroadcast, EcowittFactory, SecretSettingsFactory, WeeWXStatus
 from .saiUtils import printDM
 from .sensor_modules.station_ecowitt import (
     DEFAULT_POLL_INTERVAL_SEC as ECOWITT_DEFAULT_POLL_INTERVAL_SEC,
+    DEFAULT_SOIL_INTERVAL_SEC,
     MIN_POLL_INTERVAL_SEC, MAX_POLL_INTERVAL_SEC,
 )
 from .sensor_modules.station_weewx import (
@@ -42,6 +44,9 @@ def _ecowitt_public_error(exc: EcowittError) -> str:
         "Retrieval interval must be a whole number of seconds.",
         f"Retrieval interval must be between {MIN_POLL_INTERVAL_SEC} and {MAX_POLL_INTERVAL_SEC} seconds.",
         "Smart plug query interval must be a whole number from 15 to 60 seconds.",
+        SOIL_INTERVAL_ERROR,
+        SOIL_SELECTION_ERROR,
+        "Discovered Ecowitt devices have conflicting IDs.",
         "Gateway response schema is not supported.",
         "The device does not identify itself as an Ecowitt gateway.",
     )
@@ -127,18 +132,23 @@ def register_integration_routes(
         service = _ecowitt_service(request)
         try:
             discovery = await service.discover(payload.get("gateway_url", ""))
-            await asyncio.to_thread(
-                service.save_configuration,
-                discovery,
-                payload.get("poll_interval_sec", ECOWITT_DEFAULT_POLL_INTERVAL_SEC),
-                payload.get("smart_plug_interval_sec", 30),
-            )
+            async with getattr(service, "configuration_lock", nullcontext()):
+                await asyncio.to_thread(
+                    service.save_configuration,
+                    discovery,
+                    payload.get("poll_interval_sec", ECOWITT_DEFAULT_POLL_INTERVAL_SEC),
+                    payload.get("smart_plug_interval_sec", 30),
+                    payload.get("soil_interval_sec", DEFAULT_SOIL_INTERVAL_SEC),
+                    payload.get("soil_sensor_ids"),
+                )
             service.dashboard_broadcast = dashboard_broadcast
             service.switch_controllers = services.switch_controllers
             await service.activate_smart_plugs()
             invalidate_dashboard_caches()
             return JSONResponse({"ok": True, **discovery, "poll_interval_sec": service.poll_interval_sec,
-                                 "smart_plug_interval_sec": service.smart_plug_interval_sec})
+                                 "smart_plug_interval_sec": service.smart_plug_interval_sec,
+                                 "soil_interval_sec": service.soil_interval_sec,
+                                 "soil_sensor_ids": service.soil_sensor_ids})
         except EcowittError as exc:
             printDM(f"Ecowitt operation failed: {exc}", location=MODULE, level="warning")
             return JSONResponse({"ok": False, "error": _ecowitt_public_error(exc)}, status_code=400)

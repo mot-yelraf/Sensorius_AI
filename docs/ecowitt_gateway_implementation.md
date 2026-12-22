@@ -1,5 +1,8 @@
 # Ecowitt GW1100 Integration Implementation Brief
 
+The current ID format and migration behavior are described in the
+[Ecowitt Gateway user guide](user_guide.md#ecowitt-gateway).
+
 This document is a handoff to the VS Code Codex agent that will implement
 local Ecowitt gateway support in Sensorius. Read the repository-root
 `AGENTS.md` before making changes and follow all versioning, testing,

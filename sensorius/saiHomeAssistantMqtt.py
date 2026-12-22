@@ -223,11 +223,13 @@ class rPiHomeAssistantBridge:
             return
         from collections import defaultdict
         from .saiSensorSettingsManager import SensorSettingsManager
+        from .saiSwitchSettingsManager import SwitchSettingsManager
 
         if DEBUG:
             printDM("Publishing HA discovery from DataLogger", location=MODULE)
 
         sensor_mgr = SensorSettingsManager("sensor_settings")
+        switch_mgr = SwitchSettingsManager("switch_settings")
 
         # ---- sensors from readings ----
         sensor_ids = set(self.data_logger.get_available_sensors() or [])
@@ -249,9 +251,11 @@ class rPiHomeAssistantBridge:
             # for now, name defaults to sensor_id and location left blank.
             sensor_name = sensor_id
             location = None
+            discovery_id = None
             try:
                 sensor_name = sensor_mgr.get_setting(sensor_id, "Sensor.SENSOR_ID", sensor_id) or sensor_id
                 location = sensor_mgr.get_setting(sensor_id, "Sensor.LOCATION", None)
+                discovery_id = sensor_mgr.get_setting(sensor_id, "Sensor.ECOWITT_PREVIOUS_ID", None)
             except Exception:
                 pass
 
@@ -265,6 +269,7 @@ class rPiHomeAssistantBridge:
                     sensor_name=sensor_name,
                     metric_name=metric_name,
                     location=location,
+                    discovery_id=discovery_id,
                 )
                 ok = self.mqtt_clients.publish_json(discovery_topic, payload, qos=self.qos, retain=self.discovery_retain)
                 if DEBUG and not ok:
@@ -306,6 +311,10 @@ class rPiHomeAssistantBridge:
             # pick a stable device_name/location; labels vary per channel
             device_name = switch_id
             location = rows[0].get("location") if rows else None
+            try:
+                discovery_id = switch_mgr.get_setting(switch_id, "Switch.ECOWITT_PREVIOUS_ID", None)
+            except Exception:
+                discovery_id = None
 
             for r in rows:
                 channel_id = (r.get("channel_id") or "").strip()
@@ -320,6 +329,7 @@ class rPiHomeAssistantBridge:
                     channel_label=label,
                     device_name=device_name,
                     location=location,
+                    discovery_id=discovery_id,
                 )
                 ok = self.mqtt_clients.publish_json(discovery_topic, payload, qos=self.qos, retain=self.discovery_retain)
                 if DEBUG and not ok:
@@ -462,11 +472,13 @@ class rPiHomeAssistantBridge:
     def _ensure_sensor_discovery(self, sensor_id: str, metrics: list[str]) -> None:
         if not self.enabled or not metrics:
             return
+        discovery_id = None
         try:
             from .saiSensorSettingsManager import SensorSettingsManager
             sensor_mgr = SensorSettingsManager("sensor_settings")
             sensor_name = sensor_mgr.get_setting(sensor_id, "Sensor.SENSOR_ID", sensor_id) or sensor_id
             location = sensor_mgr.get_setting(sensor_id, "Sensor.LOCATION", None)
+            discovery_id = sensor_mgr.get_setting(sensor_id, "Sensor.ECOWITT_PREVIOUS_ID", None)
         except Exception:
             sensor_name = sensor_id
             location = None
@@ -481,6 +493,7 @@ class rPiHomeAssistantBridge:
                 sensor_name=sensor_name,
                 metric_name=metric_name,
                 location=location,
+                discovery_id=discovery_id,
             )
             ok = self.mqtt_clients.publish_json(discovery_topic, payload, qos=self.qos, retain=self.discovery_retain)
             if DEBUG and not ok:
@@ -910,13 +923,15 @@ def build_sensor_metric_discovery_payload(
     sw_version: str | None = None,
     state_topic_override: str | None = None,
     availability_topic_override: str | None = None,
+    discovery_id: str | None = None,
 ) -> tuple[str, dict]:
     """
     Returns (discovery_topic, payload_dict)
     """
     metric_slug = slugify(metric_name)
-    object_id = f"{sensor_id}__{metric_slug}"
-    unique_id = f"sensorius__{sensor_id}__{metric_slug}"
+    discovery_id = discovery_id or sensor_id
+    object_id = f"{discovery_id}__{metric_slug}"
+    unique_id = f"sensorius__{object_id}"
 
     state_topic = state_topic_override or topic_map.sensor_state_topic(sensor_id)
     avail_topic = availability_topic_override or topic_map.sensor_availability_topic(sensor_id)
@@ -941,7 +956,7 @@ def build_sensor_metric_discovery_payload(
         "payload_not_available": "offline",
         "state_class": state_class,
         "device": build_ha_device_block(
-            identifiers=[f"sensorius:{sensor_id}"],
+            identifiers=[f"sensorius:{discovery_id}"],
             name=sensor_name if not location else f"{sensor_name} ({location})",
             model=model,
             sw_version=sw_version,
@@ -973,12 +988,14 @@ def build_switch_channel_discovery_payload(
     state_topic_override: str | None = None,
     command_topic_override: str | None = None,
     availability_topic_override: str | None = None,
+    discovery_id: str | None = None,
 ) -> tuple[str, dict]:
     """
     Returns (discovery_topic, payload_dict)
     """
-    object_id = f"{switch_id}__{channel_id}"
-    unique_id = f"sensorius__{switch_id}__{channel_id}"
+    discovery_id = discovery_id or switch_id
+    object_id = f"{discovery_id}__{channel_id}"
+    unique_id = f"sensorius__{object_id}"
 
     cmd_topic = command_topic_override or topic_map.switch_command_topic(switch_id, channel_id)
     st_topic = state_topic_override or topic_map.switch_state_topic(switch_id, channel_id)
@@ -997,7 +1014,7 @@ def build_switch_channel_discovery_payload(
         "payload_available": "online",
         "payload_not_available": "offline",
         "device": build_ha_device_block(
-            identifiers=[f"sensorius:{switch_id}"],
+            identifiers=[f"sensorius:{discovery_id}"],
             name=device_name if not location else f"{device_name} ({location})",
             model=model,
             sw_version=sw_version,

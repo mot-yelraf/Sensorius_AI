@@ -47,7 +47,8 @@ def build_app():
             **kwargs, status=lambda: {"state": "disabled"},
             discover=AsyncMock(return_value={"gateway_url": "http://gateway.local"}),
             save_configuration=lambda *args: None, activate_smart_plugs=AsyncMock(),
-            poll_interval_sec=120, smart_plug_interval_sec=30, disable=lambda: None,
+            poll_interval_sec=120, smart_plug_interval_sec=30, soil_interval_sec=1800,
+            soil_sensor_ids=[], disable=lambda: None,
         )
         created.append(service)
         return service

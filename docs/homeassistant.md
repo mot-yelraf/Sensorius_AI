@@ -53,6 +53,10 @@ Key behavior:
   entities after restart.
 - `PUBLISH_STATE_RETAIN`: retain state payloads.
 - `PUBLISH_LEGACY_SENSOR_TOPIC`: keeps legacy sensor topic behavior enabled.
+
+When an existing Ecowitt device moves to its discovery ID, Sensorius republishes
+its retained Home Assistant discovery config with its existing entity and device
+identifiers. The config points to state and command topics for the new Sensorius ID.
 - `NODUS_PASSTHROUGH`: keeps direct Nodus topic subscription behavior enabled.
 - `MIRROR_NODUS`: mirrors Nodus traffic to the HA broker when configured.
 

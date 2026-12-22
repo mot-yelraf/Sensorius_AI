@@ -23,7 +23,7 @@ from testApparatus.test_ecowitt_ingest import _Settings
 
 DISCOVERY = dict(sensor_id="ecowitt-aabbccddeeff", gateway_url="http://gateway.test",
                  gateway_model="GW1200A_V1.0.0", smart_plugs=[dict(id=2257, model=2)])
-SID = "ecowitt-aabbccddeeff-ac1100-000008d1"
+SID = "ecowitt-2257"
 
 
 @pytest.fixture

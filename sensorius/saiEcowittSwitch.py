@@ -12,6 +12,7 @@ import httpx
 
 from .saiSwitch import SwitchController, RemoteSwitchController
 from .saiSwitchSettingsManager import SwitchSettingsManager
+from .sensor_modules.station_ecowitt import ecowitt_device_id
 
 IOT_TASK_NAME = "Ecowitt Smart Plugs"
 
@@ -59,11 +60,11 @@ def save_smart_plugs(discovery, manager=None):
     """Materialize stable switch identities while preserving labels and locations."""
     manager = manager or SwitchSettingsManager("switch_settings")
     for plug in discovery.get("smart_plugs", []):
-        sid = f"{discovery['sensor_id']}-ac1100-{plug['id']:08x}"
+        sid = ecowitt_device_id(plug["id"])
         doc = manager.load(sid) or {}
         sw = doc.setdefault("Switch", {})
         sw.update(TYPE="ecowitt", DEVICE="AC1100", SWITCH_DEVICE_ID=sid,
-                  ECOWITT_GATEWAY_ID=discovery["sensor_id"], ECOWITT_DEVICE_ID=plug["id"])
+                  ECOWITT_GATEWAY_ID=discovery.get("gateway_id") or discovery["sensor_id"], ECOWITT_DEVICE_ID=plug["id"])
         sw.setdefault("SWITCH_LOCATION", "Unknown")
         sw.setdefault("SWITCH_1_LABEL", "Plug")
         sw.setdefault("SWITCH_1_CHANNEL_ID", f"{sid}-1")
@@ -132,7 +133,7 @@ class EcowittSwitchController(SwitchController):
     def available(self):
         """Report freshness and whether this plug belongs to the enabled gateway."""
         return bool(self.service and self.service.enabled and self.online and self.confirmed
-                    and self._switch_block().get("ECOWITT_GATEWAY_ID") == self.service.sensor_id
+                    and self._switch_block().get("ECOWITT_GATEWAY_ID") == self.service.gateway_id
                     and time.monotonic() - self.last_query <= self.service.smart_plug_interval_sec * 2 + 10)
 
     async def _request(self, command):
@@ -140,7 +141,7 @@ class EcowittSwitchController(SwitchController):
         if not self.service or not self.service.enabled:
             raise EcowittError("Ecowitt gateway is disabled.")
         sw = self._switch_block()
-        if sw.get("ECOWITT_GATEWAY_ID") != self.service.sensor_id:
+        if sw.get("ECOWITT_GATEWAY_ID") != self.service.gateway_id:
             raise EcowittError("Plug belongs to a different Ecowitt gateway.")
         command = {**command, "model": 2, "id": int(sw["ECOWITT_DEVICE_ID"])}
         async with self.service._request_lock:

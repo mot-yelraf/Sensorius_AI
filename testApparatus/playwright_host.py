@@ -409,7 +409,7 @@ def ac1100_dashboard() -> HTMLResponse:
     """Render the actual switch card with an isolated AC1100 definition."""
     from sensorius.saiSwitchSettingsManager import SwitchSettingsManager
 
-    sid = "ecowitt-aabbccddeeff-ac1100-000008d1"
+    sid = "ecowitt-2257"
     channel_id = f"{sid}-1"
     SwitchSettingsManager().save(sid, {"Switch": {
         "TYPE": "ecowitt", "DEVICE": "AC1100", "SWITCH_DEVICE_ID": sid,

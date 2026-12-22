@@ -36,10 +36,12 @@ class _Settings:
 class _Service:
     poll_interval_sec = 120
     smart_plug_interval_sec = 30
+    soil_interval_sec = 1800
 
     def __init__(self):
         self.saved = None
         self.disabled = False
+        self.soil_sensor_ids = []
 
     async def discover(self, gateway_url):
         if gateway_url == "bad":
@@ -53,8 +55,10 @@ class _Service:
             "live_metric_count": 9,
         }
 
-    def save_configuration(self, discovery, interval, plug_interval=30):
-        self.saved = (discovery, interval)
+    def save_configuration(self, discovery, interval, plug_interval, soil_interval, soil_ids):
+        self.saved = (discovery, interval, plug_interval)
+        self.soil_interval_sec = soil_interval
+        self.soil_sensor_ids = soil_ids or []
 
     async def activate_smart_plugs(self):
         pass
@@ -97,10 +101,13 @@ async def test_save_revalidates_gateway_and_disable_preserves_service(ecowitt_cl
     client, service = ecowitt_client
     response = await client.post(
         "/ecowitt/save",
-        json={"gateway_url": "http://gw1100.local", "poll_interval_sec": 120},
+        json={"gateway_url": "http://gw1100.local", "poll_interval_sec": 120,
+              "soil_interval_sec": 180, "soil_sensor_ids": ["ABCD"]},
     )
     assert response.status_code == 200
     assert service.saved[1] == 120
+    assert response.json()["soil_interval_sec"] == 180
+    assert response.json()["soil_sensor_ids"] == ["ABCD"]
 
     response = await client.post("/ecowitt/disable")
     assert response.status_code == 200

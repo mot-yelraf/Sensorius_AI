@@ -796,7 +796,7 @@ class WeatherForecastAppService:
             )
         except (FileNotFoundError, KeyError):
             pass
-        payload["is_ecowitt"] = sensor_id.startswith("ecowitt-")
+        payload["is_ecowitt"] = sensor_id.startswith("ecowitt-") and is_weather_station_sensor(sensor_id, configured_weewx_id)
         payload["is_acurite"] = sensor_id.startswith("acurite-")
         payload["is_usb_weather"] = sensor_id.startswith(("davis-", "oregon-"))
         unit_system = self.settings.get_setting("Display", "unit_system", "Imperial")
