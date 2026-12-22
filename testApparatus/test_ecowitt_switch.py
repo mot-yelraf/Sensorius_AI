@@ -119,7 +119,8 @@ async def test_poll_events_only_on_observed_changes_and_label_rename(plug, monke
 
 
 @pytest.mark.asyncio
-async def test_command_uses_http_and_waits_for_relay_confirmation(plug, monkeypatch):
+@pytest.mark.parametrize("reply", ["json", "empty", "plain_text", "timeout"])
+async def test_command_uses_http_and_waits_for_relay_confirmation(plug, monkeypatch, reply):
     ctrl, _, logger = plug
     calls = []
     states = iter([0, 0, 1])
@@ -129,8 +130,16 @@ async def test_command_uses_http_and_waits_for_relay_confirmation(plug, monkeypa
         assert request.url.path == "/parse_quick_cmd_iot"
         assert command["id"] == 2257 and command["model"] == 2
         if command["cmd"] == "read_device":
+            if len(calls) == 3:
+                return httpx.Response(200, json={"command": []})
             return httpx.Response(200, json={"command": [{"model": 2, "id": 2257,
                                                          "ac_status": next(states), "warning": 0}]})
+        if reply == "empty":
+            return httpx.Response(204)
+        if reply == "plain_text":
+            return httpx.Response(200, text="OK")
+        if reply == "timeout":
+            raise httpx.ReadTimeout("Gateway reply timed out", request=request)
         return httpx.Response(200, json={"command": []})
     original_client = httpx.AsyncClient
     monkeypatch.setattr("sensorius.saiEcowittSwitch.httpx.AsyncClient",
@@ -145,7 +154,7 @@ async def test_command_uses_http_and_waits_for_relay_confirmation(plug, monkeypa
     assert not ctrl.set_state("Plug", False)
     assert await ctrl.command_task is True
     assert ctrl.get_state("Plug")
-    assert [c["cmd"] for c in calls] == ["read_device", "quick_run", "read_device", "read_device"]
+    assert [c["cmd"] for c in calls] == ["read_device", "quick_run", "read_device", "read_device", "read_device"]
     events = logger.get_last_switch_events(ctrl._switch_key("Plug"), limit=10, include_source=True)
     assert len(events) == 2
     assert any(row[2] == "auto/rule:Heating" for row in events)
@@ -217,13 +226,19 @@ async def test_real_routes_toggle_status_and_edit_without_mqtt(plug, monkeypatch
     monkeypatch.setattr(routes, "switch_controllers", {SID: ctrl}, raising=False)
     monkeypatch.delenv("SENSORIUS_API_KEY", raising=False)
     state = 0
+    status_delayed = False
     async def request(command):
-        nonlocal state
+        nonlocal state, status_delayed
         if command["cmd"] == "quick_run":
             state = 1
         elif command["cmd"] == "quick_stop":
             state = 0
-        return {"command": [{"model": 2, "id": 2257, "ac_status": state}]}
+        elif status_delayed:
+            status_delayed = False
+            return {"command": []}
+        else:
+            return {"command": [{"model": 2, "id": 2257, "ac_status": state}]}
+        status_delayed = True
     async def no_wait(*args):
         pass
     monkeypatch.setattr(ctrl, "_request", request)
@@ -245,6 +260,10 @@ async def test_real_routes_toggle_status_and_edit_without_mqtt(plug, monkeypatch
         status = response.json()[f"{SID}::Plug"]
         assert status["online"] and status["confirmed"] and status["state"]
         assert response.json()[f"{ctrl.channel_id_for_label['Plug']}::Plug"]["online"] is True
+        for expected in (False, True):
+            response = await client.post("/switch/toggle", params={"switch_id": SID, "switch_name": "Plug"})
+            assert response.status_code == 200, response.text
+            assert response.json()["state"] is expected
         response = await client.post("/submit-switch-settings", data={
             "switch_id": SID, "location": "Greenhouse", "SWITCH_1_LABEL": "Heater",
         }, headers={"Accept": "application/json"})
@@ -252,7 +271,7 @@ async def test_real_routes_toggle_status_and_edit_without_mqtt(plug, monkeypatch
         assert ctrl.get_switch_names() == ["Heater"]
         assert ctrl.get_state("Heater") is True
         assert manager.load(SID)["Switch"]["SWITCH_LOCATION"] == "Greenhouse"
-        assert len(logger.get_last_switch_events(ctrl._switch_key("Heater"), limit=10)) == 2
+        assert len(logger.get_last_switch_events(ctrl._switch_key("Heater"), limit=10)) == 4
         monkeypatch.setattr("sensorius.saiAutomationManager.AutomationManager.get_advanced_state_for_switch_key",
                             lambda *args: {"enabled_any": True})
         response = await client.post("/switch/toggle", params={"switch_id": SID, "switch_name": "Heater"})

@@ -1454,6 +1454,9 @@ rain settings, MQTT, firmware, weather-service configuration, or gateway units.
 
 Pair each AC1100 with the GW1200 using Ecowitt first, then choose **Find Devices**
 and **Save Gateway**. Saved plugs appear in the normal dashboard switch cards.
+The card displays `Ecowitt-<gateway suffix>-AC1100-<plug suffix>` using the last
+six characters of each ID.
+
 Open the switch settings gear to set its location and channel label (default
 **Plug**). The normal toggle, event list, timers, and Advanced automations apply;
 manual toggles are blocked while an enabled automation owns the plug.
@@ -1461,11 +1464,12 @@ manual toggles are blocked while an enabled automation owns the plug.
 Sensorius does not send a relay command at startup. Until a successful status
 query, the dashboard shows **Unknown / Awaiting status**. After a user or
 Sensorius automation command, status is queried every two seconds, up to five
-attempts. Only confirmed relay states enter the event list. Periodic queries
-also record observed changes made using the plug button or Ecowitt app. Changes
-that happen entirely between queries cannot be recovered. Offline plugs retain
-their last confirmed state and reject commands. A command confirmation failure
-is reported instead of assuming the relay changed.
+attempts. The dashboard waits for a relay status even if the command reply is
+empty or the first status query fails. Only confirmed relay states enter the
+event list. Periodic queries also record observed changes made using the plug
+button or Ecowitt app. Changes that happen entirely between queries cannot be
+recovered. Offline plugs retain their last confirmed state and reject commands.
+A command confirmation failure is reported instead of assuming the relay changed.
 
 Plug definitions persist at
 `/home/<user>/Sensorius/switch_settings/<gateway-id>-ac1100-<plug-id>/switch.toml`
