@@ -52,17 +52,26 @@ test('AC1100 uses switch card, canonical toggle key, and event list', async ({ p
     [`${sid}-1::Plug`]: { state: true, online: false, confirmed: true, error: 'AC1100 is offline at the gateway.' },
   } : {} }));
   let toggleUrl;
-  await page.route('**/switch/toggle?**', route => {
+  let confirmToggle;
+  const confirmation = new Promise(resolve => { confirmToggle = resolve; });
+  await page.route('**/switch/toggle?**', async route => {
     toggleUrl = new URL(route.request().url());
+    await confirmation;
     return route.fulfill({ json: { state: true, switch_id: sid, label: 'Plug', time: '', events: ['On 2026-09-10 12:00:00 (manual)'] } });
   });
   await page.goto('/ac1100-fixture');
   const toggle = page.locator(`button[data-switch-id="${sid}"][data-switch-name="Plug"]`);
   await expect(toggle).toHaveText('Off');
   await expect(page.locator('.ecowitt-plug-status')).toHaveText('Online');
-  await expect(page.locator('h3').filter({ hasText: 'Greenhouse' })).toBeVisible();
+  await expect(page.locator('.switch-device-title')).toHaveText('Ecowitt-ddeeff-AC1100-0008d1 Greenhouse');
   await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-busy', 'true');
+  await expect(toggle).toHaveText('Off');
+  await expect(page.locator('.switch-command-status')).toBeEmpty();
+  confirmToggle();
   await expect(toggle).toHaveText('On');
+  await expect(toggle).toBeEnabled();
+  await expect(page.locator('.switch-command-status')).toBeEmpty();
   expect(toggleUrl.searchParams.get('switch_key')).toBe(`${sid}-1::Plug`);
   await expect(page.locator('.switch-events-list li')).toHaveAttribute('data-raw-event', 'On 2026-09-10 12:00:00 (manual)');
   await expect(page.locator('.switch-history-plot canvas')).toBeVisible();

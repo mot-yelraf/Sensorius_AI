@@ -68,6 +68,15 @@ def dashboard_sensor_label(sensor_id: str, *, weather_station: bool = False) -> 
     return label
 
 
+def _dashboard_switch_label(switch_id: str) -> str:
+    """Shorten the gateway and plug suffixes in AC1100 dashboard headings."""
+    match = re.fullmatch(r"ecowitt-(.+)-ac1100-([0-9a-f]{8})", switch_id, re.I)
+    if match:
+        gateway, plug = match.groups()
+        return f"Ecowitt-{gateway[-6:]}-AC1100-{plug[-6:]}"
+    return switch_id.upper()
+
+
 def _json_script(element_id: str, payload: dict) -> str:
     """Serialize inert configuration without allowing HTML script termination."""
     import json
@@ -1481,7 +1490,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
         yield f"<button type='button' class='switch-card-order-arrow' data-switch-card-move='up' aria-label='Move {html_escape(location)} switch card left' title='Move left' disabled><span aria-hidden='true'>←</span></button>"
         if switch_ids_here:
             header_sw_id = switch_ids_here[0]
-            yield f"<h3 id='{header_id}' class='switch-device-title'>{header_sw_id.upper()} "
+            yield f"<h3 id='{header_id}' class='switch-device-title'>{html_escape(_dashboard_switch_label(header_sw_id))} "
             yield f"  <a href='javascript:void(0)' onclick='editSwitchSettings(\"{header_sw_id}\")' title='Open {header_sw_id} Settings' class='device-settings-link'>"
             yield _settings_gear_svg()
             yield "  </a>"
@@ -1508,7 +1517,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
             if multi_switch_card and sw_id != previous_device_id:
                 previous_device_id = sw_id
                 yield "<tr class='switch-device-divider'><th colspan='3'><h3 class='switch-device-title'>"
-                yield html_escape(sw_id.upper() or "Unknown device")
+                yield html_escape(_dashboard_switch_label(sw_id) or "Unknown device")
                 if sw_id:
                     settings_action = html_escape(f"editSwitchSettings({json.dumps(sw_id)})")
                     yield f" <a href='javascript:void(0)' onclick='{settings_action}' title='Open {html_escape(sw_id)} Settings' class='device-settings-link'>"

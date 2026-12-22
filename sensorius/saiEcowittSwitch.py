@@ -150,20 +150,31 @@ class EcowittSwitchController(SwitchController):
                     json={"command": [command]},
                 )
                 response.raise_for_status()
+                if command["cmd"] != "read_device":
+                    return
                 if len(response.content) > MAX_RESPONSE_BYTES:
                     raise EcowittError("Gateway IoT response was unexpectedly large.")
-                return response.json()
+                try:
+                    return response.json()
+                except ValueError as exc:
+                    raise EcowittError("Gateway returned an invalid IoT status response.") from exc
 
     async def _read_status(self, source="ecowitt/poll"):
         from .saiEcowitt import EcowittError
         payload = await self._request({"cmd": "read_device"})
         device_id = int(self._switch_block()["ECOWITT_DEVICE_ID"])
         items = payload.get("command", []) if isinstance(payload, dict) else []
+        if not isinstance(items, list):
+            raise EcowittError("Gateway returned an invalid IoT status response.")
         item = next((row for row in items if isinstance(row, dict)
                      and row.get("model") == 2 and row.get("id") == device_id), None)
         if not item or type(item.get("ac_status")) is not int or item["ac_status"] not in (0, 1):
             raise EcowittError("Gateway returned no valid AC1100 relay status.")
-        if int(item.get("warning", 0)) & 128:
+        try:
+            warning = int(item.get("warning", 0))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise EcowittError("Gateway returned an invalid AC1100 warning value.") from exc
+        if warning & 128:
             raise EcowittError("AC1100 is offline at the gateway.")
         label = self.get_switch_names()[0]
         on = item["ac_status"] == 1
@@ -231,20 +242,39 @@ class EcowittSwitchController(SwitchController):
         return True
 
     async def _command(self, on, source):
+        from .saiEcowitt import EcowittError
+
         async with self._io_lock:
             try:
                 command = {"cmd": "quick_stop"}
                 if on:
                     command = dict(cmd="quick_run", on_type=0, off_type=0, always_on=1,
                                    on_time=0, off_time=0, val_type=0, val=0)
-                await self._request(command)
-                for attempt in range(5):
+                try:
+                    await self._request(command)
+                except httpx.HTTPError as exc:
+                    # The gateway may have acted before its HTTP reply failed.
+                    write_error = str(exc)
+                else:
+                    write_error = ""
+                status_error = ""
+                for _ in range(5):
                     await asyncio.sleep(2)
-                    if await self._read_status(source) == on:
+                    try:
+                        observed = await self._read_status(source)
+                    except (EcowittError, httpx.HTTPError) as exc:
+                        status_error = str(exc)
+                        continue
+                    status_error = ""
+                    if observed == on:
                         if str(source).startswith("auto"):
                             self.auto_off_deadline[self.get_switch_names()[0]] = None
                         return True
                 self.last_error = "Gateway did not confirm the requested plug state."
+                if status_error:
+                    self.online = False
+                if detail := status_error or write_error:
+                    self.last_error = f"{self.last_error} {detail}"
             except Exception as exc:
                 self.online = False
                 self.last_error = str(exc)
