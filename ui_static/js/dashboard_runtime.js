@@ -4016,7 +4016,7 @@ window.initSwitchSettingsModal = function(modalEl){
         setStatus('Saved.');
         if (typeof window.showToast === 'function') window.showToast('Switch settings saved', 'ok');
         const savedLocation = locationInput ? String(locationInput.value || '').trim() : '';
-        if (savedLocation !== initialLocation) setTimeout(() => window.location.reload(), 400);
+        if (js.switch_name_changed || savedLocation !== initialLocation) setTimeout(() => window.location.reload(), 400);
         else if (js.switch_tile_style_map) window.applySwitchTileStyles(js.switch_tile_style_map);
         else if (typeof window.updateGauges === 'function') window.updateGauges({ ignoreModal: true });
       } catch (err) {
@@ -4249,21 +4249,21 @@ window.openSystemCalibrationModal = async function(sensorId) {
 function _selectSwitchElements(name, key) {
   const real = _realName(name);
   const safe = _safeName(real);
+  const nameSelector = `[data-switch-name="${_cssEsc(real)}"]`;
   let box = null, labelEl = null, timeEl = null;
   if (key) {
-    box     = document.querySelector(`.switch-box[data-switch-key='${key}'], button.button[data-switch-key='${key}']`);
-    labelEl = document.querySelector(`.switch-state[data-switch-key='${key}']`)
-          || document.querySelector(`.switch-state[data-switch-name='${real}'][data-switch-key='${key}']`);
-    timeEl  = document.querySelector(`.switch-time[data-switch-key='${key}']`)
-          || document.querySelector(`.switch-time[data-switch-name='${real}'][data-switch-key='${key}']`);
+    const keySelector = `[data-switch-key="${_cssEsc(key)}"]`;
+    box     = document.querySelector(`.switch-box${keySelector}, button.button${keySelector}`);
+    labelEl = document.querySelector(`.switch-state${keySelector}`);
+    timeEl  = document.querySelector(`.switch-time${keySelector}`);
     if (!box) { return { real, safe, box:null, labelEl:null, timeEl:null }; }
   }
   if (!box) {
-    box     = document.querySelector(`.switch-box[data-switch-name='${real}'], button.button[data-switch-name='${real}']`)
+    box     = document.querySelector(`.switch-box${nameSelector}, button.button${nameSelector}`)
            || document.getElementById(`${safe}_btn`)
            || document.getElementById(`${safe}_box`);
-    labelEl = document.querySelector(`.switch-state[data-switch-name='${real}']`) || document.getElementById(`${safe}_state`);
-    timeEl  = document.querySelector(`.switch-time[data-switch-name='${real}']`)  || document.getElementById(`${safe}_time`);
+    labelEl = document.querySelector(`.switch-state${nameSelector}`) || document.getElementById(`${safe}_state`);
+    timeEl  = document.querySelector(`.switch-time${nameSelector}`) || document.getElementById(`${safe}_time`);
   }
   if (!labelEl) {
     const pref = (key ? key.replaceAll('::','_') + '_' : '') + safe;
@@ -4521,8 +4521,8 @@ function setSwitchBoxState(box, isOn, confirmed = true) {
   }
 }
 function applyAutomationStateToSwitch(switchId, label, isEnabled) {
-  const selector = label
-    ? `[data-automation-switch-id="${switchId}"][data-automation-label="${label}"]`    : `[data-automation-switch-id="${switchId}"]`;
+  const deviceSelector = `[data-automation-switch-id="${_cssEsc(switchId)}"]`;
+  const selector = label ? `${deviceSelector}[data-automation-label="${_cssEsc(label)}"]` : deviceSelector;
   const nodes = document.querySelectorAll(selector);
   nodes.forEach(node => {
     node.dataset.automationEnabled = isEnabled ? '1' : '0';
@@ -4709,7 +4709,7 @@ window.toggleSwitchInline = function(elOrLabel) {
   } else {
     real = _realName(elOrLabel);
     const safe = _safeName(real);
-    el = document.getElementById(`${safe}_box`) || document.querySelector(`.switch-box[data-switch-name='${real}']`);
+    el = document.getElementById(`${safe}_box`) || document.querySelector(`.switch-box[data-switch-name="${_cssEsc(real)}"]`);
   }
 
   if (!el) { console.warn('[toggleSwitchInline] no element for', elOrLabel); return; }

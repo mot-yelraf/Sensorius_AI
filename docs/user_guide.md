@@ -1487,9 +1487,12 @@ in the normal dashboard switch cards. Clearing a plug and saving stops status
 polling and commands for that plug while keeping its settings and event history.
 The card uses the plug's discovery ID, for example `Ecowitt-2257`.
 
-Open the switch settings gear to set its location and channel label (default
-**Plug**). The normal toggle, event list, timers, and Advanced automations apply;
-manual toggles are blocked while an enabled automation owns the plug.
+Open the switch settings gear to set its location and **Switch name** (default
+**Plug**). As with Nodus and Raspberry Pi switches, the title shows the device ID.
+The **Switch** column and the automation picker show the saved switch name.
+Renaming the plug keeps its channel ID and event history, so automations saved
+with that channel ID still target the same plug. Manual toggles are blocked
+while an enabled automation owns the plug.
 
 Sensorius does not send a relay command at startup. Until a successful status
 query, the dashboard shows **Unknown / Awaiting status**. After a user or

@@ -290,6 +290,7 @@ async def test_real_routes_toggle_status_and_edit_without_mqtt(plug, monkeypatch
     app.state.ecowitt_service = ctrl.service
     await routes.register_routes(app, RouteSettings(), object(), object(), None)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test", headers={"Origin": "http://test"}) as client:
+        actor_before, = (await client.get("/automation-context")).json()["actors"]
         response = await client.post("/switch/toggle", params={"switch_id": SID, "switch_name": "Plug",
                                      "switch_key": f"{ctrl.channel_id_for_label['Plug']}::Plug"})
         assert response.status_code == 200, response.text
@@ -307,11 +308,17 @@ async def test_real_routes_toggle_status_and_edit_without_mqtt(plug, monkeypatch
         response = await client.post("/submit-switch-settings", data={
             "switch_id": SID, "location": "Greenhouse", "SWITCH_1_LABEL": "Heater",
         }, headers={"Accept": "application/json"})
-        assert response.status_code in (200, 303), response.text
+        assert response.status_code == 200, response.text
+        assert response.json()["switch_name_changed"] is True
+        assert ctrl.switches == ["Heater"]
         assert ctrl.get_switch_names() == ["Heater"]
         assert ctrl.get_state("Heater") is True
         assert manager.load(SID)["Switch"]["SWITCH_LOCATION"] == "Greenhouse"
         assert len(logger.get_last_switch_events(ctrl._switch_key("Heater"), limit=10)) == 4
+        actor_after, = (await client.get("/automation-context")).json()["actors"]
+        assert actor_after["label"] == "Heater"
+        assert actor_after["value"] == actor_before["value"]
+        assert actor_after["channel_id"] == actor_before["channel_id"]
         monkeypatch.setattr("sensorius.saiAutomationManager.AutomationManager.get_advanced_state_for_switch_key",
                             lambda *args: {"enabled_any": True})
         response = await client.post("/switch/toggle", params={"switch_id": SID, "switch_name": "Heater"})

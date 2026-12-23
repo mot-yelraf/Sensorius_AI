@@ -140,3 +140,44 @@ test('AC1100 uses switch card, canonical toggle key, and event list', async ({ p
   await expect(page.locator('.ecowitt-plug-status')).toHaveText('Offline');
   await expect(toggle).toHaveText('On');
 });
+
+test('renaming an AC1100 updates the switch row and keeps the device ID in the title', async ({ page }) => {
+  const renamedDevice = 'ecowitt-2258';
+  const savedName = "Dad's Lamp";
+  let name = '';
+  await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
+  await page.route('**/ac1100-fixture?**', route => {
+    const url = new URL(route.request().url());
+    if (name) url.searchParams.set('switch_name', name);
+    return route.continue({ url: url.href });
+  });
+  await page.route('**/submit-switch-settings', route => {
+    const body = new URLSearchParams(route.request().postData());
+    expect(body.get('switch_id')).toBe(renamedDevice);
+    name = body.get('SWITCH_1_LABEL');
+    return route.fulfill({ json: { ok: true, switch_name_changed: true, switch_tile_style_map: {} } });
+  });
+  await page.goto('/ac1100-fixture?plug_id=2258');
+  const title = page.locator('.switch-device-title');
+  await expect(title).toHaveText('Ecowitt-2258 Greenhouse');
+  await expect(page.locator('.switch-table tbody tr > td').first()).toHaveText('Plug');
+  await title.getByRole('link', { name: /open ecowitt-2258 settings/i }).click();
+  const modal = page.locator('#switchSettingsModal');
+  await modal.getByRole('textbox', { name: 'Switch name' }).fill(savedName);
+  await Promise.all([
+    page.waitForNavigation(),
+    modal.getByRole('button', { name: 'Save', exact: true }).click(),
+  ]);
+  await expect(title).toHaveText('Ecowitt-2258 Greenhouse');
+  await expect(page.locator('.switch-table tbody tr > td').first()).toHaveText(savedName);
+  const switchKey = `${renamedDevice}-1::${savedName}`;
+  const toggle = page.getByRole('switch', { name: savedName });
+  await expect(toggle).toHaveAttribute('data-switch-key', switchKey);
+  await page.route('**/switch/toggle?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get('switch_key')).toBe(switchKey);
+    return route.fulfill({ json: { state: true, switch_id: renamedDevice, label: savedName } });
+  });
+  await toggle.click();
+  await expect(toggle).toHaveText('On');
+});
