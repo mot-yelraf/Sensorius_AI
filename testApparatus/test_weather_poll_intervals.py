@@ -41,16 +41,17 @@ async def test_device_requests_and_retries_follow_configured_interval(service, m
             raise RuntimeError("Transport unavailable")
         return original(*args)
 
-    async def sleep(delay):
-        sleeps.append(delay)
+    async def wait(pending, timeout):
+        pending.close()
+        sleeps.append(timeout)
         if len(attempts) == 3:
             raise asyncio.CancelledError
-        clock.value += delay
+        clock.value += timeout
 
     monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock.value))
     monkeypatch.setattr(adapter_module, "monotonic", lambda: clock.value)
     monkeypatch.setattr(current.adapter.transport, method, request)
-    monkeypatch.setattr(asyncio, "sleep", sleep)
+    monkeypatch.setattr(asyncio, "wait_for", wait)
     current.supervisor = SimpleNamespace(feedthedogs=lambda name: feeds.append(name))
     with pytest.raises(asyncio.CancelledError):
         await current.run()
@@ -77,15 +78,16 @@ async def test_live_interval_change_updates_next_device_request(service, monkeyp
     async def poll():
         attempts.append(clock.value)
 
-    async def sleep(delay):
+    async def wait(pending, timeout):
+        pending.close()
         if len(attempts) == 2:
             raise asyncio.CancelledError
-        clock.value += delay
+        clock.value += timeout
         settings.replace_setting(section, "POLL_INTERVAL_SEC", 60)
 
     monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock.value))
     monkeypatch.setattr(current, "poll_once", poll)
-    monkeypatch.setattr(asyncio, "sleep", sleep)
+    monkeypatch.setattr(asyncio, "wait_for", wait)
     with pytest.raises(asyncio.CancelledError):
         await current.run()
     assert attempts == [1000, 1060]
@@ -185,11 +187,15 @@ async def test_gateway_and_archive_acquisition_use_configured_interval(monkeypat
             raise asyncio.CancelledError
         clock.value += delay
 
+    async def wait(_requested, timeout):
+        await sleep(timeout)
+
     if kind == "ecowitt":
         monkeypatch.setattr(current, "poll_once", poll)
+        monkeypatch.setattr(current, "_wait_for_poll", wait)
     else:
         monkeypatch.setattr(current, "import_latest_once", acquire)
-    monkeypatch.setattr(asyncio, "sleep", sleep)
+        monkeypatch.setattr(asyncio, "sleep", sleep)
     with pytest.raises(asyncio.CancelledError):
         await current.run()
     assert attempts == [0, interval, interval * 2]
