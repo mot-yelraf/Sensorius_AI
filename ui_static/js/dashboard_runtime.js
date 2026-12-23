@@ -2228,7 +2228,7 @@ function _layoutSignature(available, nextExpMap, renderableSwitches) {
   return JSON.stringify({ sensors, switches });
 }
 function hasOpenBackdropModal() {
-  return !!document.querySelector('.modal-backdrop .modal, .modal-backdrop');
+  return Array.from(document.querySelectorAll('.modal-backdrop')).some(el => el.getClientRects().length > 0);
 }
 function dashboardRefreshPaused() {
   const options = arguments.length ? arguments[0] : null;
@@ -2273,15 +2273,27 @@ function scheduleLayoutRefresh(reason, sig) {
   } catch (_) {}
   pendingLayoutRefresh = true;
   console.info('[layout-refresh]', reason || 'layout changed');
-  setTimeout(() => window.location.reload(), 350);
+  setTimeout(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('dashboard_return')) {
+      url.searchParams.delete('dashboard_return');
+      window.location.replace(url.href);
+    } else {
+      window.location.reload();
+    }
+  }, 350);
   return true;
 }
 function shouldRefreshForLayoutDrift(available, nextExpMap, renderableSwitches) {
   for (const sid of (available || [])) {
-    if (weatherStationLabels[sid]) continue;
-    const expected = _asStringSet(Array.isArray(nextExpMap?.[sid]) ? nextExpMap[sid] : []);
-    if (!expected.size) continue;
     const row = document.getElementById(`row_${sid}`);
+    const metrics = Array.isArray(nextExpMap?.[sid]) ? nextExpMap[sid] : [];
+    if (weatherStationLabels[sid]) {
+      if (!row && !metrics.length) return { reason: `sensor:${sid}` };
+      continue;
+    }
+    const expected = _asStringSet(metrics);
+    if (!expected.size) continue;
     if (!row) return { reason: `sensor:${sid}` };
     const rendered = _renderedMetricsForSensor(sid);
     if (expected.size !== rendered.length || Array.from(expected).some((metric, index) => metric !== rendered[index])) {
@@ -3489,6 +3501,7 @@ window.closeSystemSettingsModal = function(){
     const el = document.getElementById(id);
     if (el) el.style.display = 'none';
   });
+  updateGauges();
 };
 function _safeName(name) { return (name || '').toLowerCase().replaceAll(' ', '_'); }
 function _realName(s) {

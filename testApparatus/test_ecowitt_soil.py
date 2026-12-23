@@ -134,7 +134,7 @@ async def test_soil_worker_tracks_its_interval_and_applies_edits(gateway, monkey
     async def poll():
         polled.append(now)
 
-    async def sleep(seconds):
+    async def wait_for_poll(_requested, seconds):
         nonlocal now
         now += seconds
         if now == 60:
@@ -146,7 +146,7 @@ async def test_soil_worker_tracks_its_interval_and_applies_edits(gateway, monkey
 
     monkeypatch.setattr(service, "poll_soil_once", poll)
     monkeypatch.setattr("sensorius.saiEcowitt.time", SimpleNamespace(monotonic=lambda: now))
-    monkeypatch.setattr("sensorius.saiEcowitt.asyncio.sleep", sleep)
+    monkeypatch.setattr(service, "_wait_for_poll", wait_for_poll)
     with pytest.raises(asyncio.CancelledError):
         await service.run_soil_sensors()
     assert polled == [0, 60, 120]
@@ -164,6 +164,56 @@ async def test_gateway_with_only_soil_data_remains_available(gateway):
     assert not service.data_logger.get_latest_values(service.sensor_id)
     await service.poll_soil_once()
     assert service.data_logger.get_latest_values(service.active_soil_sensor_ids()[0])["Soil EC"] == 0.8
+
+
+@pytest.mark.asyncio
+async def test_request_poll_wakes_workers_waiting_on_disabled_gateway(gateway, monkeypatch):
+    service, _, _ = gateway
+    discovery = await service.discover("http://gateway.test")
+    waiting = {event: asyncio.Event() for event in (
+        service._weather_poll_requested, service._soil_poll_requested, service._plug_poll_requested,
+    )}
+    original_wait = service._wait_for_poll
+
+    async def wait_for_poll(event, timeout):
+        waiting[event].set()
+        await original_wait(event, timeout)
+
+    weather_written = asyncio.Event()
+    soil_written = asyncio.Event()
+    plug_queried = asyncio.Event()
+    original_poll_weather = service.poll_once
+    original_poll_soil = service.poll_soil_once
+
+    async def poll_weather():
+        if await original_poll_weather():
+            weather_written.set()
+
+    async def poll_soil():
+        await original_poll_soil()
+        soil_written.set()
+
+    async def query_plug():
+        plug_queried.set()
+
+    monkeypatch.setattr(service, "_wait_for_poll", wait_for_poll)
+    monkeypatch.setattr(service, "poll_once", poll_weather)
+    monkeypatch.setattr(service, "poll_soil_once", poll_soil)
+    workers = [asyncio.create_task(run()) for run in (service.run, service.run_soil_sensors, service.run_smart_plugs)]
+    try:
+        await asyncio.wait_for(asyncio.gather(*(event.wait() for event in waiting.values())), 2)
+        service.save_configuration(discovery, 3600, soil_sensor_ids=["A1"])
+        service.switch_controllers["plug"] = SimpleNamespace(
+            is_ecowitt=True, selected=True, poll_status=query_plug,
+        )
+        service.request_poll()
+        await asyncio.wait_for(asyncio.gather(weather_written.wait(), soil_written.wait(), plug_queried.wait()), 2)
+        assert service.data_logger.get_latest_values(service.sensor_id)["Temperature"] == 20
+        assert service.data_logger.get_latest_values("ecowitt-a1")["Soil Moisture"] == 35
+    finally:
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
 
 
 @pytest.mark.asyncio
@@ -213,7 +263,9 @@ async def test_dashboard_exposes_selected_probes_between_poll_cycles(gateway, mo
         response = await client.get("/", params={"json_only": "true"})
     assert response.status_code == 200, response.text
     payload = response.json()
-    assert set(payload["available"]) == {current_id, unseen_id}
-    assert payload["statuses"] == {current_id: "online", unseen_id: "offline"}
+    assert set(payload["available"]) == {service.sensor_id, current_id, unseen_id}
+    assert payload["statuses"][current_id] == "online"
+    assert payload["statuses"][unseen_id] == "offline"
+    assert payload["values"][service.sensor_id] == {}
     assert payload["expected_gauge_map"][current_id][:3] == ["Soil Moisture", "Soil Temperature", "Soil EC"]
     assert payload["values"][current_id]["Soil EC"] == 0.8

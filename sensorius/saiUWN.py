@@ -130,6 +130,11 @@ class UniversalWeatherNodeIngest:
             "reporting_ids": sorted(reporting_ids), "battery_statuses": battery_statuses,
         }
 
+    def active_sensor_ids(self) -> list[str]:
+        """Return enabled selections before their first station packet arrives."""
+        enabled, url, identities, _ = self._config(reload=True)
+        return [_sensor_id(identity) for identity in identities] if enabled and url else []
+
     @staticmethod
     def _discovery(info: dict, data: dict) -> dict:
         sensors = []

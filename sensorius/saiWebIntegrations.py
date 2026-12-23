@@ -151,12 +151,15 @@ def register_integration_routes(
                 service.switch_controllers = services.switch_controllers
                 await service.activate_smart_plugs()
                 invalidate_dashboard_caches()
-                return JSONResponse({"ok": True, **discovery, "poll_interval_sec": service.poll_interval_sec,
+                service.request_poll()
+                result = {"ok": True, **discovery, "poll_interval_sec": service.poll_interval_sec,
                                      "smart_plug_interval_sec": service.smart_plug_interval_sec,
                                      "soil_interval_sec": service.soil_interval_sec,
                                      "soil_sensor_ids": service.soil_sensor_ids,
                                      "weather_sensor_ids": service.weather_sensor_ids,
-                                     "smart_plug_ids": service.smart_plug_ids})
+                                     "smart_plug_ids": service.smart_plug_ids}
+            await dashboard_broadcast({"type": "dashboard_inventory_changed"})
+            return JSONResponse(result)
         except EcowittError as exc:
             printDM(f"Ecowitt operation failed: {exc}", location=MODULE, level="warning")
             return JSONResponse({"ok": False, "error": _ecowitt_public_error(exc)}, status_code=400)
@@ -175,6 +178,7 @@ def register_integration_routes(
             async with getattr(service, "configuration_lock", nullcontext()):
                 await asyncio.to_thread(service.disable)
                 invalidate_dashboard_caches()
+            await dashboard_broadcast({"type": "dashboard_inventory_changed"})
             return JSONResponse({"ok": True})
         except Exception as exc:
             printDM(f"Ecowitt disable failed: {exc}", location=MODULE, level="warning")

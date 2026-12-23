@@ -266,6 +266,9 @@ class EcowittGatewayIngest:
         self.dashboard_broadcast: DashboardBroadcast | None = None
         self._request_lock = asyncio.Lock()
         self.configuration_lock = asyncio.Lock()
+        self._weather_poll_requested = asyncio.Event()
+        self._soil_poll_requested = asyncio.Event()
+        self._plug_poll_requested = asyncio.Event()
         self._last_rain_day: float | None = None
         self._last_rain_timestamp: str = ""
         self._rain_sensor_id = ""
@@ -297,12 +300,25 @@ class EcowittGatewayIngest:
         if self.supervisor and hasattr(self.supervisor, "feedthedogs"):
             self.supervisor.feedthedogs(TASK_NAME, error=error)
 
+    def request_poll(self) -> None:
+        """Wake the acquisition workers after the saved configuration is active."""
+        self._weather_poll_requested.set()
+        self._soil_poll_requested.set()
+        self._plug_poll_requested.set()
+
+    @staticmethod
+    async def _wait_for_poll(requested: asyncio.Event, timeout: float) -> None:
+        try:
+            await asyncio.wait_for(requested.wait(), timeout)
+        except TimeoutError:
+            pass
+
     async def _sleep_with_heartbeat(self, seconds: float) -> None:
         remaining = max(0.0, float(seconds))
-        while remaining > 0:
+        while remaining > 0 and not self._weather_poll_requested.is_set():
             self._feed_watchdog()
             chunk = min(HEARTBEAT_INTERVAL_SEC, remaining)
-            await asyncio.sleep(chunk)
+            await self._wait_for_poll(self._weather_poll_requested, chunk)
             remaining -= chunk
 
     @property
@@ -394,6 +410,10 @@ class EcowittGatewayIngest:
         if not self.enabled or not re.fullmatch(r"ecowitt-[0-9a-f]{12}", gateway_id):
             return []
         return [ecowitt_device_id(probe_id) for probe_id in self.soil_sensor_ids]
+
+    def active_weather_sensor_id(self) -> str:
+        """Return the enabled weather station while its first reading is pending."""
+        return self.sensor_id if self.enabled and self.weather_sensor_ids != [] else ""
 
     async def _get_json(self, client: httpx.AsyncClient, base_url: str, endpoint: str, **params) -> Any:
         # Forget failures from former gateway addresses instead of growing state.
@@ -882,6 +902,7 @@ class EcowittGatewayIngest:
     async def run(self) -> None:
         """Poll forever while allowing live settings changes."""
         while True:
+            self._weather_poll_requested.clear()
             self._feed_watchdog()
             if not self.enabled or not self.gateway_url:
                 self._status.update({"state": "disabled", "label": "Ecowitt integration disabled"})
@@ -889,12 +910,14 @@ class EcowittGatewayIngest:
                 await self._sleep_with_heartbeat(self.poll_interval_sec)
                 continue
             try:
-                sensor_id = self.sensor_id
-                if sensor_id and self._migrated_sensor_id != sensor_id:
-                    await asyncio.to_thread(migrate_ecowitt_display_defaults, sensor_id)
-                    self._migrated_sensor_id = sensor_id
                 async with self.configuration_lock:
-                    await self.poll_once()
+                    if self.enabled and self.gateway_url:
+                        self._weather_poll_requested.clear()
+                        sensor_id = self.sensor_id
+                        if sensor_id and self._migrated_sensor_id != sensor_id:
+                            await asyncio.to_thread(migrate_ecowitt_display_defaults, sensor_id)
+                            self._migrated_sensor_id = sensor_id
+                        await self.poll_once()
                 self._feed_watchdog()
             except Exception as exc:
                 self._feed_watchdog(error=True)
@@ -942,6 +965,8 @@ class EcowittGatewayIngest:
         identity = None
         last_attempt = None
         while True:
+            requested = self._soil_poll_requested.is_set()
+            self._soil_poll_requested.clear()
             if self.supervisor:
                 self.supervisor.feedthedogs(SOIL_TASK_NAME)
             current = (self.gateway_url, self.sensor_id, self.soil_sensor_ids) if self.enabled else None
@@ -950,10 +975,11 @@ class EcowittGatewayIngest:
                 last_attempt = None
                 self._status.pop("soil_error", None)
             if (current and all(current) and
-                    (last_attempt is None or time.monotonic() - last_attempt >= self.soil_interval_sec)):
+                    (requested or last_attempt is None or time.monotonic() - last_attempt >= self.soil_interval_sec)):
                 last_attempt = time.monotonic()
                 try:
                     async with self.configuration_lock:
+                        self._soil_poll_requested.clear()
                         await self.poll_soil_once()
                 except Exception as exc:
                     message = str(exc) if isinstance(exc, EcowittError) else "Ecowitt soil polling failed."
@@ -961,7 +987,7 @@ class EcowittGatewayIngest:
                     printDM(message, location=MODULE, level="warning")
                 else:
                     self._status.pop("soil_error", None)
-            await asyncio.sleep(5)
+            await self._wait_for_poll(self._soil_poll_requested, 5)
 
     @property
     def smart_plug_interval_sec(self) -> int:
@@ -1024,6 +1050,7 @@ class EcowittGatewayIngest:
         """Poll saved plugs independently of the weather retrieval interval."""
         from .saiEcowittSwitch import IOT_TASK_NAME
         while True:
+            self._plug_poll_requested.clear()
             if self.enabled:
                 for ctrl in list(self.switch_controllers.values()):
                     if getattr(ctrl, "is_ecowitt", False) and ctrl.selected:
@@ -1031,8 +1058,9 @@ class EcowittGatewayIngest:
                             self.supervisor.feedthedogs(IOT_TASK_NAME)
                         await ctrl.poll_status()
             remaining = self.smart_plug_interval_sec
-            while remaining > 0:
+            while remaining > 0 and not self._plug_poll_requested.is_set():
                 if self.supervisor:
                     self.supervisor.feedthedogs(IOT_TASK_NAME)
-                await asyncio.sleep(min(5, remaining))
-                remaining -= 5
+                chunk = min(5, remaining)
+                await self._wait_for_poll(self._plug_poll_requested, chunk)
+                remaining -= chunk

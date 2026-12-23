@@ -33,6 +33,35 @@ test('expanding metrics keeps the most recent live value', async ({ page }) => {
   await expect(value).toContainText('83.2');
 });
 
+test('provisioned inventory refreshes the dashboard after settings close', async ({ page }) => {
+  const stationId = 'ecowitt-12924';
+  let provisioned = false;
+  await page.route('**/*json_only=true*', route => route.fulfill({
+    json: {
+      available: provisioned ? [stationId] : [],
+      values: provisioned ? { [stationId]: {} } : {},
+      expected_gauge_map: { [stationId]: [] },
+      weather_station_labels: { [stationId]: 'Ecowitt-12924' },
+      renderable_switches_view: provisioned ? ['ecowitt-2257'] : [],
+      timestamps: {}, stats: {},
+    },
+  }));
+  await page.goto('/?dashboard_return=true');
+  await page.getByRole('link', { name: 'Open General Settings' }).click();
+  const settings = page.locator('#setupPiModal');
+  await expect(settings).toBeVisible();
+  await expect.poll(() => page.evaluate(() => typeof window.receiveWeatherAlert)).toBe('function');
+  provisioned = true;
+  const deferred = page.waitForEvent('console', msg => msg.text().includes('[layout-refresh-deferred]'));
+  await page.evaluate(() => window.receiveWeatherAlert({ type: 'dashboard_inventory_changed' }));
+  await deferred;
+  await expect(settings).toBeVisible();
+  await Promise.all([
+    page.waitForURL(url => !url.searchParams.has('dashboard_return')),
+    page.evaluate(() => window.closeSystemSettingsModal()),
+  ]);
+});
+
 test('failed updates show a notice and recover on the next successful response', async ({ page }) => {
   const response = { status: 503, value: 83.2 };
   await loadDashboard(page, response);

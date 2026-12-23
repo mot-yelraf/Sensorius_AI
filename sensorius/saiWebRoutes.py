@@ -1175,9 +1175,21 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         getter = getattr(services.ecowitt_service, "active_soil_sensor_ids", None)
         return getter() if callable(getter) else []
 
-    def _is_dashboard_visible_sensor(sid: str) -> bool:
+    def _configured_station_sensor_ids() -> set[str]:
+        ids = set(_configured_ecowitt_soil_ids())
+        ecowitt = getattr(services.ecowitt_service, "active_weather_sensor_id", None)
+        if callable(ecowitt) and (sensor_id := ecowitt()):
+            ids.add(sensor_id)
+        uwn = getattr(services.uwn_service, "active_sensor_ids", None)
+        if callable(uwn):
+            ids.update(uwn())
+        return ids
+
+    def _is_dashboard_visible_sensor(sid: str, configured_stations: set[str]) -> bool:
+        if sid in configured_stations:
+            return True
         if is_ecowitt_soil_sensor(sid):
-            return sid in _configured_ecowitt_soil_ids()
+            return False
         if _is_recent_sensor(sid):
             return True
         return _sensor_shadow_is_remote_nodus(sid) and _mqtt_sensor_looks_live(sid)
@@ -1224,7 +1236,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
     def _current_dashboard_sensor_ids() -> list[str]:
         sensors_from_logger = services.data_logger.get_available_sensors()
         mqtt_discovered = services.mqtt_ingest.get_known_devices() if services.mqtt_ingest else []
-        merged_local = [*_get_local_sensor_ids(), *_configured_ecowitt_soil_ids()]
+        configured_stations = _configured_station_sensor_ids()
+        merged_local = [*_get_local_sensor_ids(), *configured_stations]
         for sid in (sensors_from_logger or []):
             if sid and sid not in merged_local:
                 merged_local.append(sid)
@@ -1232,7 +1245,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             if sid and sid not in merged_local:
                 merged_local.append(sid)
         available = _normalize_available_sensor_ids(merged_local, list(mqtt_discovered or []))
-        return [sid for sid in available if _is_dashboard_visible_sensor(sid)]
+        return [sid for sid in available if _is_dashboard_visible_sensor(sid, configured_stations)]
 
     def _load_metric_position_section() -> OrderedDict[str, int]:
         fresh_settings = saiSettings(apply_live=False)
@@ -2582,7 +2595,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 mqtt_discovered = services.mqtt_ingest.get_known_devices()
                 local_ids = _get_local_sensor_ids()
                 # Include sensors that have logged data, even if discovery missed /itaot.
-                merged_local = [*local_ids, *_configured_ecowitt_soil_ids()]
+                configured_stations = _configured_station_sensor_ids()
+                merged_local = [*local_ids, *configured_stations]
                 for sid in (sensors_from_logger or []):
                     if sid and sid not in merged_local:
                         merged_local.append(sid)
@@ -2592,7 +2606,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 available = _normalize_available(merged_local, list(mqtt_discovered))
 
                 # Keep recent local sensors plus live Nodus shadows learned over MQTT.
-                available = [sid for sid in available if _is_dashboard_visible_sensor(sid)]
+                available = [sid for sid in available if _is_dashboard_visible_sensor(sid, configured_stations)]
 
                 # Build a switch inventory for debug visibility (local + discovered + DB identities).
                 available_switches = []
@@ -5493,7 +5507,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         if DEBUG:
             printDM(f"[{MODULE}] #3b - nodus shadows {shadow_ids}", location=MODULE)
 
-        for src in (local_ids, discovered, logged_ids, shadow_ids):
+        configured_stations = _configured_station_sensor_ids()
+        for src in (local_ids, discovered, logged_ids, shadow_ids, configured_stations):
             for sid in src:
                 _add(sid)
 
@@ -5507,7 +5522,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         local_id_set = {str(sid or "").strip() for sid in local_ids if str(sid or "").strip()}
         merged = sorted([
             sid for sid in merged
-            if sid in local_id_set or _is_dashboard_visible_sensor(sid)
+            if sid in local_id_set or _is_dashboard_visible_sensor(sid, configured_stations)
         ])
         route_state.sensor_ids_payload = list(merged)
         route_state.sensor_ids_until = time.monotonic() + _SENSOR_IDS_CACHE_TTL_SEC
@@ -6602,6 +6617,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         router, services=services, settings_factory=saiSettings,
         require_protected_access=_require_protected_access,
         invalidate_dashboard_caches=_invalidate_dashboard_caches,
+        dashboard_broadcast=_switch_broadcast,
     )
     register_integration_routes(
         router, services=services, settings_factory=saiSettings,
