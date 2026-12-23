@@ -60,7 +60,7 @@
                 <div class="switch-form-col switch-form-col-right">
                   {% for ch in channels %}
                   <div class="field-stack">
-                    <label for="SWITCH_{{ ch.index }}_LABEL">Channel label for switch_{{ ch.index }}</label>
+                    <label for="SWITCH_{{ ch.index }}_LABEL">{{ "Switch name" if settings.Switch and settings.Switch.TYPE == "ecowitt" else "Channel label for switch_" ~ ch.index }}</label>
                     <input
                       type="text"
                       id="SWITCH_{{ ch.index }}_LABEL"
@@ -254,7 +254,7 @@
       setStatus("Saved.");
       if (typeof window.showToast === "function") window.showToast("Switch settings saved", "ok");
       const savedLocation = locationInput ? String(locationInput.value || "").trim() : "";
-      if (savedLocation !== initialLocation) {
+      if (js.switch_name_changed || savedLocation !== initialLocation) {
         window.setTimeout(() => window.location.reload(), 400);
       } else if (typeof window.applySwitchTileStyles === "function" && js.switch_tile_style_map) {
         window.applySwitchTileStyles(js.switch_tile_style_map);

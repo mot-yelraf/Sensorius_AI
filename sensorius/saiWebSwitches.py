@@ -470,6 +470,10 @@ def register_switch_routes(
         new_dir = base_dir / new_id
 
         switch_type = str((merged_doc.get("Switch", {}) or {}).get("TYPE", "") or "").strip().lower()
+        switch_name_changed = (
+            switch_type == "ecowitt" and "SWITCH_1_LABEL" in sw_block
+            and sw_block["SWITCH_1_LABEL"] != previous_doc.get("Switch", {}).get("SWITCH_1_LABEL")
+        )
         if switch_type in ("picow", "pico2w", "nodus"):
             existing_switch_block = previous_doc.get("Switch", {}) if isinstance(previous_doc, dict) else {}
             remote_updates = [
@@ -568,18 +572,21 @@ def register_switch_routes(
             await asyncio.to_thread(manager.set_location_tile_style, old_id, tile_style)
             location_key = manager.tile_location_key((merged_doc.get("Switch") or {}).get("SWITCH_LOCATION"))
             tile_style_updates[location_key] = tile_style
-        _invalidate_dashboard_caches()
         try:
             active_controllers = services.switch_controllers
             controller_values = active_controllers.values() if isinstance(active_controllers, dict) else [active_controllers]
             for controller in controller_values:
                 if str(getattr(controller, "switch_id", "") or "").strip().lower() == old_id:
                     controller.location = str((merged_doc.get("Switch", {}) or {}).get("SWITCH_LOCATION", "") or "")
+                    if switch_name_changed and getattr(controller, "is_ecowitt", False):
+                        await asyncio.to_thread(controller.get_switch_names)
         except Exception:
             pass
+        _invalidate_dashboard_caches()
 
         if _wants_modal_json(request):
-            return JSONResponse({"ok": True, "message": "Switch settings saved.", "switch_id": new_id, "switch_tile_style_map": tile_style_updates})
+            return JSONResponse({"ok": True, "message": "Switch settings saved.", "switch_id": new_id,
+                                 "switch_tile_style_map": tile_style_updates, "switch_name_changed": switch_name_changed})
         return RedirectResponse(url="/", status_code=303)
 
 

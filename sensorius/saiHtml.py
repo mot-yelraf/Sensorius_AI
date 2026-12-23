@@ -1405,7 +1405,9 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                     or ("SWITCH_1_EN" in sw_blk) or ("SWITCH_2_EN" in sw_blk)
                 )
 
-                if sw_type in ("picow", "pico2w", "nodus", "remote", "mqtt") or has_en_keys:
+                if sw_type == "ecowitt":
+                    render_labels = [str(sw_blk.get("SWITCH_1_LABEL") or "Plug").strip() or "Plug"]
+                elif sw_type in ("picow", "pico2w", "nodus", "remote", "mqtt") or has_en_keys:
                     tmp = []
                     for idx in range(1, 9):
                         label = (sw_blk.get(f"SWITCH_{idx}_LABEL") or "").strip()
@@ -1439,22 +1441,23 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
             except Exception:
                 is_generic_only = False
             candidate_map: dict[str, str] = {}
-            try:
-                discovered_map = dict(discovered_switches.get(sw_id, {}) or {})
-                db_map = _db_label_map_for_switch(sw_id)
-                enabled_map = _channel_map_from_switch_settings(sw_id)
-                if discovered_map:
-                    candidate_map.update(discovered_map)
-                for lbl, cid in db_map.items():
-                    candidate_map.setdefault(lbl, cid)
-                if enabled_map:
-                    enabled_labels = set(enabled_map.keys())
-                    if candidate_map:
-                        candidate_map = {lbl: cid for lbl, cid in candidate_map.items() if lbl in enabled_labels}
-                    if not candidate_map:
-                        candidate_map = dict(enabled_map)
-            except Exception:
-                candidate_map = {}
+            if not getattr(switch_ctrl, "is_ecowitt", False):
+                try:
+                    discovered_map = dict(discovered_switches.get(sw_id, {}) or {})
+                    db_map = _db_label_map_for_switch(sw_id)
+                    enabled_map = _channel_map_from_switch_settings(sw_id)
+                    if discovered_map:
+                        candidate_map.update(discovered_map)
+                    for lbl, cid in db_map.items():
+                        candidate_map.setdefault(lbl, cid)
+                    if enabled_map:
+                        enabled_labels = set(enabled_map.keys())
+                        if candidate_map:
+                            candidate_map = {lbl: cid for lbl, cid in candidate_map.items() if lbl in enabled_labels}
+                        if not candidate_map:
+                            candidate_map = dict(enabled_map)
+                except Exception:
+                    candidate_map = {}
 
             if (not render_labels) or is_generic_only:
                 if candidate_map:
@@ -1596,30 +1599,34 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 state_cell_classes += " automation-enabled"
 
             label_cell = html_escape(label)
+            label_attr = html_escape(label_norm)
+            switch_key_attr = html_escape(switch_key)
+            timer_key_attr = html_escape(timer_ui_key)
+            toggle_title = "Automation enabled. Disable automation to toggle manually." if automation_enabled else f"Toggle state for {label}"
 
             yield "<tr>"
             yield f"<td>{label_cell}</td>"
             yield (
                 f"<td class='{state_cell_classes}' "
                 f"data-automation-switch-id='{getattr(switch_ctrl, 'switch_id', '')}' "
-                f"data-automation-label='{label_norm}' "
+                f"data-automation-label='{label_attr}' "
                 f"data-automation-enabled='{'1' if automation_enabled else '0'}'>"
             )
             yield "<div class='switch-state-cell'>"
             yield (
                 f"<button "
-                f"  id='{box_id}_btn' "
+                f"  id='{html_escape(box_id)}_btn' "
                 f"  class='button switch-state-slider {'green' if is_on else 'black'}{'' if state_confirmed else ' switch-unconfirmed'}' "
                 f"  type='button' role='{'switch' if state_confirmed else 'button'}' "
                 f"  {checked_state_attr} "
                 f"  aria-label='{html_escape(label if state_confirmed else label + ': Unknown')}' "
                 f"  aria-disabled='{'true' if automation_enabled else 'false'}' "
-                f"  title='{'Automation enabled. Disable automation to toggle manually.' if automation_enabled else f'Toggle state for {label}'}' "
-                f"  data-switch-name='{label}' "
-                f"  data-switch-key='{switch_key}' "
+                f"  title='{html_escape(toggle_title)}' "
+                f"  data-switch-name='{label_cell}' "
+                f"  data-switch-key='{switch_key_attr}' "
                 f"  data-switch-id='{sw_id}' "
                 f"  data-automation-switch-id='{getattr(switch_ctrl, 'switch_id', '')}' "
-                f"  data-automation-label='{label_norm}' "
+                f"  data-automation-label='{label_attr}' "
                 f"  data-automation-enabled='{'1' if automation_enabled else '0'}' "
                 f"  data-state='{state_str}' "
                 f"  onclick='toggleSwitchInline(this)'>"
@@ -1631,17 +1638,17 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 yield f"<div class='ecowitt-plug-status detail'>{tr(plug_status)}</div>"
             yield "<div class='switch-command-status' role='status' aria-live='polite'></div>"
             yield "".join((
-                f"<div class='switch-timer-panel' data-switch-ui-key='{timer_ui_key}' data-switch-id='{getattr(switch_ctrl, 'switch_id', '')}' data-label='{label_norm}'>",
+                f"<div class='switch-timer-panel' data-switch-ui-key='{timer_key_attr}' data-switch-id='{getattr(switch_ctrl, 'switch_id', '')}' data-label='{label_attr}'>",
                 f"  <div class='switch-timer-summary'>",
-                f"    <div id='{timer_status_id}' class='switch-timer-status' data-switch-ui-key='{timer_ui_key}'>{timer_status_text}</div>",
-                f"    <button type='button' class='switch-timer-edit-btn' title='Edit timer for {label_norm}' aria-label='Edit timer for {label_norm}' ",
-                f"      data-switch-ui-key='{timer_ui_key}' data-editor-id='{timer_editor_id}'>",
+                f"    <div id='{timer_status_id}' class='switch-timer-status' data-switch-ui-key='{timer_key_attr}'>{timer_status_text}</div>",
+                f"    <button type='button' class='switch-timer-edit-btn' title='Edit timer for {label_attr}' aria-label='Edit timer for {label_attr}' ",
+                f"      data-switch-ui-key='{timer_key_attr}' data-editor-id='{timer_editor_id}'>",
                 _settings_gear_svg(21),
                 f"    </button>",
                 f"  </div>",
                 f"  <div id='{timer_editor_id}' class='switch-timer-editor' style='display:none;'>",
                 f"    <input id='{timer_input_id}' class='switch-timer-input' type='number' min='0' max='9999' step='30' inputmode='numeric' ",
-                f"      data-switch-ui-key='{timer_ui_key}' data-switch-id='{getattr(switch_ctrl, 'switch_id', '')}' data-label='{label_norm}' value='{timer_seconds}' />",
+                f"      data-switch-ui-key='{timer_key_attr}' data-switch-id='{getattr(switch_ctrl, 'switch_id', '')}' data-label='{label_attr}' value='{timer_seconds}' />",
                 f"    <button type='button' class='button blue switch-timer-confirm-btn' title='Save timer' data-input-id='{timer_input_id}'>Ok</button>",
                 f"    <button type='button' class='button black switch-timer-cancel-btn' title='Cancel timer edit' data-input-id='{timer_input_id}' data-editor-id='{timer_editor_id}'>Cancel</button>",
                 f"  </div>",
@@ -1658,7 +1665,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
             yield "    <div class='switch-history-chart'><div class='switch-history-states' aria-hidden='true'><span>On</span><span>Off</span></div>"
             yield "      <div class='switch-history-plot' role='button' tabindex='0' aria-label='24 hour switch history; click for 6 hours'><canvas aria-hidden='true'></canvas></div></div>"
             yield "    <div class='switch-history-ticks' aria-hidden='true'></div>"
-            yield f"    <ul id='{events_list_id}' class='switch-events-list' hidden data-switch-key='{switch_key}'></ul>"
+            yield f"    <ul id='{events_list_id}' class='switch-events-list' hidden data-switch-key='{switch_key_attr}'></ul>"
             yield "    <div class='switch-history-detail' aria-live='polite'>Loading last recorded state…</div>"
             yield f"  </div>"
             yield "</td>"

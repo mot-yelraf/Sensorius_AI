@@ -303,7 +303,7 @@ def calibration_candidates() -> dict:
 
 
 @app.get("/edit-switch", response_class=HTMLResponse)
-def switch_settings(documentation: bool = False) -> HTMLResponse:
+def switch_settings(documentation: bool = False, switch_id: str = "") -> HTMLResponse:
     """Render a remote switch dialog without contacting a device."""
     example = {
         "nodus_board_type": "xesp32s3",
@@ -314,9 +314,12 @@ def switch_settings(documentation: bool = False) -> HTMLResponse:
             {"channel_id": "s2-demo", "row_label": "S2 current state, age:", "state": "On", "state_epoch": 1791978600},
         ],
     } if documentation else {}
+    ecowitt = switch_id.startswith("ecowitt-")
+    channel_index = 1 if ecowitt else 0
     return HTMLResponse(templates.get_template("modals/switch_settings.html").render(
-        switch_id="switch-demo" if documentation else "switch-pr-check", settings={"Switch": {"SWITCH_LOCATION": "Greenhouse"}},
-        channels=[{"index": 0, "label": "Pump"}], channel_indices=[0],
+        switch_id=switch_id if ecowitt else ("switch-demo" if documentation else "switch-pr-check"),
+        settings={"Switch": {"SWITCH_LOCATION": "Greenhouse", "TYPE": "ecowitt" if ecowitt else "nodus"}},
+        channels=[{"index": channel_index, "label": "Plug" if ecowitt else "Pump"}], channel_indices=[channel_index],
         switch_tile_style_options=("Theme", "Chrome", "Brass", "Mahogany & Brass"),
         current_switch_tile_style="Theme",
         **example,
@@ -405,21 +408,21 @@ def weather_forecast(request: Request, units: str = "Metric", native: bool = Fal
 
 
 @app.get("/ac1100-fixture", response_class=HTMLResponse)
-def ac1100_dashboard() -> HTMLResponse:
+def ac1100_dashboard(plug_id: int = 2257, switch_name: str = "Plug") -> HTMLResponse:
     """Render the actual switch card with an isolated AC1100 definition."""
     from sensorius.saiSwitchSettingsManager import SwitchSettingsManager
 
-    sid = "ecowitt-2257"
+    sid = f"ecowitt-{plug_id}"
     channel_id = f"{sid}-1"
     SwitchSettingsManager().save(sid, {"Switch": {
         "TYPE": "ecowitt", "DEVICE": "AC1100", "SWITCH_DEVICE_ID": sid,
-        "SWITCH_LOCATION": "Greenhouse", "SWITCH_1_LABEL": "Plug",
+        "SWITCH_LOCATION": "Greenhouse", "SWITCH_1_LABEL": switch_name,
         "SWITCH_1_CHANNEL_ID": channel_id,
     }})
     controller = SimpleNamespace(
         switch_id=sid, location="Greenhouse", is_present=True, is_ecowitt=True,
-        available=True, confirmed=True, switches=["Plug"], last_state={"Plug": False},
-        last_set_time={}, override_script={}, channel_id_for_label={"Plug": channel_id},
+        available=True, confirmed=True, switches=[switch_name], last_state={switch_name: False},
+        last_set_time={}, override_script={}, channel_id_for_label={switch_name: channel_id},
     )
     return HTMLResponse("".join(render_dashboard(
         "All", None, [], {}, {}, SimpleNamespace(expected_gauge_map={}),
