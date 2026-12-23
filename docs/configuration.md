@@ -340,11 +340,15 @@ Runtime notes:
   identity separately. `INVENTORY_JSON` is an informational
   snapshot of valid registered sensors. `RAIN_SOURCE` and `RAIN_RESET_HOUR` are
   discovered gateway metadata used to preserve rain-counter correctness.
-  `SOIL_SENSOR_IDS` holds up to four registered WH51/WH52 RF IDs. The probes
+  `WEATHER_SENSOR_IDS` holds the selected weather sensor RF IDs. A shared
+  weather reading requires all of its possible registered sources to be selected.
+  `SOIL_SENSOR_IDS` holds the selected WH51/WH52 RF IDs. The probes
   share `SOIL_INTERVAL_SEC` (60–3600 seconds, default 1800) and each keeps a
   separate device ID based on the probe's RF ID.
   `SMART_PLUG_INTERVAL_SEC` independently controls AC1100 status queries (15–60
-  seconds, default 30); `SMART_PLUGS_JSON` stores the last discovered plug list.
+  seconds, default 30). `SMART_PLUG_IDS` holds the selected plug IDs, and
+  `SMART_PLUGS_JSON` stores the last discovered plug list.
+  `SENSOR_ID_PAGES` records the gateway's advertised inventory page count.
   Disable stops weather, soil, and switch polling and blocks plug commands. Enable/disable and interval
   changes apply without a process restart. Saving discovery activates new plugs
   and their automation monitors immediately.

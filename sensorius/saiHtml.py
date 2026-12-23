@@ -301,15 +301,17 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
         _astral_moon = None
         _astral_lmst = None
     if isinstance(switch_controllers, dict):
-        switch_controllers = {
-            (k if isinstance(k, str) else str(k)).lower(): v
-            for k, v in switch_controllers.items()
-        }
-    switch_installed = any(
-        ctrl.is_present for ctrl in switch_controllers.values()
-    ) if isinstance(switch_controllers, dict) else (
-        switch_controllers.is_present if switch_controllers else False
-    )
+        controllers = {str(key).lower(): ctrl for key, ctrl in switch_controllers.items()}
+    elif switch_controllers:
+        controllers = {str(getattr(switch_controllers, "switch_id", "")).lower(): switch_controllers}
+    else:
+        controllers = {}
+    deselected_plugs = {
+        sid for sid, ctrl in controllers.items()
+        if getattr(ctrl, "is_ecowitt", False) and not getattr(ctrl, "selected", True)
+    }
+    switch_controllers = {sid: ctrl for sid, ctrl in controllers.items() if sid not in deselected_plugs}
+    switch_installed = any(ctrl.is_present for ctrl in switch_controllers.values())
 
     # Date "no data" warning is useful on Pi hardware, but noisy on non-Pi hosts
     # where local sensor loops are intentionally absent.
@@ -915,7 +917,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
             pass
 
     # 1) Local Pi switches — build a presenter that always uses on-disk location
-    local_switch_ids_present: set[str] = set()
+    handled_switch_ids = set(deselected_plugs)
     if switch_controllers:
         local_iter = switch_controllers.values() if isinstance(switch_controllers, dict) else [switch_controllers]
         for ctrl in local_iter:
@@ -960,7 +962,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 )
 
                 loc_key = _norm_loc(effective_loc)
-                local_switch_ids_present.add(str(local_presenter.switch_id or "").strip().lower())
+                handled_switch_ids.add(str(local_presenter.switch_id or "").strip().lower())
                 switches_by_loc[loc_key].append(local_presenter)
 
                 if DEBUG:
@@ -1128,7 +1130,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     all_remote_ids |= set(switch_locations_on_disk.keys())
     for sw_id in sorted(all_remote_ids):
         try:
-            if str(sw_id or "").strip().lower() in local_switch_ids_present:
+            if str(sw_id or "").strip().lower() in handled_switch_ids:
                 continue
             ch_map = remote_cache.get(sw_id, {}) or {}
             label_map = discovered_switches.get(sw_id, {})

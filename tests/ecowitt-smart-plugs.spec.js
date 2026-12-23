@@ -5,17 +5,20 @@ const discovery = {
   gateway_url: 'http://gateway.test', gateway_model: 'GW1200A_V1.0.0',
   inventory: [
     { id: 'AB12', name: 'Weather array', reporting: true },
+    { id: 'AB13', name: 'Temperature sensor', reporting: true },
     ...Array.from({ length: 5 }, (_, index) => ({
       id: `BB${index}`, name: `Garden ${index}`, model: index === 0 ? 'WH51' : 'WH52',
       channel: index + 1, reporting: index !== 4,
     })),
   ],
+  weather_sensor_ids: ['AB12', 'AB13'],
   soil_sensor_ids: ['BB0', 'BB1', 'BB2', 'BB3'], soil_interval_sec: 1800,
   smart_plugs: [{ id: 2257, model: 2, online: true }, { id: 2258, model: 2, online: false }],
+  smart_plug_ids: [2257],
   live_metric_count: 9, poll_interval_sec: 300, smart_plug_interval_sec: 30,
 };
 
-for (const width of [1280, 390]) test(`GW1200 discovery selects soil probes and saves independent intervals at ${width}px`, async ({ page }, testInfo) => {
+for (const width of [1280, 390]) test(`GW1200 discovery selects weather sensors, probes, and plugs at ${width}px`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
   await page.route('**/ecowitt/status', route => route.fulfill({ json: { ...discovery, enabled: true, label: 'Online' } }));
@@ -48,7 +51,7 @@ for (const width of [1280, 390]) test(`GW1200 discovery selects soil probes and 
   expect(await sensorSummary.evaluate(element => getComputedStyle(element, '::before').display)).toBe('block');
   const weatherList = modal.locator('#ecowitt-sensor-list');
   const soilList = modal.locator('#ecowitt-soil-list');
-  await expect(weatherList.getByRole('listitem')).toHaveCount(1);
+  await expect(weatherList.getByRole('listitem')).toHaveCount(2);
   await expect(weatherList).toContainText('Weather array — Ecowitt-AB12');
   await expect(soilList.getByRole('listitem')).toHaveCount(5);
   await expect(soilList).toContainText('Ecowitt-BB1');
@@ -69,11 +72,13 @@ for (const width of [1280, 390]) test(`GW1200 discovery selects soil probes and 
     else expect(row.controlY).toBeGreaterThan(row.y);
   }
   await page.screenshot({ path: testInfo.outputPath('ecowitt-discovery.png'), fullPage: true });
-  await expect(modal.locator('#ecowitt-soil-limit')).toHaveText('4 of 4 soil sensors selected');
+  await weatherList.getByRole('checkbox', { name: /Weather array/ }).uncheck();
   const fifthProbe = modal.getByRole('checkbox', { name: /WH52 · CH 5/ });
-  await expect(fifthProbe).toBeDisabled();
-  await modal.getByRole('checkbox', { name: /WH51 · CH 1/ }).uncheck();
   await fifthProbe.check();
+  await modal.getByRole('checkbox', { name: /2257 — online/ }).uncheck();
+  await modal.getByRole('checkbox', { name: /2258 — offline/ }).check();
+  await modal.getByRole('button', { name: 'Find Devices', exact: true }).click();
+  await expect(modal.getByRole('checkbox', { name: /2258 — offline/ })).toBeChecked();
   await expect(modal.locator('#ecowitt-soil-interval')).toHaveValue('1800');
   await modal.locator('#ecowitt-soil-interval').fill('3600');
   await expect(modal.locator('#ecowitt-smart-plug-list [role="listitem"]')).toHaveCount(2);
@@ -90,7 +95,9 @@ for (const width of [1280, 390]) test(`GW1200 discovery selects soil probes and 
   await modal.getByRole('button', { name: 'Save Gateway', exact: true }).click();
   await expect.poll(() => saved?.smart_plug_interval_sec).toBe('15');
   expect(saved.soil_interval_sec).toBe('3600');
-  expect(saved.soil_sensor_ids).toEqual(['BB1', 'BB2', 'BB3', 'BB4']);
+  expect(saved.weather_sensor_ids).toEqual(['AB13']);
+  expect(saved.soil_sensor_ids).toEqual(['BB0', 'BB1', 'BB2', 'BB3', 'BB4']);
+  expect(saved.smart_plug_ids).toEqual([2258]);
   expect(saved.enabled).toBe(true);
   await modal.locator('#ecowitt-enabled').uncheck();
   await modal.getByRole('button', { name: 'Save Gateway', exact: true }).click();

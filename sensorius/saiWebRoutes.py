@@ -2523,6 +2523,9 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                     return False
                 sw_l = sw.lower()
 
+                ctrl = services.switch_controllers.get(sw_l) if isinstance(services.switch_controllers, dict) else None
+                if getattr(ctrl, "is_ecowitt", False) and not getattr(ctrl, "selected", True):
+                    return False
                 if _live_switch_labels_for(sw):
                     return True
                 if _switch_labels_from_settings(sw):

@@ -13,7 +13,9 @@ from contextlib import nullcontext
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from .saiEcowitt import EcowittError, SOIL_INTERVAL_ERROR, SOIL_SELECTION_ERROR
+from .saiEcowitt import (
+    EcowittError, PLUG_SELECTION_ERROR, SOIL_INTERVAL_ERROR, SOIL_SELECTION_ERROR, WEATHER_SELECTION_ERROR,
+)
 from .saiRuntimeServices import RuntimeServices
 from .saiWebContracts import DashboardBroadcast, EcowittFactory, SecretSettingsFactory, WeeWXStatus
 from .saiUtils import printDM
@@ -46,6 +48,8 @@ def _ecowitt_public_error(exc: EcowittError) -> str:
         "Smart plug query interval must be a whole number from 15 to 60 seconds.",
         SOIL_INTERVAL_ERROR,
         SOIL_SELECTION_ERROR,
+        WEATHER_SELECTION_ERROR,
+        PLUG_SELECTION_ERROR,
         "Discovered Ecowitt devices have conflicting IDs.",
         "Gateway response schema is not supported.",
         "The device does not identify itself as an Ecowitt gateway.",
@@ -131,8 +135,8 @@ def register_integration_routes(
             payload = {}
         service = _ecowitt_service(request)
         try:
-            discovery = await service.discover(payload.get("gateway_url", ""))
             async with getattr(service, "configuration_lock", nullcontext()):
+                discovery = await service.discover(payload.get("gateway_url", ""))
                 await asyncio.to_thread(
                     service.save_configuration,
                     discovery,
@@ -140,15 +144,19 @@ def register_integration_routes(
                     payload.get("smart_plug_interval_sec", 30),
                     payload.get("soil_interval_sec", DEFAULT_SOIL_INTERVAL_SEC),
                     payload.get("soil_sensor_ids"),
+                    payload.get("weather_sensor_ids"),
+                    payload.get("smart_plug_ids"),
                 )
-            service.dashboard_broadcast = dashboard_broadcast
-            service.switch_controllers = services.switch_controllers
-            await service.activate_smart_plugs()
-            invalidate_dashboard_caches()
-            return JSONResponse({"ok": True, **discovery, "poll_interval_sec": service.poll_interval_sec,
-                                 "smart_plug_interval_sec": service.smart_plug_interval_sec,
-                                 "soil_interval_sec": service.soil_interval_sec,
-                                 "soil_sensor_ids": service.soil_sensor_ids})
+                service.dashboard_broadcast = dashboard_broadcast
+                service.switch_controllers = services.switch_controllers
+                await service.activate_smart_plugs()
+                invalidate_dashboard_caches()
+                return JSONResponse({"ok": True, **discovery, "poll_interval_sec": service.poll_interval_sec,
+                                     "smart_plug_interval_sec": service.smart_plug_interval_sec,
+                                     "soil_interval_sec": service.soil_interval_sec,
+                                     "soil_sensor_ids": service.soil_sensor_ids,
+                                     "weather_sensor_ids": service.weather_sensor_ids,
+                                     "smart_plug_ids": service.smart_plug_ids})
         except EcowittError as exc:
             printDM(f"Ecowitt operation failed: {exc}", location=MODULE, level="warning")
             return JSONResponse({"ok": False, "error": _ecowitt_public_error(exc)}, status_code=400)
@@ -163,7 +171,10 @@ def register_integration_routes(
     @router.post("/ecowitt/disable")
     async def ecowitt_disable(request: Request):
         try:
-            await asyncio.to_thread(_ecowitt_service(request).disable)
+            service = _ecowitt_service(request)
+            async with getattr(service, "configuration_lock", nullcontext()):
+                await asyncio.to_thread(service.disable)
+                invalidate_dashboard_caches()
             return JSONResponse({"ok": True})
         except Exception as exc:
             printDM(f"Ecowitt disable failed: {exc}", location=MODULE, level="warning")

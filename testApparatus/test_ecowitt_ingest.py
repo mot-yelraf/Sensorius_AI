@@ -195,7 +195,8 @@ def test_poll_interval_is_clamped_for_existing_bad_settings():
 
 
 @pytest.mark.asyncio
-async def test_discovery_reads_both_pages_and_separates_array_and_gateway_ids(monkeypatch):
+@pytest.mark.parametrize("advertised_pages", [None, "3"])
+async def test_discovery_reads_inventory_pages_and_separates_array_and_gateway_ids(monkeypatch, advertised_pages):
     _Client.responses = {
         "get_version": {"version": "Version: GW1100A_V2.3.1", "platform": "ecowitt"},
         "get_network_info": {"mac": "E8:DB:84:0F:15:43", "ssid": "private"},
@@ -204,6 +205,11 @@ async def test_discovery_reads_both_pages_and_separates_array_and_gateway_ids(mo
         "get_livedata_info": {"common_list": [{"id": "0x02", "val": "68", "unit": "F"}], "ch_soil": [{"channel": "1", "humidity": "42%"}]},
         "get_rain_totals": {"rainFallPriority": "1"},
     }
+    expected_ids = ["E8", "C4BC"]
+    if advertised_pages:
+        _Client.responses["get_version"]["sensorid_page"] = advertised_pages
+        _Client.responses[("get_sensors_info", 3)] = [{"id": "C5", "type": "58"}]
+        expected_ids.append("C5")
     monkeypatch.setattr("sensorius.saiEcowitt.httpx.AsyncClient", _Client)
     ingest = EcowittGatewayIngest(settings=_Settings(), data_logger=_Logger())
 
@@ -211,7 +217,7 @@ async def test_discovery_reads_both_pages_and_separates_array_and_gateway_ids(mo
 
     assert result["sensor_id"] == "ecowitt-e8"
     assert result["gateway_id"] == "ecowitt-e8db840f1543"
-    assert [sensor["id"] for sensor in result["inventory"]] == ["E8", "C4BC"]
+    assert [sensor["id"] for sensor in result["inventory"]] == expected_ids
     assert result["live_metric_count"] == 3
     assert "ssid" not in result
 

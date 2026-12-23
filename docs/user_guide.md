@@ -1422,22 +1422,30 @@ wider screens. Narrow screens stack each pair.
 - **GW1100 / GW1200 / GW2000 / GW3000 URL**: the gateway base address, such as
   `http://192.168.1.100` or a local hostname. Do not include a path,
   credentials, query, or fragment.
-- **Find Devices**: queries the gateway's read-only version, network, sensor
-  inventory, live-data, and rain-priority endpoints. Both inventory pages are
-  checked; GW1200 gateways also return their registered AC1100 smart plugs.
+- **Find Devices** queries the gateway for registered sensors and their reporting
+  status. It checks all inventory pages advertised by the gateway, or the first
+  two pages on older firmware. GW1200 gateways also list registered AC1100 smart
+  plugs, including offline plugs.
 - **Discovered GW Sensors** has a weather row and a soil row. Each places
   discovered devices beside its retrieval interval. Both intervals range from
-  60 through 3600 seconds. The soil interval defaults to 1800 seconds. Select up
-  to four WH51 or WH52 probes per gateway. On first discovery, Sensorius
-  preselects up to four probes in channel order.
+  60 through 3600 seconds. The soil interval defaults to 1800 seconds.
 - **Discovered Switches** pairs the AC1100 list, including offline plugs, with
   the shared **Switch Query Interval**. The interval ranges from 15 through 60
   seconds and defaults to 30. AC1100 support requires a GW1200.
-- Select **Enable** and choose **Save Gateway** to revalidate the gateway, create
-  settings for the station, selected soil probes, and switches, and start polling.
+- Use the checkboxes to choose any combination of discovered weather sensors,
+  WH51 or WH52 soil probes, and smart plugs. Sensorius checks devices on first
+  discovery and remembers your choices after you save. Use Sensorius or another
+  Nodus for additional soil sensors or smart plugs.
+- Select **Enable** and choose **Save Gateway** to revalidate the gateway and
+  apply the selections.
   Sensorius uses the ID reported by each Ecowitt device. For example, an outdoor
   array with ID `12924` appears as `Ecowitt-12924`.
 - Clear **Enable** and choose **Save Gateway** to stop polling and block plug commands.
+
+The gateway can report some weather measurements, such as outdoor temperature or
+wind, as a single value shared among multiple registered sensors. Sensorius
+stores a shared value when all of its possible registered sources are selected.
+Built-in gateway readings are also collected.
 
 Pair the soil probes with the Ecowitt gateway before choosing **Find Devices**.
 Each saved probe gets its own dashboard row and reading history. WH51 reports
@@ -1473,8 +1481,10 @@ combined Sensor Tile's current reading and statistics show wind speed. Weather i
 is read-only; Sensorius does not change Wi-Fi, sensor registration, calibration,
 rain settings, MQTT, firmware, weather-service configuration, or gateway units.
 
-Pair each AC1100 with the GW1200 using Ecowitt first, then choose **Find Devices**
-and **Save Gateway**. Saved plugs appear in the normal dashboard switch cards.
+Pair each AC1100 with the GW1200 using Ecowitt first, then choose **Find Devices**,
+check the plugs you want to use, and select **Save Gateway**. Selected plugs appear
+in the normal dashboard switch cards. Clearing a plug and saving stops status
+polling and commands for that plug while keeping its settings and event history.
 The card uses the plug's discovery ID, for example `Ecowitt-2257`.
 
 Open the switch settings gear to set its location and channel label (default
@@ -1492,8 +1502,8 @@ recovered. Offline plugs retain their last confirmed state and reject commands.
 A command confirmation failure is reported instead of assuming the relay changed.
 
 Plug definitions persist at
-`/home/<user>/Sensorius/switch_settings/<gateway-id>-ac1100-<plug-id>/switch.toml`
-on Linux or `/Users/<user>/Sensorius/switch_settings/<gateway-id>-ac1100-<plug-id>/switch.toml`
+`/home/<user>/Sensorius/switch_settings/ecowitt-<plug-id>/switch.toml`
+on Linux or `/Users/<user>/Sensorius/switch_settings/ecowitt-<plug-id>/switch.toml`
 on macOS. Discovery preserves user labels, locations, and channel identities.
 Existing saved plugs survive rediscovery; an unpaired plug becomes unavailable.
 This integration has simulated API coverage; physical GW1200/AC1100 verification
