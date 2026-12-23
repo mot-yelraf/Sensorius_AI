@@ -59,6 +59,7 @@ class UsbWeatherIngest:
         self.adapter = adapter_class(self._configuration(), transport)
         self._health = StationReportingHealth(data_logger)
         self._lock = asyncio.Lock()
+        self._poll_requested = asyncio.Event()
         self._baseline = None
         self._last_write = float("-inf")
         self._last_attempt = float("-inf")
@@ -101,6 +102,7 @@ class UsbWeatherIngest:
         """Serialize configuration changes with bounded acquisition off the event loop."""
         async with self._lock:
             await asyncio.to_thread(self.configure, payload)
+            self._poll_requested.set()
 
     async def test_retrieval(self, payload: dict) -> bool:
         """Probe entered settings under the acquisition lock without persisting them."""
@@ -217,6 +219,7 @@ class UsbWeatherIngest:
         """Retry acquisition under the existing supervisor and release handles on exit."""
         try:
             while True:
+                self._poll_requested.clear()
                 self._last_attempt = time.monotonic()
                 try:
                     await self.poll_once()
@@ -229,11 +232,17 @@ class UsbWeatherIngest:
                         self.supervisor.feedthedogs(self.label)
                     if self.kind == "oregon":
                         delay = 0.05 if self._get("ENABLED", False) and not self.adapter.status().get("last_error") else 2
-                        await asyncio.sleep(delay)
+                        try:
+                            await asyncio.wait_for(self._poll_requested.wait(), timeout=delay)
+                        except TimeoutError:
+                            pass
                         break
                     remaining = self.poll_interval_sec - (time.monotonic() - self._last_attempt)
-                    if remaining <= 0:
+                    if remaining <= 0 or self._poll_requested.is_set():
                         break
-                    await asyncio.sleep(min(9, remaining))
+                    try:
+                        await asyncio.wait_for(self._poll_requested.wait(), timeout=min(9, remaining))
+                    except TimeoutError:
+                        pass
         finally:
             await asyncio.to_thread(self.adapter.reset)

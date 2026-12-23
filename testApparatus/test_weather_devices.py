@@ -241,14 +241,50 @@ async def test_supervised_acurite_failure_feeds_watchdog_and_remains_cancellable
     current.supervisor = SimpleNamespace(feedthedogs=lambda name: fed.append(name))
     async def fail():
         raise RuntimeError("Temporary transport failure")
-    async def cancelled(delay):
+    async def cancelled(wait, timeout):
+        wait.close()
         raise asyncio.CancelledError
     monkeypatch.setattr(current, "poll_once", fail)
-    monkeypatch.setattr(asyncio, "sleep", cancelled)
+    monkeypatch.setattr(asyncio, "wait_for", cancelled)
     with pytest.raises(asyncio.CancelledError):
         await current.run()
     assert fed == ["AcuRite USB Ingest"]
     assert current.status()["last_error"] == "Temporary transport failure"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind,payload", [
+    ("acurite", {"model": "01536"}),
+    ("davis", {"port": "/dev/test-vue"}),
+    ("oregon", {"model": "WMR100"}),
+])
+async def test_console_save_wakes_the_acquisition_worker(service, monkeypatch, kind, payload):
+    from sensorius.saiUsbWeather import UsbWeatherIngest
+
+    current, settings, logger, manager = service
+    if kind != "acurite":
+        current = UsbWeatherIngest(kind, settings=settings, data_logger=logger, sensor_manager=manager)
+    draft = {**payload, "poll_interval_sec": 3600}
+    current.configure({**draft, "enabled": False})
+    section = "AcuRite" if kind == "acurite" else current.section
+    disabled_attempt = asyncio.Event()
+    enabled_attempt = asyncio.Event()
+
+    async def poll():
+        if settings.get_setting(section, "ENABLED"):
+            enabled_attempt.set()
+        else:
+            disabled_attempt.set()
+
+    monkeypatch.setattr(current, "poll_once", poll)
+    worker = asyncio.create_task(current.run())
+    try:
+        await asyncio.wait_for(disabled_attempt.wait(), 1)
+        await current.save_configuration({**draft, "enabled": True})
+        await asyncio.wait_for(enabled_attempt.wait(), 1)
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
 
 
 @pytest.mark.parametrize("metric,unit,device_class", [

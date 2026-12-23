@@ -42,6 +42,7 @@ class AcuRiteUsbIngest:
         self._error = ""
         self.dashboard_broadcast = None
         self._configuration_lock = asyncio.Lock()
+        self._poll_requested = asyncio.Event()
 
     def _configuration(self):
         get = lambda key, default: self.settings.get_setting("AcuRite", key, default, reload_if_changed=True)
@@ -80,6 +81,7 @@ class AcuRiteUsbIngest:
         """Serialize device setup with acquisition and keep disk writes off the loop."""
         async with self._configuration_lock:
             await asyncio.to_thread(self.configure, payload)
+            self._poll_requested.set()
 
     async def test_retrieval(self, payload: dict) -> bool:
         """Test the entered configuration without saving settings or consuming live state."""
@@ -226,6 +228,7 @@ class AcuRiteUsbIngest:
     async def run(self) -> None:
         """Retry USB acquisition under the existing watchdog and supervisor."""
         while True:
+            self._poll_requested.clear()
             self._last_attempt = time.monotonic()
             try:
                 await self.poll_once()
@@ -238,6 +241,9 @@ class AcuRiteUsbIngest:
                 if self.supervisor:
                     self.supervisor.feedthedogs(TASK_NAME)
                 remaining = self.poll_interval_sec - (time.monotonic() - self._last_attempt)
-                if remaining <= 0:
+                if remaining <= 0 or self._poll_requested.is_set():
                     break
-                await asyncio.sleep(min(9, remaining))
+                try:
+                    await asyncio.wait_for(self._poll_requested.wait(), timeout=min(9, remaining))
+                except TimeoutError:
+                    pass

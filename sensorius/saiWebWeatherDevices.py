@@ -21,8 +21,14 @@ _PUBLIC_CONFIGURATION_ERRORS = {message: message for message in (
 )}
 
 
-def register_weather_device_routes(router, *, services, settings_factory, require_protected_access, invalidate_dashboard_caches):
+def register_weather_device_routes(router, *, services, settings_factory, require_protected_access,
+                                   invalidate_dashboard_caches, dashboard_broadcast=None):
     """Expose independent weather-console setup/status with thin route handlers."""
+    async def refresh_dashboard():
+        invalidate_dashboard_caches()
+        if dashboard_broadcast is not None:
+            await dashboard_broadcast({"type": "dashboard_inventory_changed"})
+
     def service(request):
         if services.acurite_service is None:
             services.acurite_service = AcuRiteUsbIngest(
@@ -45,7 +51,7 @@ def register_weather_device_routes(router, *, services, settings_factory, requir
             else:
                 payload = await request.json()
                 await current.save_configuration(payload)
-            invalidate_dashboard_caches()
+            await refresh_dashboard()
             return JSONResponse({"ok": True, **await asyncio.to_thread(current.status)})
         except (ValueError, TypeError) as exc:
             message = _PUBLIC_CONFIGURATION_ERRORS.get(
@@ -70,8 +76,8 @@ def register_weather_device_routes(router, *, services, settings_factory, requir
         return await mutate(request, disable=True)
 
     for kind in ("davis", "oregon"):
-        _register_usb_routes(router, kind, services, require_protected_access, invalidate_dashboard_caches)
-    _register_uwn_routes(router, services, settings_factory, require_protected_access, invalidate_dashboard_caches)
+        _register_usb_routes(router, kind, services, require_protected_access, refresh_dashboard)
+    _register_uwn_routes(router, services, settings_factory, require_protected_access, refresh_dashboard)
 
 
 def _register_uwn_routes(router, services, settings_factory, require_access, invalidate):
@@ -103,7 +109,7 @@ def _register_uwn_routes(router, services, settings_factory, require_access, inv
                 result = await current.configure_node(payload)
             else:
                 result = await current.save_configuration(payload)
-                invalidate()
+                await invalidate()
             return JSONResponse({"ok": True, **result})
         except UWNError as exc:
             return JSONResponse({"ok": False, "error": public_uwn_error(exc)}, status_code=400)
@@ -161,7 +167,7 @@ def _register_usb_routes(router, kind, services, require_access, invalidate):
                 await current.disable_device()
             else:
                 await current.save_configuration(await request.json())
-            invalidate()
+            await invalidate()
             return JSONResponse({"ok": True, **await asyncio.to_thread(current.status)})
         except (ValueError, TypeError):
             return JSONResponse({"ok": False, "error": "Invalid console configuration. Check the model, local serial port, baud rate, USB serial and retrieval interval (60–3600 seconds)."}, status_code=400)

@@ -1407,8 +1407,10 @@ The AcuRite, Davis Vue, and Oregon Scientific USB sections have a status message
 at the bottom left and **Test** / **Save** buttons on the right. Select **Enable**
 to make **Test** available. Test requests fresh data using the entered settings
 and shows a success or failure toast. It does not save settings or readings;
-select **Save** separately to apply the configuration. A successful test confirms
-a decoded console reply, while outdoor sensor freshness is reported separately.
+select **Save** separately to apply the configuration and start acquisition. A
+new USB console appears on the dashboard after its first valid report identifies
+the station. A successful test confirms a decoded console reply, while outdoor
+sensor freshness is reported separately.
 
 <a id="ecowitt-gateway"></a>
 
@@ -1446,6 +1448,12 @@ The gateway can report some weather measurements, such as outdoor temperature or
 wind, as a single value shared among multiple registered sensors. Sensorius
 stores a shared value when all of its possible registered sources are selected.
 Built-in gateway readings are also collected.
+
+After you save, Sensorius adds the selected weather station, soil probes, and
+smart plugs to the dashboard and starts a background retrieval of the latest
+weather and soil readings and plug status. Ecowitt returns the latest data it
+has received from each sensor. A sensor that has yet to report can supply its
+first reading on a later poll.
 
 Pair the soil probes with the Ecowitt gateway before choosing **Find Devices**.
 Each saved probe gets its own dashboard row and reading history. WH51 reports
@@ -1549,8 +1557,10 @@ details before combining sensors on one node. [UWN wireless sensor compatibility
    `http://weathernode.local`, and choose **Find UWN Sensors**.
 3. Select the sensors to import and set **Data Retrieval Interval**. Sensorius
    fetches readings every 60 seconds by default. Check **Enable UWN Polling**
-   and choose **Save UWN Sensors**. Each selected sensor gets its own dashboard row once
-   it reports a supported reading. Historical readings use the same sensor ID.
+   and choose **Save UWN Sensors**. Each selected sensor gets its own dashboard
+   row, and Sensorius requests the latest readings in the background. The row
+   shows measurements once a supported reading arrives. Historical readings
+   use the same sensor ID.
 
 Sensorius displays each sensor as `UWN-<ID>`. It uses the full UWN `internalId`
 when it has six or fewer characters and the last six characters for longer

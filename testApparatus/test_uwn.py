@@ -75,6 +75,8 @@ async def test_uwn_routes_and_ingest_preserve_logical_sensor_ids_and_readings(tm
         saved = await client.post("/uwn/save", json=payload)
         assert saved.json()["selected_ids"] == ["L12ABCD", "A7"]
         assert saved.json()["poll_interval_sec"] == 60
+        assert service.active_sensor_ids() == ["uwn-12abcd", "uwn-a7"]
+        assert saved.json()["reporting_ids"] == []
         assert invalidations == [True]
         assert SensorSettingsManager().load("uwn-12abcd")["Sensor"]["STATION_SOURCE_ID"] == "L12ABCD"
 
@@ -123,6 +125,7 @@ async def test_uwn_routes_and_ingest_preserve_logical_sensor_ids_and_readings(tm
             assert await service._poll(node_client) == 120
         assert "one-time-test" not in (tmp_path / "system_settings" / "hub" / "settings.toml").read_text()
         assert (await client.post("/uwn/save", json={"enabled": False})).json()["enabled"] is False
+        assert service.active_sensor_ids() == []
         assert (await client.get("/uwn/status")).json()["poll_interval_sec"] == 120
         assert logger.get_latest_values("uwn-12abcd")["Temperature"] == 20
 

@@ -46,7 +46,7 @@ def build_app():
         service = SimpleNamespace(
             **kwargs, status=lambda: {"state": "disabled"},
             discover=AsyncMock(return_value={"gateway_url": "http://gateway.local"}),
-            save_configuration=lambda *args: None, activate_smart_plugs=AsyncMock(),
+            save_configuration=lambda *args: None, activate_smart_plugs=AsyncMock(), request_poll=lambda: None,
             poll_interval_sec=120, smart_plug_interval_sec=30, soil_interval_sec=1800,
             soil_sensor_ids=[], weather_sensor_ids=[], smart_plug_ids=[], disable=lambda: None,
         )
@@ -151,6 +151,7 @@ async def test_lazy_ecowitt_service_shares_context_controllers_and_notifications
             response = await client.post('/ecowitt/save', json={'gateway_url': 'http://gateway.local'})
             assert response.status_code == 200
             service.activate_smart_plugs.assert_awaited()
+            hub.broadcast.assert_awaited_with({"type": "dashboard_inventory_changed"})
             assert hub.invalidations
             assert (await client.post('/ecowitt/disable')).json() == {'ok': True}
     assert first.services.ecowitt_service is not second.services.ecowitt_service

@@ -67,6 +67,9 @@ class _Service:
     async def activate_smart_plugs(self):
         pass
 
+    def request_poll(self):
+        self.poll_requested = True
+
     def status(self):
         return {"state": "online", "enabled": True, "inventory": []}
 
@@ -115,6 +118,7 @@ async def test_save_revalidates_gateway_and_disable_preserves_service(ecowitt_cl
     assert response.json()["soil_sensor_ids"] == ["ABCD"]
     assert response.json()["weather_sensor_ids"] == []
     assert response.json()["smart_plug_ids"] == [2257]
+    assert service.poll_requested
 
     response = await client.post("/ecowitt/disable")
     assert response.status_code == 200
