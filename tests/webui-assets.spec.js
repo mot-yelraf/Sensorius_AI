@@ -149,6 +149,28 @@ for (const width of gaugeSize === 'Large' ? [1280] : [1280, 390]) {
       return chart?.data.datasets[0].data.length || 0;
     })).toBe(49);
     await expect.poll(() => card.locator('.micrograph-canvas').evaluate(painted)).toBe(true);
+    if (deviceScaleFactor === 2 && gaugeSize === 'Small' && tileStyle === 'Theme') {
+      await test.step('redraw at full size after the high-DPI canvas context resets', async () => {
+        const result = await card.locator('.micrograph-canvas').evaluate(canvas => {
+          const chart = window.Chart.getChart(canvas);
+          const { left, right, top, bottom } = chart.chartArea;
+          const x = Math.floor((left + (right - left) * 0.75) * chart.currentDevicePixelRatio);
+          const y = Math.floor((top + (bottom - top) * 0.5) * chart.currentDevicePixelRatio);
+          const before = Array.from(chart.ctx.getImageData(x, y, 1, 1).data);
+          canvas.width = canvas.width;
+          const resetScale = chart.ctx.getTransform().a;
+          chart.update('none');
+          return {
+            before, after: Array.from(chart.ctx.getImageData(x, y, 1, 1).data),
+            resetScale, restoredScale: chart.ctx.getTransform().a,
+          };
+        });
+        expect(result.resetScale).toBe(1);
+        expect(result.restoredScale).toBe(2);
+        expect(result.before[3]).toBeGreaterThan(0);
+        expect(result.after).toEqual(result.before);
+      });
+    }
     const checkDataHover = async (constrain = false) => {
       const canvas = card.locator('.micrograph-canvas');
       await expect(card).toHaveAttribute('data-micrograph-loading', '0');

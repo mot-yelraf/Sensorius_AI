@@ -2019,6 +2019,7 @@ function initGauge() {
         gauge.animationSpeed = 32;
         gauge.set(gaugeValue ?? 0);
         gauge.render();
+        canvas.addEventListener('contextrestored', () => gauge.render());
         const pivotY = canvas.height * gauge.paddingTop + gauge.availableHeight - (gauge.radius + gauge.lineWidth / 2) * gauge.extraPadding;
         if (Number.isFinite(pivotY) && canvas.height > 0) {
           canvas.style.setProperty('--gauge-center-shift', String((0.5 - pivotY / canvas.height) * 100) + '%');
@@ -2662,7 +2663,6 @@ function refreshOnceAfterSensorAdded() {
 window.addEventListener('load', () => {
   sessionStorage.removeItem('didAutoRefreshAfterAdd');
 });
-if (window.Chart) { try { window.Chart.register(gaugeZonesBackgroundMicro); } catch(e){} }
 window.__micrographDataCache = window.__micrographDataCache || new Map();
 window.__micrographDataInflight = window.__micrographDataInflight || new Map();
 window.__lastMicrographRefreshAt = window.__lastMicrographRefreshAt || 0;
@@ -3013,7 +3013,7 @@ async function showMicrographForContainer(container, options = {}) {
           labels: labels,
           datasets: datasets
         },
-        plugins: [micrographPointerPosition],
+        plugins: [micrographCanvasScale, gaugeZonesBackgroundMicro, micrographPointerPosition],
         options: chartOptions
       });
       chartMap.set(canvas, chart);
@@ -3038,6 +3038,13 @@ async function showMicrographForContainer(container, options = {}) {
   }
 }
 const chartMap = new WeakMap();
+const micrographCanvasScale = {
+  id: 'micrographCanvasScale',
+  beforeDraw(chart) {
+    const scale = chart.currentDevicePixelRatio;
+    chart.ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  }
+};
 const micrographPointerPosition = {
   id: 'micrographPointerPosition',
   beforeEvent(chart, args) {

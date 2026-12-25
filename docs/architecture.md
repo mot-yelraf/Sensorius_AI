@@ -567,6 +567,12 @@ The graph workspace retains its classic-script scope and native browser callback
 No chart libraries, runtime package versions, metric identifiers, or wire APIs are
 changed by this extraction.
 
+Dashboard line plots reapply the Chart.js pixel ratio before drawing the plot
+and its background bands. This restores full-size rendering on the next draw
+if the canvas loses its drawing transform while keeping its high-DPI dimensions.
+Gauge.js dials repaint on canvas context restoration even when the reading is
+stationary.
+
 ### Comments and fragment boundaries
 
 Do not add JavaScript comments to generated output or these application assets.
