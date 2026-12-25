@@ -47,6 +47,18 @@ test('a stationary zero rain gauge has no corner pointer after a range update', 
   });
   expect(result).toEqual({ blackCornerPixels: 0, painted: true, sameGauge: true, max: 50.8, value: 0 });
   await card.screenshot({ path: testInfo.outputPath('zero-rain-after-range-update.png') });
+  await test.step('repaint the stationary dial when its canvas context is restored', async () => {
+    const result = await card.locator('.gauge-view canvas').evaluate(canvas => {
+      const ctx = canvas.getContext('2d');
+      const isPainted = () => ctx.getImageData(0, 0, canvas.width, canvas.height).data
+        .some((value, index) => index % 4 === 3 && value > 0);
+      canvas.width = canvas.width;
+      const cleared = !isPainted();
+      canvas.dispatchEvent(new Event('contextrestored'));
+      return { cleared, repainted: isPainted() };
+    });
+    expect(result).toEqual({ cleared: true, repainted: true });
+  });
 });
 
 for (const units of ['Metric', 'Imperial']) {
