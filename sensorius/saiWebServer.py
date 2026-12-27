@@ -18,7 +18,7 @@ from threading import Event
 from . import __version__
 from .project_paths import PROJECT_ROOT
 from fastapi import FastAPI
-from fastapi.responses import PlainTextResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.gzip import GZipMiddleware
@@ -380,9 +380,13 @@ class WebServerController:
         # Route registration also supports legacy callers without a supplied context.
         self.mqtt_ingest = self.app.state.runtime_services.mqtt_ingest
         app = self.app
-        @app.get("/favicon.ico")
+
+        @app.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
         async def favicon_root():
-            return Response(status_code=204)
+            return FileResponse(
+                PROJECT_ROOT / "ui_static" / "favicon.ico",
+                media_type="image/vnd.microsoft.icon",
+            )
     
         if DEBUG:
             printDM("FastAPI routes registered", location=MODULE)

@@ -41,6 +41,11 @@ python platform_installers/installer_generator.py generate \
 Use `--replace` to replace an existing generated version directory. The
 generator refuses to overwrite existing output otherwise.
 
+To regenerate the browser and desktop icons after changing
+`assets/icons/sensorius.png`, run `node scripts/build_webapp_icons.mjs` from
+the repository root with Playwright Chromium installed. Generate the installer
+build trees again to stage the updated icons.
+
 ## Build
 
 Linux or Raspberry Pi, on the target architecture:

@@ -161,17 +161,15 @@ def pyinstaller_spec(version: str, target: str) -> str:
     name = "Sensorius"
     console = "False" if target.startswith("macos-") else "True"
     bundle_version = macos_bundle_version(version)
-    executable_icon = (
-        'str(payload / "ui_static" / "sensorius-macos-icon.png")'
-        if target.startswith(("macos-", "windows-"))
-        else "None"
-    )
+    executable_icon = "None"
     bundle = ""
+    if target.startswith("windows-"):
+        executable_icon = 'str(payload / "ui_static" / "sensorius-windows-icon.ico")'
     if target.startswith("macos-"):
         bundle = f'''\napp = BUNDLE(
     coll,
     name="{name}.app",
-    icon=str(payload / "ui_static" / "sensorius-macos-icon.png"),
+    icon=str(payload / "sensorius" / "resources" / "Sensorius.icns"),
     bundle_identifier="com.peacehillstudios.sensorius",
     info_plist={{
         "CFBundleDisplayName": "Sensorius",
@@ -569,6 +567,7 @@ Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=lowest
 SetupLogging=yes
+SetupIconFile=..\\payload\\ui_static\\sensorius-windows-icon.ico
 UninstallDisplayIcon={{app}}\\{{#MyAppExeName}}
 LicenseFile=..\\payload\\LICENSE
 

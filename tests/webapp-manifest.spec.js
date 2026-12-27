@@ -29,4 +29,13 @@ test('dashboard exposes a valid launcher manifest and loadable Android icons', a
   expect(parsed.errors).toEqual([]);
   expect(parsed.url).toBe(manifestURL);
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1);
+  const faviconSizes = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').evaluateAll(
+    links => Promise.all(links.map(async (link) => {
+      const image = new Image();
+      image.src = link.href;
+      await image.decode();
+      return image.naturalWidth;
+    }))
+  );
+  expect(faviconSizes).toEqual([192, 64, 180]);
 });
