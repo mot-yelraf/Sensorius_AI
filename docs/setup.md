@@ -287,7 +287,7 @@ still use the browser UI at `http://127.0.0.1:8000`.
 The GUI identifies itself as `ai.sensorius.Sensorius` and installs the matching
 desktop entry and hicolor application icon below `/home/<user>/.local/share/`.
 This identity match lets labwc and the Raspberry Pi application bar display the
-Sensorius S instead of resolving the Python launcher to a fallback icon.
+Sensorius gauges and automation icon for the Python launcher.
 The application-menu entry uses the installed virtualenv without resolving its
 Python symlink to system Python. Selecting it starts the hub and desktop when
 the hub is stopped, or opens a desktop against a running hub. Closing a desktop

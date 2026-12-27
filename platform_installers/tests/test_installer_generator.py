@@ -50,10 +50,21 @@ def test_generate_all_targets(tmp_path):
     assert "LOG_DIR=/var/log/sensorius" in linux_postinstall
     assert "/Library/Logs/Sensorius" in mac_postinstall
     assert "SetupLogging=yes" in windows_iss
+    assert r"SetupIconFile=..\payload\ui_static\sensorius-windows-icon.ico" in windows_iss
     assert r"Sensorius\Logs" in windows_iss
     windows_spec = (release / "windows-x64" / "Sensorius.spec").read_text(encoding="utf-8")
     mac_spec = (release / "macos-arm64" / "Sensorius.spec").read_text(encoding="utf-8")
-    assert "sensorius-macos-icon.png" in windows_spec
+    assert "sensorius-windows-icon.ico" in windows_spec
+    assert 'icon=str(payload / "sensorius" / "resources" / "Sensorius.icns")' in mac_spec
+    for icon_path in (
+        "sensorius/resources/Sensorius.icns",
+        "ui_static/sensorius-windows-icon.ico",
+        "ui_static/sensorius-icon.png",
+        "ui_static/favicon.ico",
+    ):
+        assert (release / "payload" / icon_path).read_bytes() == (
+            generator.REPO_ROOT / icon_path
+        ).read_bytes()
     assert f'"CFBundleVersion": "{generator.macos_bundle_version(version)}"' in mac_spec
     assert '"CFBundleDisplayName": "Sensorius"' in mac_spec
     assert '"CFBundleName": "Sensorius"' in mac_spec

@@ -22,20 +22,11 @@ import sensorius.saiWebServer as saiWebServer
 
 
 def test_native_desktop_icon_is_a_rendered_png():
-    assert saiGuiLauncher.DESKTOP_ICON_PATH.is_file()
-    assert saiGuiLauncher.DESKTOP_ICON_PATH.name == "sensorius-icon.png"
-    native_svg = saiGuiLauncher.DESKTOP_ICON_PATH.with_name(
-        "sensorius-native-icon.svg"
-    ).read_text(encoding="utf-8")
-    assert 'viewBox="-50 -50 612 612"' in native_svg
-
-
-def test_macos_icon_uses_its_platform_specific_scale():
-    assert saiWebServer.MACOS_ICON_PATH.is_file()
-    macos_svg = saiWebServer.MACOS_ICON_PATH.with_suffix(".svg").read_text(
-        encoding="utf-8"
-    )
-    assert 'viewBox="-51.5355 -51.5355 615.071 615.071"' in macos_svg
+    for path in (saiGuiLauncher.DESKTOP_ICON_PATH, saiWebServer.MACOS_ICON_PATH):
+        png = path.read_bytes()
+        assert png.startswith(b"\x89PNG\r\n\x1a\n")
+        assert struct.unpack(">II", png[16:24]) == (512, 512)
+        assert png[25] == 6  # RGBA, including the transparent desktop inset.
 
 
 def test_linux_launcher_uses_standard_interruptible_gtk_start(monkeypatch):
