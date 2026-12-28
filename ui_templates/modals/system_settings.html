@@ -496,6 +496,18 @@
 #setupPiModal .notification-subsection[open] > summary::before { transform: rotate(90deg); }
 #setupPiModal .notification-subsection[open] > summary { border-bottom: 1px solid #e6ece8; }
 #setupPiModal .notification-subsection-content { padding: .75rem; }
+#setupPiModal .announcement-voice-row { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .75rem; }
+#setupPiModal .announcement-voice-row select { width: auto; }
+#setupPiModal .announcement-voice-row span { overflow-wrap: anywhere; }
+#setupPiModal #announcement_dialect.macos-say-available,
+#setupPiModal #announcement_dialect option.macos-say-available {
+  background-color: #dcefdc;
+  color: #183521;
+}
+@supports (appearance: base-select) {
+  #setupPiModal #announcement_dialect,
+  #setupPiModal #announcement_dialect::picker(select) { appearance: base-select; }
+}
 #setupPiModal.mobile-settings .notification-subsection > summary { min-height:44px; box-sizing:border-box; }
 #setupPiModal.mobile-settings .notification-subsection > summary::before { display:block; }
 #setupPiModal .email-grid-two {
@@ -1546,13 +1558,30 @@
                     <details class="notification-subsection system-section-block" data-runtime-section="notification-announcements" data-mobile-inline>
                       <summary>{{ tr('Announcements') }}</summary>
                       <div class="notification-subsection-content">
+                        {% set saved_voice = announcement_voice | default('female') %}
+                        {% set selected_voice = 'male' if saved_voice == 'male' else 'female' %}
+                        {% set saved_dialect = announcement_dialect | default('display') %}
+                        {% set voice_info = announcement_voice_info | default({}) %}
                         <div class="field-stack">
-                          <label for="announcement_voice">{{ tr('Announcement voice') }}</label>
-                          <select id="announcement_voice" name="announcement_voice">
-                            {% for value, label in [('default', 'Default'), ('female', 'Female'), ('male', 'Male'), ('off', 'Off')] %}
-                              <option value="{{ value }}"{% if announcement_voice | default('default') == value %} selected{% endif %}>{{ tr(label) }}</option>
+                          <label for="announcement_dialect">{{ tr('Speech language and dialect') }}</label>
+                          <select id="announcement_dialect" name="announcement_dialect">
+                            {% for dialect, label in [('display', tr('Follow Display language'))] + (announcement_dialect_labels | default({})).items() | list %}
+                              {% set details = voice_info.get(dialect, {}) %}
+                              <option value="{{ dialect }}" data-label="{{ label }}" data-female="{{ details.get('female', '') }}" data-male="{{ details.get('male', '') }}"{% if saved_dialect == dialect %} selected{% endif %}>{{ label }}</option>
                             {% endfor %}
                           </select>
+                        </div>
+                        <div class="field-stack">
+                          <label for="announcement_voice">{{ tr('Announcement voice') }}</label>
+                          <div class="announcement-voice-row">
+                            <select id="announcement_voice" name="announcement_voice" data-saved-voice="{{ saved_voice }}" aria-describedby="announcement-voice-info">
+                              {% for value, label in [('female', 'Female'), ('male', 'Male')] %}
+                                <option value="{{ value }}"{% if selected_voice == value %} selected{% endif %}>{{ tr(label) }}</option>
+                              {% endfor %}
+                            </select>
+                            <span id="announcement-voice-info" aria-live="polite">{{ voice_info.get(saved_dialect, {}).get(selected_voice) or tr('No compatible voice available for this selection.') }}</span>
+                          </div>
+                          <div id="announcement-voice-paused"{% if saved_voice != 'off' %} hidden{% endif %}>{{ tr('Announcements are paused. Save to enable the selected voice.') }}</div>
                         </div>
                         <div class="inline-actions announcement-audio-actions">
                           <button type="button" class="button neutral" id="btn-announcement-preview">{{ tr('Preview voice') }}</button>
@@ -2380,9 +2409,30 @@
       control.checked = control.value === window.__savedDashboardThemeSelection;
     });
   }
-  const trackedSettingsValues = new Map(Array.from(root.querySelectorAll('[data-runtime-section="system-display"] [name], #announcement_voice'))
+  const trackedSettingsValues = new Map(Array.from(root.querySelectorAll('[data-runtime-section="system-display"] [name], #announcement_voice, #announcement_dialect'))
     .filter(control => !["radio", "checkbox"].includes(control.type) || control.checked)
     .map(control => [control.name, control.value]));
+  const announcementVoice = root.querySelector("#announcement_voice");
+  const announcementDialect = root.querySelector("#announcement_dialect");
+  trackedSettingsValues.set(announcementVoice.name, announcementVoice.dataset.savedVoice);
+  function updateAnnouncementVoiceInfo() {
+    const voice = announcementVoice.value;
+    for (const option of announcementDialect.options) {
+      const unavailable = option.value !== "display" && !option.dataset[voice] && !option.selected;
+      const nativeVoice = option.dataset[voice]?.endsWith(" · macOS");
+      option.hidden = unavailable;
+      option.disabled = unavailable;
+      option.classList.toggle("macos-say-available", nativeVoice);
+      option.textContent = nativeVoice ? `${option.dataset.label} · macOS say` : option.dataset.label;
+    }
+    const selectedOption = announcementDialect.selectedOptions[0];
+    announcementDialect.classList.toggle("macos-say-available", selectedOption?.classList.contains("macos-say-available"));
+    root.querySelector("#announcement-voice-info").textContent = selectedOption?.dataset[voice]
+      || {{ tr('No compatible voice available for this selection.') | tojson }};
+  }
+  announcementVoice.addEventListener("change", updateAnnouncementVoiceInfo);
+  announcementDialect.addEventListener("change", updateAnnouncementVoiceInfo);
+  updateAnnouncementVoiceInfo();
   document.addEventListener("dashboard-theme-saved", event => {
     const theme = event.detail.theme;
     root.querySelectorAll('input[name="dashboard_background_theme"]').forEach(control => {
@@ -3358,12 +3408,12 @@
 
   async function testAnnouncement(btn) {
     const preview = btn.id === "btn-announcement-preview";
-    const voice = document.getElementById("announcement_voice").value;
+    const params = new URLSearchParams({voice: announcementVoice.value, dialect: announcementDialect.value});
     try {
       setButtonBusy(btn, true, "Testing…");
       setStatus("announcement-test-status", "Testing…");
       const path = preview ? "preview" : "test-host";
-      const response = await fetch("/announcements/" + path + "?voice=" + encodeURIComponent(voice), {
+      const response = await fetch("/announcements/" + path + "?" + params, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: "{}",
@@ -3507,6 +3557,7 @@
         throw new Error(String(js.error || js.message || ("HTTP " + resp.status)));
       }
       if (changedSettings.has("announcement_voice")) {
+        root.querySelector("#announcement-voice-paused").hidden = true;
         window.dispatchEvent(new Event("sensorius:announcements-changed"));
       }
       const astral = js && typeof js.astral === "object" ? js.astral : null;

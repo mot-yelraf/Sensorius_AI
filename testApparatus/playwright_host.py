@@ -217,6 +217,15 @@ def system_settings(request: Request, documentation: bool = False) -> HTMLRespon
         display_style="Gauge", metric_set="Pick 6", gauge_size="Small",
         display_locale=locale, tr=locale.translate, language_mode="system", language_options=LANGUAGE_OPTIONS,
         unit_system="Imperial", astral_altitude=1000, astral_altitude_unit="ft",
+        announcement_dialect_labels={
+            "en-GB": "English — United Kingdom", "en-029": "English — Caribbean", "id-ID": "Bahasa Indonesia",
+        },
+        announcement_voice_info={
+            "display": {"female": "Samantha (English (US)) · macOS", "male": "Reed (English (US)) · macOS"},
+            "en-GB": {"female": "Serena · macOS", "male": "Daniel · macOS"},
+            "en-029": {"female": "female2 · eSpeak NG (en-029+f2)", "male": "male2 · eSpeak NG (en-029+m2)"},
+            "id-ID": {"female": "Damayanti · macOS"},
+        },
         **example,
     ), headers=locale.headers())
 

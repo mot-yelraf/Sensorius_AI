@@ -1042,6 +1042,25 @@ def test_remove_device_success_reloads_dashboard():
 
 
 @pytest.mark.asyncio
+async def test_submit_pi_setup_saves_voice_and_independent_speech_dialect(tmp_path, monkeypatch):
+    app = await _build_route_app_with_settings(tmp_path, monkeypatch, {
+        "Announcements": {"VOICE": "off"}, "Display": {"language_mode": "english"},
+    })
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        rejected = await client.post("/submit-pi-setup", data={
+            "announcement_voice": "male", "announcement_dialect": "unknown",
+        })
+        assert rejected.status_code == 400
+        assert _RouteFakeSaiSettings.STORED_SETTINGS["Announcements"] == {"VOICE": "off"}
+        saved = await client.post("/submit-pi-setup", data={
+            "announcement_voice": "female", "announcement_dialect": "id-ID",
+        })
+    assert saved.status_code == 303
+    assert _RouteFakeSaiSettings.STORED_SETTINGS["Announcements"] == {"VOICE": "female", "DIALECT": "id-ID"}
+    assert _RouteFakeSaiSettings.STORED_SETTINGS["Display"]["language_mode"] == "english"
+
+
+@pytest.mark.asyncio
 async def test_submit_pi_setup_blank_astral_fields_clear_saved_astral_location(tmp_path, monkeypatch):
     app = await _build_route_app_with_settings(
         tmp_path,

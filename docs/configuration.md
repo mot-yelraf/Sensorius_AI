@@ -421,10 +421,17 @@ Runtime notes:
   and also controls Caelus forecast values and the initial Windy map units,
   while preserving canonical readings, MQTT payloads, database history,
   automation thresholds, and integration data.
-- `[Announcements].VOICE` accepts `default`, `female`, `male`, or `off`
-  and defaults to `default`. The hub uses this voice for all **Announce**
-  actions and dashboard megaphone playback. Set it in
-  **General Settings > Notifications & Announcements > Announcements**.
+- `[Announcements].VOICE` defaults to `female` and can be set to `male`.
+  A saved legacy value of `default` is treated as `female`. A saved `off`
+  continues to pause announcements until you select and save a voice.
+  **General Settings > Notifications & Announcements > Announcements** shows
+  the hub's preferred voice and speech engine for the selection.
+- `[Announcements].DIALECT` defaults to `display`, which follows the Display
+  language and the hub locale in System mode. A speech dialect such as
+  `en-GB`, `fr-FR`, or `id-ID` sets an independent announcement voice.
+  The selector lists dialects supported by an installed speech engine on the
+  hub. The override uses bundled translations when available and also supports
+  reading custom messages written in the selected speech language.
 - `[Display].biodynamic_calendar_theme` independently selects the full-screen
   Biodynamic Calendar background and matching card palette: `auto`, `spring`,
   `summer`, `autumn`, `winter`, or `garden_tools`. The five concrete themes are

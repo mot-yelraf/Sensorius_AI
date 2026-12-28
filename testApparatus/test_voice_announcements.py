@@ -27,12 +27,15 @@ from testApparatus.test_weather_alerts import Settings as WeatherSettings, featu
 
 
 class Settings:
-    voice = "default"
+    voice = "female"
     language_mode = "english"
+    dialect = "display"
 
     def get_setting(self, section, key, default=None, **kwargs):
         if (section, key) == ("Announcements", "VOICE"):
             return self.voice
+        if (section, key) == ("Announcements", "DIALECT"):
+            return self.dialect
         if (section, key) == ("Display", "language_mode"):
             return self.language_mode
         return default
@@ -60,7 +63,86 @@ async def test_windows_speech_finds_fresh_install_before_path_refresh(tmp_path, 
             clip.writeframes(bytes(2))
 
     monkeypatch.setattr(saiSpeech, "_run", render)
-    assert (await saiSpeech.render_speech("Voix d’essai", "default")).startswith(b"RIFF")
+    assert (await saiSpeech.render_speech("Voix d’essai", "female")).startswith(b"RIFF")
+
+
+@pytest.mark.parametrize(("saved", "selected"), [
+    ("default", "female"), ("invalid", "female"), ("male", "male"), ("off", "off"),
+])
+def test_announcement_voice_reads_legacy_values(saved, selected):
+    settings = Settings()
+    settings.voice = saved
+    assert voice.announcement_voice(settings) == selected
+
+
+@pytest.mark.asyncio
+async def test_macos_voice_information_matches_synthesis_and_espeak_fallback(monkeypatch):
+    monkeypatch.setattr(saiSpeech.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(saiSpeech, "_mac_voice_listing", lambda:
+        "Flo (English (US)) en_US # Test\n"
+        "Samantha (English (US)) en_US # Test\n"
+        "Alex en_US # Test")
+    monkeypatch.setattr(saiSpeech, "_espeak", lambda: "/usr/bin/espeak-ng")
+    monkeypatch.setattr(saiSpeech, "_espeak_voice_languages", lambda *_: {"en-gb": "gmw/en", "fr-fr": "roa/fr"})
+    assert saiSpeech.speech_dialect_options("en-US")["display"] == {
+        "female": "Samantha (English (US)) · macOS",
+        "male": "Alex · macOS",
+    }
+    options = saiSpeech.speech_dialect_options("fr-CA")
+    assert "fr-CA" not in options
+    assert options["en-GB"]["female"] == "female2 · eSpeak NG (gmw/en+f2)"
+    assert options["display"] == {
+        "female": "female2 · eSpeak NG (roa/fr+f2)",
+        "male": "male2 · eSpeak NG (roa/fr+m2)",
+    }
+    used = []
+
+    async def render(command, *, input_data):
+        used.append((command[0], command[command.index("-v") + 1]))
+        output_option = "-o" if command[0].endswith("say") else "-w"
+        with wave.open(command[command.index(output_option) + 1], "wb") as clip:
+            clip.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
+            clip.writeframes(bytes(2))
+
+    monkeypatch.setattr(saiSpeech, "_run", render)
+    await saiSpeech.render_speech("Voice test.", "female")
+    await saiSpeech.render_speech("Voix d’essai.", "female", language="fr-CA")
+    assert used == [("/usr/bin/say", "Samantha (English (US))"), ("/usr/bin/espeak-ng", "roa/fr+f2")]
+
+
+@pytest.mark.asyncio
+async def test_dialect_override_localizes_supported_text_and_keeps_english_items(monkeypatch):
+    settings = Settings()
+    settings.dialect = "fr-FR"
+    service = voice.AnnouncementService(settings=settings, data_logger=Readings(), switch_controllers={})
+    received = []
+
+    async def render(text, selected_voice, *, language):
+        received.append((text, selected_voice, language))
+        return b"preview"
+
+    monkeypatch.setattr(voice, "render_speech", render)
+    action = announcement(
+        {"type": "message", "text": "Bonjour"},
+        {"type": "sensor", "sensor": "greenhouse", "metric": "Temperature"},
+        {"type": "date_time"},
+    )
+    job = voice.Announcement("reading", "Serre", action)
+    now = datetime.now(timezone.utc)
+    parts = service._compose_parts(job, {}, now, service._speech_locale(), settings.dialect)
+    assert [part.language for part in parts] == ["fr-FR", "fr-FR", "en-US"]
+    assert parts[1].text.startswith("Pour")
+    await service.preview("female")
+    await service.preview("male", "display")
+    await service.preview("female", "id-ID")
+    assert received == [
+        ("Ceci est une annonce vocale de Sensorius.", "female", "fr-FR"),
+        (voice.TEST_MESSAGE, "male", "en-US"),
+        ("Ini adalah pengumuman suara Sensorius.", "female", "id-ID"),
+    ]
+    settings.dialect = "id-ID"
+    parts = service._compose_parts(job, {}, now, service._speech_locale(), settings.dialect)
+    assert [part.language for part in parts] == ["id-ID", "en-US", "en-US"]
 
 
 @pytest.mark.asyncio
@@ -181,11 +263,11 @@ async def test_saved_language_drives_sensor_items_free_text_and_voice_tests(monk
     await service.preview("female")
     await service._play_batch(voice._Batch(test_voice="male"))
     assert received == [
-        ("Serre.", "default", "fr-CA"),
-        ("Pour Serre, la mesure de Température est de 50 degrés Fahrenheit.", "default", "fr-CA"),
-        ("Il n’y a pas de mesure récente de Température pour Jardin.", "default", "fr-CA"),
-        ("La mesure de Température pour Chambre n’est pas disponible.", "default", "fr-CA"),
-        ("Bonne journée.", "default", "fr-CA"),
+        ("Serre.", "female", "fr-CA"),
+        ("Pour Serre, la mesure de Température est de 50 degrés Fahrenheit.", "female", "fr-CA"),
+        ("Il n’y a pas de mesure récente de Température pour Jardin.", "female", "fr-CA"),
+        ("La mesure de Température pour Chambre n’est pas disponible.", "female", "fr-CA"),
+        ("Bonne journée.", "female", "fr-CA"),
         ("Ceci est une annonce vocale de Sensorius.", "female", "fr-CA"),
         ("Ceci est une annonce vocale de Sensorius.", "male", "fr-CA"),
     ]
@@ -196,9 +278,10 @@ async def test_espeak_combines_selected_language_and_voice(monkeypatch):
     assert set(saiSpeech.ESPEAK_LANGUAGES) == {"en-US", *CATALOGS.values()}
     monkeypatch.setattr(saiSpeech.platform, "system", lambda: "Linux")
     monkeypatch.setattr(saiSpeech, "_espeak", lambda: "/usr/bin/espeak-ng")
+    monkeypatch.setattr(saiSpeech, "_espeak_voice_languages", lambda *_: {"fr-fr": "roa/fr"})
 
     async def render(command, *, input_data):
-        assert command[command.index("-v") + 1] == "fr-fr+f2"
+        assert command[command.index("-v") + 1] == "roa/fr+f2"
         assert input_data.decode() == "Température de la serre"
         with wave.open(command[command.index("-w") + 1], "wb") as clip:
             clip.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
@@ -367,7 +450,7 @@ async def test_dashboard_play_uses_saved_order_and_skips_disabled_actions(tmp_pa
     played_at = []
 
     async def render(text, selected_voice, *, language):
-        assert selected_voice == "default"
+        assert selected_voice == "female"
         assert language == "en-US"
         return text.encode()
 
@@ -410,11 +493,11 @@ async def test_dashboard_play_uses_saved_order_and_skips_disabled_actions(tmp_pa
             assert played == expected
             assert played_at[1] - played_at[0] >= voice.ITEM_PAUSE_SECONDS
             assert not service._rule_states
-            preview = await client.post("/announcements/preview", params={"voice": "default"}, json={})
+            preview = await client.post("/announcements/preview", params={"voice": "female"}, json={})
             assert preview.status_code == 200, preview.text
             assert preview.headers["content-type"] == "audio/wav"
             assert played == expected
-            output_test = await client.post("/announcements/test-host", params={"voice": "default"}, json={})
+            output_test = await client.post("/announcements/test-host", params={"voice": "female"}, json={})
             assert output_test.status_code == 200, output_test.text
             assert played[-1] == voice.TEST_MESSAGE
             service.settings.voice = "off"
