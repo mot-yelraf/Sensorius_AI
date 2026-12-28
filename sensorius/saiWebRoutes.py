@@ -118,8 +118,8 @@ from .saiWebDiagnostics import (
     _format_stats_timestamp, _format_switch_state_label, _is_true_text,
     _switch_channel_display_name, _switch_channels_from_settings,
 )
-from .saiAnnouncements import announcement_voice
-from .saiSpeech import VOICE_CHOICES
+from .saiAnnouncements import announcement_dialect, announcement_locale, announcement_voice, speech_dialect_for_locale
+from .saiSpeech import FOLLOW_DISPLAY, SPEECH_DIALECTS, VOICE_CHOICES, speech_dialect_options
 from .saiLocalization import LANGUAGE_MODES, LANGUAGE_OPTIONS, normalize_language_mode, resolve_display_locale
 from .saiHtml import (
     DASHBOARD_BACKGROUND_THEMES,
@@ -3972,6 +3972,9 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
                 pass
 
         templates = request.app.state.templates
+        saved_dialect = announcement_dialect(settings)
+        follow_dialect = speech_dialect_for_locale(announcement_locale(settings))
+        voice_info = await asyncio.to_thread(speech_dialect_options, follow_dialect)
         system_modal_html = templates.get_template("modals/system_settings.html").render(
             tr=display_locale.translate,
             display_locale=display_locale,
@@ -4044,6 +4047,10 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             ecowitt_gateway_url=ecowitt_gateway_url,
             ecowitt_poll_interval_sec=ecowitt_poll_interval_sec,
             announcement_voice=announcement_voice(settings),
+            announcement_dialect=saved_dialect,
+            announcement_dialect_labels={dialect: spec[0] for dialect, spec in SPEECH_DIALECTS.items()
+                                         if dialect in voice_info or dialect == saved_dialect},
+            announcement_voice_info=voice_info,
             email_enabled=email_enabled,
             email_smtp_host=email_smtp_host,
             email_smtp_port=email_smtp_port,
@@ -4776,6 +4783,12 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         submitted_voice = form.get("announcement_voice")
         if submitted_voice is not None and submitted_voice not in VOICE_CHOICES:
             return _modal_error_response(request, "Choose a valid announcement voice.", status_code=400)
+        submitted_dialect = form.get("announcement_dialect")
+        if submitted_dialect is not None and (
+            not isinstance(submitted_dialect, str)
+            or submitted_dialect != FOLLOW_DISPLAY and submitted_dialect not in SPEECH_DIALECTS
+        ):
+            return _modal_error_response(request, "Choose a supported speech language or dialect.", status_code=400)
         language_mode = form.get("language_mode")
         if "language_mode" in form and language_mode not in LANGUAGE_MODES:
             return _modal_error_response(
@@ -5036,8 +5049,13 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             settings.replace_setting("Astral", "LOCATION_NAME", raw_astral_location_name)
         if "language_mode" in form:
             settings.replace_setting("Display", "language_mode", language_mode)
-        if submitted_voice is not None:
-            await asyncio.to_thread(settings.replace_setting, "Announcements", "VOICE", submitted_voice)
+        announcement_updates = [
+            ("Announcements", key, value) for key, value in (("VOICE", submitted_voice), ("DIALECT", submitted_dialect))
+            if value is not None
+        ]
+        if announcement_updates:
+            settings.set_many_in_memory(announcement_updates)
+            await asyncio.to_thread(settings.save_settings)
         if "gauge_size" in form:
             settings.replace_setting("Display", "gauge_size", gauge_size)
         if "display_style" in form:
@@ -5172,11 +5190,11 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         return {"queued": queued}
 
     @router.post("/announcements/test-host")
-    async def test_announcement_host(request: Request, voice: str):
+    async def test_announcement_host(request: Request, voice: str, dialect: str | None = None):
         """Exercise the same output used by automation announcements."""
         service = _announcement_service(request)
         try:
-            await service.test_host(voice)
+            await service.test_host(voice, dialect)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except (RuntimeError, TimeoutError) as exc:
@@ -5184,11 +5202,11 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
         return {"ok": True}
 
     @router.post("/announcements/preview")
-    async def preview_announcement_voice(request: Request, voice: str):
+    async def preview_announcement_voice(request: Request, voice: str, dialect: str | None = None):
         """Render a fixed voice preview to play through this browser."""
         service = _announcement_service(request)
         try:
-            clip = await service.preview(voice)
+            clip = await service.preview(voice, dialect)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:

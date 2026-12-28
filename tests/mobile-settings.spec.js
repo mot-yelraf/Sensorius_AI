@@ -106,13 +106,35 @@ test('Notifications and Announcements save independently on mobile', async ({ pa
   await expect(group.locator('details[open]')).toHaveCount(0);
   await group.getByText('Announcements', { exact: true }).tap();
   const announcements = group.locator('[data-runtime-section="notification-announcements"]');
-  await announcements.getByLabel('Announcement voice').selectOption('female');
+  const voice = announcements.getByLabel('Announcement voice');
+  const dialect = announcements.getByLabel('Speech language and dialect');
+  await expect(voice.locator('option')).toHaveText(['Female', 'Male']);
+  await expect(voice).toHaveValue('female');
+  await expect(dialect).toHaveValue('display');
+  await expect(announcements.locator('#announcement-voice-info')).toHaveText('Samantha (English (US)) · macOS');
+  const indonesian = dialect.locator('option[value="id-ID"]');
+  const caribbean = dialect.locator('option[value="en-029"]');
+  await expect(indonesian).toBeEnabled();
+  await expect(indonesian).toHaveText('Bahasa Indonesia · macOS say');
+  await expect(indonesian).toHaveCSS('background-color', 'rgb(220, 239, 220)');
+  await expect(caribbean).toHaveText('English — Caribbean');
+  await expect(caribbean).not.toHaveCSS('background-color', 'rgb(220, 239, 220)');
+  await voice.selectOption('male');
+  await expect(announcements.locator('#announcement-voice-info')).toHaveText('Reed (English (US)) · macOS');
+  await expect(indonesian).toBeDisabled();
+  await expect(indonesian).not.toHaveCSS('background-color', 'rgb(220, 239, 220)');
+  await dialect.selectOption('en-GB');
+  await expect(announcements.locator('#announcement-voice-info')).toHaveText('Daniel · macOS');
+  const hostTest = page.waitForRequest(request => request.url().includes('/announcements/test-host?'));
+  await page.route('**/announcements/test-host?*', route => route.fulfill({ json: { ok: true } }));
+  await announcements.getByRole('button', { name: 'Test host audio' }).tap();
+  expect(Object.fromEntries(new URL((await hostTest).url()).searchParams)).toEqual({ voice: 'male', dialect: 'en-GB' });
   await page.evaluate(() => {
     window.addEventListener('sensorius:announcements-changed', () => { document.body.dataset.voiceUpdated = 'true'; }, { once: true });
   });
   await assertFits(root);
   await announcements.getByRole('button', { name: 'Save', exact: true }).tap();
-  await expect.poll(() => saved && [...saved]).toEqual([['announcement_voice', 'female']]);
+  await expect.poll(() => saved && [...saved]).toEqual([['announcement_dialect', 'en-GB'], ['announcement_voice', 'male']]);
   await expect(page.locator('body')).toHaveAttribute('data-voice-updated', 'true');
 
   await group.getByText('Notifications', { exact: true }).tap();
@@ -121,6 +143,7 @@ test('Notifications and Announcements save independently on mobile', async ({ pa
   await notifications.getByRole('button', { name: 'Save', exact: true }).tap();
   await expect.poll(() => saved?.get('email_enabled')).toBeTruthy();
   expect(saved.has('announcement_voice')).toBe(false);
+  expect(saved.has('announcement_dialect')).toBe(false);
 });
 
 test('desktop settings retain their side menu and expansion state across resize', async ({ browser, baseURL }) => {

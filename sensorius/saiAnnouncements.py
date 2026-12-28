@@ -22,8 +22,10 @@ from .saiDisplayUnits import display_conversion
 from .saiMetricNames import native_metric_name
 from .saiSensorSettingsManager import SensorSettingsManager
 from .saiHomeAssistantMqtt import metric_meta_for_metric
-from .saiLocalization import DEFAULT_LOCALE, DisplayLocale, resolve_announcement_locale
-from .saiSpeech import MAX_SPEECH_TEXT, VOICE_CHOICES, play_on_host, render_speech
+from .saiLocalization import CATALOGS, DEFAULT_LOCALE, DisplayLocale, resolve_announcement_locale
+from .saiSpeech import (
+    DEFAULT_VOICE, FOLLOW_DISPLAY, MAX_SPEECH_TEXT, SPEECH_DIALECTS, VOICE_CHOICES, play_on_host, render_speech,
+)
 from .saiSystemStatus import normalize_system_status_condition, system_status_groups_unknown
 from .saiUtils import printDM
 from .sensor_modules.station_weewx import DEFAULT_SENSOR_ID as WEEWX_SENSOR_ID, DEFAULT_UPDATE_PERIOD_SEC as WEEWX_PERIOD
@@ -111,10 +113,31 @@ def normalize_announce_action(action: dict) -> dict:
 
 
 def announcement_voice(settings, *, reload_if_changed=False) -> str:
-    """Read the saved voice or use the platform default."""
+    """Read the saved voice, retaining the mute on installations set to Off."""
     options = {"reload_if_changed": True} if reload_if_changed else {}
-    value = settings.get_setting("Announcements", "VOICE", "default", **options)
-    return value if value in VOICE_CHOICES else "default"
+    value = settings.get_setting("Announcements", "VOICE", DEFAULT_VOICE, **options)
+    return value if value == "off" or value in VOICE_CHOICES else DEFAULT_VOICE
+
+
+def announcement_locale(settings, *, reload_if_changed=False) -> DisplayLocale:
+    """Resolve the saved language used for hub playback and previews."""
+    options = {"reload_if_changed": True} if reload_if_changed else {}
+    mode = settings.get_setting("Display", "language_mode", "system", **options)
+    return resolve_announcement_locale(mode)
+
+
+def announcement_dialect(settings, *, reload_if_changed=False) -> str:
+    """Read the saved dialect override or follow the hub's Display language."""
+    options = {"reload_if_changed": True} if reload_if_changed else {}
+    value = settings.get_setting("Announcements", "DIALECT", FOLLOW_DISPLAY, **options)
+    return value if isinstance(value, str) and value in SPEECH_DIALECTS else FOLLOW_DISPLAY
+
+
+def speech_dialect_for_locale(locale: DisplayLocale) -> str:
+    """Use a regional pronunciation when it belongs to the text's language."""
+    if locale.region in SPEECH_DIALECTS and locale.region.split("-", 1)[0] == locale.language.split("-", 1)[0]:
+        return locale.region
+    return locale.language
 
 
 @dataclass(frozen=True)
@@ -141,6 +164,7 @@ class _Batch:
     announcements: tuple[Announcement, ...] = ()
     manual: bool = False
     test_voice: str = ""
+    test_dialect: str | None = None
     result: asyncio.Future | None = None
     weather: tuple | None = None
 
@@ -352,30 +376,50 @@ class AnnouncementService:
             raise
         return len(announcements)
 
-    async def preview(self, voice: str) -> bytes:
+    async def preview(self, voice: str, dialect: str | None = None) -> bytes:
         """Render the fixed browser preview through the shared speech engine."""
         if self.render_lock.locked():
             raise RuntimeError("The speech engine is busy.")
-        locale = await asyncio.to_thread(self._speech_locale)
+        text, language = await asyncio.to_thread(self._voice_test_content, dialect)
         async with self.render_lock:
-            return await render_speech(locale.translate(TEST_MESSAGE), voice, language=locale.language)
+            return await render_speech(text, voice, language=language)
 
-    async def test_host(self, voice: str) -> None:
+    async def test_host(self, voice: str, dialect: str | None = None) -> None:
         """Play the fixed test through the host worker and report playback errors."""
-        if voice not in VOICE_CHOICES[1:]:
+        if voice not in VOICE_CHOICES:
             raise ValueError("Choose an enabled voice.")
+        self._validate_dialect(dialect)
         if not self._running or self._playing or self.test_pending or not self.queue.empty():
             raise RuntimeError("Hub audio is busy or unavailable.")
         result = asyncio.get_running_loop().create_future()
-        self.queue.put_nowait(_Batch(test_voice=voice, result=result))
+        self.queue.put_nowait(_Batch(test_voice=voice, test_dialect=dialect, result=result))
         self.test_pending = True
         error = await asyncio.wait_for(result, 60)
         if error:
             raise RuntimeError(error)
 
-    def _speech_locale(self):
-        mode = self.settings.get_setting("Display", "language_mode", "system", reload_if_changed=True)
-        return resolve_announcement_locale(mode)
+    @staticmethod
+    def _validate_dialect(dialect):
+        if dialect not in (None, FOLLOW_DISPLAY) and dialect not in SPEECH_DIALECTS:
+            raise ValueError("Choose a supported speech language or dialect.")
+
+    def _speech_locale(self, dialect=None):
+        if dialect is None:
+            dialect = announcement_dialect(self.settings, reload_if_changed=True)
+        base = dialect.split("-", 1)[0]
+        catalog = DEFAULT_LOCALE if base == "en" else CATALOGS.get(base)
+        if catalog:
+            return DisplayLocale(catalog, dialect)
+        return announcement_locale(self.settings, reload_if_changed=True)
+
+    def _voice_test_content(self, dialect):
+        self._validate_dialect(dialect)
+        if dialect is None:
+            dialect = announcement_dialect(self.settings, reload_if_changed=True)
+        if dialect == "id-ID":
+            return "Ini adalah pengumuman suara Sensorius.", dialect
+        locale = self._speech_locale(dialect)
+        return locale.translate(TEST_MESSAGE), speech_dialect_for_locale(locale)
 
     def _now(self):
         name = self.settings.get_setting("Astral", "TIMEZONE", "") or self.settings.get_setting("Time", "TZ", "UTC")
@@ -437,7 +481,7 @@ class AnnouncementService:
             return "System status is unavailable"
         return service.describe(item)
 
-    def _compose_parts(self, announcement, forecast, now, locale):
+    def _compose_parts(self, announcement, forecast, now, locale, dialect=FOLLOW_DISPLAY):
         from .saiWeatherAstronomy import astronomy_context, moon_phase_context
 
         items = announcement.action["items"]
@@ -461,12 +505,15 @@ class AnnouncementService:
                                           timezone=location["tz"], location_name=location.get("name"))
                 sky = astronomy_context(adapter, at=now)
         parts = []
+        spoken_dialect = speech_dialect_for_locale(locale)
+        custom_dialect = spoken_dialect if dialect == FOLLOW_DISPLAY else dialect
+        english_dialect = spoken_dialect if locale.language == DEFAULT_LOCALE else DEFAULT_LOCALE
         for item in items:
             kind = item["type"]
-            language = DEFAULT_LOCALE
+            language = english_dialect
             if kind == "message":
                 part = item["text"]
-                language = locale.language
+                language = custom_dialect
             elif kind == "trigger":
                 if switch_event:
                     details = f"{event_label} turned {event_state}"
@@ -474,13 +521,13 @@ class AnnouncementService:
                     language = announcement.trigger_language
                     details = announcement.trigger
                 else:
-                    language = locale.language
+                    language = spoken_dialect
                     details = locale.translate("Played manually. No automation condition triggered")
                 part = details
             elif kind == "sensor":
                 sid, metric = item["sensor"], item["metric"]
                 value, observed = readings[sid, metric]
-                language = locale.language
+                language = spoken_dialect
                 fields = {"sensor": self._sensor_name(sid), "metric": _metric_label(metric, locale)}
                 spoken = _spoken_value(native_metric_name(metric), value, unit_system, locale)
                 if observed is None or not spoken:
@@ -497,7 +544,7 @@ class AnnouncementService:
             elif kind == "date_time":
                 part = f"{now:%A, %B} {now.day}, {now.year}. The time is {_time_label(now)}"
             elif kind == "location":
-                language = locale.language
+                language = spoken_dialect
                 part = self.settings.get_setting("Astral", "LOCATION_NAME", "") or locale.translate("Location name is unavailable")
             elif kind in {"sunrise", "sunset"}:
                 display = sky.get(f"{kind}_display")
@@ -552,9 +599,9 @@ class AnnouncementService:
 
     async def _play_batch(self, batch):
         if batch.test_voice:
-            locale = await asyncio.to_thread(self._speech_locale)
+            text, language = await asyncio.to_thread(self._voice_test_content, batch.test_dialect)
             async with self.render_lock:
-                clip = await render_speech(locale.translate(TEST_MESSAGE), batch.test_voice, language=locale.language)
+                clip = await render_speech(text, batch.test_voice, language=language)
             await play_on_host(clip)
             return
         from .saiWeatherForecast import get_weather_forecast_payload
@@ -576,15 +623,17 @@ class AnnouncementService:
             if any(item["type"].startswith("forecast_") for item in items):
                 days = max((item["count"] for item in items if item["type"] == "forecast_days"), default=1)
                 forecast = await get_weather_forecast_payload(self.settings, db_path=self.data_logger.db_path, min_days=days)
-            locale = await asyncio.to_thread(self._speech_locale)
-            parts = await asyncio.to_thread(self._compose_parts, job, forecast, self._now(), locale)
+            dialect = announcement_dialect(self.settings, reload_if_changed=True)
+            locale = await asyncio.to_thread(self._speech_locale, dialect)
+            parts = await asyncio.to_thread(self._compose_parts, job, forecast, self._now(), locale, dialect)
             if not parts:
                 continue
             if job.rule_id not in spoken_rule_ids:
                 name = str(job.name).strip() or job.rule_id
                 if not name.endswith(SENTENCE_ENDINGS):
                     name += "."
-                parts.insert(0, _SpokenPart(name, locale.language))
+                language = speech_dialect_for_locale(locale) if dialect == FOLLOW_DISPLAY else dialect
+                parts.insert(0, _SpokenPart(name, language))
                 spoken_rule_ids.add(job.rule_id)
             if batch.weather and batch.weather_slot in self._pending_weather:
                 weather_service, event, actor_key = batch.weather
@@ -745,7 +794,8 @@ def evaluate_announcement_actions(service, rule_id, script, groups, evaluate, ob
             join_or = f". {locale.translate('Or')}, "
             join_and = f". {locale.translate('And')}, "
             trigger = join_or.join(join_and.join(condition_text(cond) for cond in group) for group in groups_to_speak)
-        return tuple(Announcement(rule_id, name, action, trigger, conditions, locale.language) for action in actions)
+        return tuple(Announcement(rule_id, name, action, trigger, conditions, speech_dialect_for_locale(locale))
+                     for action in actions)
 
     if active_groups:
         service.enqueue(batch(active_groups))

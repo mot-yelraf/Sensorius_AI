@@ -107,7 +107,7 @@ The dashboard presents:
   the full-screen **Sensorius Graphum** workspace.
 - <img src="../ui_static/icons/dashboard-megaphone.svg" alt="Megaphone icon" width="16"> The
   **megaphone** plays enabled announcements through the hub. It is greyed
-  out when there are no enabled Announce actions or the voice is **Off**.
+  out when there are no enabled Announce actions or a legacy voice setting has paused them.
 - <img src="../ui_static/icons/dashboard-theme.svg" alt="Theme icon" width="16"> The
   **Theme** button (landscape image) opens the dashboard theme preview.
 
@@ -747,7 +747,11 @@ Google Account when the hub is retired or no longer uses that account.
 
 ##### Announcements
 
-Choose a voice in **General Settings > Notifications & Announcements > Announcements** and select **Save**.
+Choose **Female** or **Male** in **General Settings > Notifications & Announcements > Announcements**
+and select **Save**. The hub shows its preferred voice and speech engine beside the selector.
+**Speech language and dialect** follows the Display language by default. Choose an
+available dialect to use a different language or pronunciation for announcements.
+Green entries in the dialect menu use macOS say for the selected voice.
 **Preview voice** plays through your browser. **Test host audio** plays through
 the Sensorius hub's default audio output. See [Announce Actions](#announce-actions)
 for voice engines, playback behavior, and how to build an announcement.
@@ -1197,8 +1201,7 @@ even when the dashboard is closed. A rule can announce on its own or alongside
 switch, Alert, and Notify actions.
 
 1. Open **General Settings > Notifications & Announcements > Announcements**, select
-   **Default**, **Female**, or **Male**, and save Display. **Off** pauses all
-   announcements. Use **Preview voice** to hear the selected voice in your
+   **Female** or **Male**, and select **Save**. Use **Preview voice** to hear the selected voice in your
    browser and **Test host audio** to check the hub's speaker.
 2. Open **Automations**, add an action, and select **Announce** under **Actors**.
    Use **Add item** under **What to announce** to build the message. Use the

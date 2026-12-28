@@ -394,19 +394,24 @@ in which direction.
 Select **Play announcements** (the megaphone below the Sensorius graphic) on
 the dashboard to play all enabled Announce actions in automation group, rule,
 and action order. The megaphone is greyed out when there are no enabled
-announcements or the voice is set to **Off**. Manual playback leaves condition
+announcements or a legacy voice setting has paused them. Manual playback leaves condition
 state and schedules alone.
 The date and time appear above the graphic.
 
-Open **General Settings > Notifications & Announcements > Announcements** to select a voice or
-turn all voice announcements off. **Preview voice** uses the browser's audio
+Open **General Settings > Notifications & Announcements > Announcements** to select
+**Female** or **Male**. The hub displays its preferred voice and speech engine
+beside the selector. To stop announcements, disable the rules that play them.
+**Speech language and dialect** defaults to **Follow Display language**.
+Choose a dialect to set speech independently of the dashboard language.
+The choices reflect matching installed macOS voices and eSpeak NG dialects.
+**Preview voice** uses the browser's audio
 output. **Test host audio** uses the hub's audio output. Automatic and dashboard
 megaphone playback use the hub's default output and run with the dashboard
-closed. A language saved under **Display > Language & Region** controls speech
-for sensor readings and sensor-only trigger details, typed messages, and the
-voice tests. Sensorius localizes sensor labels, spoken units, and reading-status
-phrases offline. Type custom messages in the language you want spoken. System
-mode uses the hub's locale for announcements. Other generated items, such as
+closed. Sensorius localizes sensor readings and sensor-only trigger details
+using the bundled catalog for the speech language when available. If that
+language has no catalog, these items still follow Display language.
+Type custom messages in the speech language you want spoken. In System mode,
+**Follow Display language** uses the hub's locale. Other generated items, such as
 forecast summaries and official NWS alert headlines, continue to use English
 speech. macOS uses its installed voices with eSpeak NG as a fallback. Windows,
 Linux, and Raspberry Pi require
