@@ -2721,11 +2721,15 @@
     root.style.display = "flex";
     window.setMobileWorkspaceViewport?.(root, true);
     root.__mobileSettings?.reset();
-    const activeButton = menu?.querySelector(".system-menu-btn.active");
-    const activePane = Array.from(panes).find((pane) => !pane.hidden);
-    const activePaneId = ruleId ? "pane-automations" : String(activeButton?.dataset.target || activePane?.id || "").trim();
-    if (activePaneId) setActivePane(activePaneId, ruleId);
-    if (ruleId) root.__mobileSettings?.openPane(menu.querySelector('[data-target="pane-automations"]'));
+    if (ruleId) {
+      setActivePane("pane-automations", ruleId);
+      root.__mobileSettings?.openPane(menu.querySelector('[data-target="pane-automations"]'));
+    } else {
+      const activeButton = menu?.querySelector(".system-menu-btn.active");
+      const activePane = Array.from(panes).find((pane) => !pane.hidden);
+      const activePaneId = String(activeButton?.dataset.target || activePane?.id || "").trim();
+      if (activePaneId) setActivePane(activePaneId);
+    }
     if (document.getElementById("nodus-wifi-section")?.open) startNodusWifiAutoRefresh();
   }
 
