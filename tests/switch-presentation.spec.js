@@ -190,11 +190,11 @@ test('automation blocks manual commands and unknown status is not presented as O
   const send = await liveSocket(page);
   const slider = await openSwitch(page);
   await send({ type: 'automation_toggle', switch_id: sid, label: 'Plug', enabled: true });
-  await expect(slider).toHaveAttribute('aria-disabled', 'true');
+  await expect(slider).toHaveAttribute('role', 'button');
   let requests = 0;
   await page.route('**/switch/toggle?**', route => { requests += 1; return route.fulfill({ json: { state: true } }); });
-  page.once('dialog', dialog => dialog.accept());
-  await slider.dispatchEvent('click');
+  await slider.click();
+  await expect(page.getByRole('group', { name: 'Automations for Plug' })).toBeVisible();
   expect(requests).toBe(0);
   await expect(slider).toHaveText('Off');
   await page.route('**/switch-status-update', route => route.fulfill({ json: { [key]: { state: false, confirmed: false, online: false } } }));

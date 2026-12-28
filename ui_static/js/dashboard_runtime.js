@@ -3426,7 +3426,7 @@ window.editSensorSettings = async function(id) {
     window.ModalBusyCursor.end();
   }
 };
-window.editSystemSettings = async function() {
+window.editSystemSettings = async function(ruleId) {
   window.ModalBusyCursor.begin();
   try {
     const host = document.querySelector('#modal-host') || document.body;
@@ -3445,7 +3445,7 @@ window.editSystemSettings = async function() {
         console.warn('Failed to refresh General Settings state', stateErr);
       }
       if (typeof window.openSetupModal === 'function') {
-        window.openSetupModal();
+        window.openSetupModal(ruleId);
       } else {
         const modal = document.getElementById('setupPiModal');
         if (modal) modal.style.display = 'block';
@@ -3482,7 +3482,7 @@ window.editSystemSettings = async function() {
     window.ensureButtonTooltips(root);
 
     if (typeof window.openSetupModal === 'function') {
-      window.openSetupModal();
+      window.openSetupModal(ruleId);
     } else {
       const modal = document.getElementById('setupPiModal');
       if (modal) modal.style.display = 'block';
@@ -4524,12 +4524,18 @@ function setSwitchBoxState(box, isOn, confirmed = true) {
   const state = isOn ? 'on' : 'off';
   box.dataset.state = state;
   if (box.tagName === 'BUTTON') {
-    box.textContent = tr(confirmed ? (isOn ? 'On' : 'Off') : 'Unknown');
+    const stateText = tr(confirmed ? (isOn ? 'On' : 'Off') : 'Unknown');
+    box.textContent = stateText;
     box.classList.toggle('switch-unconfirmed', !confirmed);
     const name = box.dataset.switchName || 'Switch';
-    box.setAttribute('aria-label', confirmed ? name : `${name}: Unknown`);
-    box.setAttribute('role', confirmed ? 'switch' : 'button');
-    if (confirmed) box.setAttribute('aria-checked', isOn ? 'true' : 'false');
+    const automationEnabled = box.dataset.automationEnabled === '1';
+    const isManualSwitch = confirmed && !automationEnabled;
+    const stateLabel = automationEnabled
+      ? tr('View automations for {switch} ({state})', { switch: name, state: stateText })
+      : (confirmed ? name : `${name}: ${stateText}`);
+    box.setAttribute('aria-label', stateLabel);
+    box.setAttribute('role', isManualSwitch ? 'switch' : 'button');
+    if (isManualSwitch) box.setAttribute('aria-checked', isOn ? 'true' : 'false');
     else box.removeAttribute('aria-checked');
     box.classList.toggle('green', isOn);
     box.classList.toggle('black', !isOn);
@@ -4544,17 +4550,100 @@ function applyAutomationStateToSwitch(switchId, label, isEnabled) {
   const deviceSelector = `[data-automation-switch-id="${_cssEsc(switchId)}"]`;
   const selector = label ? `${deviceSelector}[data-automation-label="${_cssEsc(label)}"]` : deviceSelector;
   const nodes = document.querySelectorAll(selector);
+  const hint = tr('View switch automations');
   nodes.forEach(node => {
     node.dataset.automationEnabled = isEnabled ? '1' : '0';
     node.classList.toggle('automation-enabled', !!isEnabled);
     if (node.tagName === 'BUTTON') {
-      node.title = isEnabled
-        ? 'Automation enabled. Disable automation to toggle manually.'
-        : `Toggle state for ${node.dataset.switchName || label || 'switch'}`;
-      node.setAttribute('aria-disabled', isEnabled ? 'true' : 'false');
+      node.title = isEnabled ? hint : `Toggle state for ${node.dataset.switchName || label || 'switch'}`;
+      setSwitchBoxState(node, node.dataset.state === 'on', !node.classList.contains('switch-unconfirmed'));
+    } else if (node.matches('.switch-state-td')) {
+      if (isEnabled) node.title = hint;
+      else node.removeAttribute('title');
     }
   });
 }
+
+let switchAutomationPicker;
+async function openSwitchAutomationPicker(cell, x, y) {
+  if (!switchAutomationPicker) {
+    switchAutomationPicker = document.createElement('div');
+    switchAutomationPicker.className = 'switch-automation-picker';
+    switchAutomationPicker.setAttribute('popover', 'manual');
+    switchAutomationPicker.setAttribute('role', 'group');
+    document.body.append(switchAutomationPicker);
+  }
+  const picker = switchAutomationPicker;
+  const { automationSwitchId, automationLabel } = cell.dataset;
+  picker.setAttribute('aria-label', tr('Automations for {switch}', { switch: automationLabel }));
+  const status = document.createElement('div');
+  status.setAttribute('role', 'status');
+  status.textContent = tr('Loading automations…');
+  picker.replaceChildren(status);
+  if (!picker.matches(':popover-open')) picker.showPopover();
+  const position = () => {
+    const { width, height } = picker.getBoundingClientRect();
+    picker.style.left = `${Math.max(8, Math.min(x, window.innerWidth - width - 8))}px`;
+    picker.style.top = `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`;
+  };
+  position();
+
+  try {
+    const query = new URLSearchParams({ switch_id: automationSwitchId, switch_label: automationLabel });
+    const response = await fetch(`/advanced/automations?${query}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Automation list request failed (${response.status})`);
+    const { items } = await response.json();
+    if (!status.isConnected || !picker.matches(':popover-open')) return;
+    if (!items.length) {
+      status.textContent = tr('No automations target this switch.');
+    } else {
+      const choices = items.map(item => {
+        let name = item.rule_id;
+        try { name = JSON.parse(item.script_json)?.name || name; } catch (_) {}
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = item.enabled ? name : `${name} (${tr('Disabled')})`;
+        button.addEventListener('click', () => {
+          picker.hidePopover();
+          window.editSystemSettings(item.rule_id);
+        });
+        return button;
+      });
+      picker.replaceChildren(...choices);
+      choices[0].focus({ preventScroll: true });
+    }
+  } catch (_) {
+    if (!status.isConnected || !picker.matches(':popover-open')) return;
+    status.textContent = tr('Unable to load switch automations.');
+  }
+  position();
+}
+
+document.addEventListener('pointerdown', event => {
+  if (switchAutomationPicker?.matches(':popover-open') && !switchAutomationPicker.contains(event.target)) {
+    switchAutomationPicker.hidePopover();
+  }
+});
+
+document.addEventListener('click', event => {
+  const cell = event.target.closest('.switch-state-td');
+  if (!cell || event.target.closest('.switch-timer-panel')) return;
+  if (cell.dataset.automationEnabled === '1') {
+    const { left, bottom } = cell.getBoundingClientRect();
+    openSwitchAutomationPicker(cell, left, bottom);
+  } else {
+    const slider = event.target.closest('.switch-state-slider');
+    if (slider) window.toggleSwitchInline(slider);
+  }
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && switchAutomationPicker?.matches(':popover-open')) {
+    event.preventDefault();
+    switchAutomationPicker.hidePopover();
+  }
+});
+
 function formatSwitchEventDisplayLine(line){
   return String(line || '').replace(/(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2}):(\d{2})/, (_match, date, hour, minute, second) => {
     const hour24 = Number.parseInt(hour, 10);

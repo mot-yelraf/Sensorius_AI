@@ -1906,6 +1906,11 @@ The four finishes use the same readings, gauge zones, and graph colors:
 
 Automation-enabled switch state cells use a darker version of the selected metal face: silver for Chrome and brass for Brass or Mahogany & Brass. Theme keeps its light green automation highlight.
 
+Click or tap a highlighted **State** cell to see every automation with an action
+for that switch channel, including disabled automations. Select an automation
+to open its settings. When the cell is unhighlighted, use **On/Off** to control
+the switch manually.
+
 Theme, Chrome, and Brass are sensor tiles;
 Mahogany & Brass is a switch location card. Click an image to see it at full size.
 

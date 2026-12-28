@@ -757,7 +757,7 @@ def register_switch_routes(
 
 
     @router.get("/advanced/automations", response_class=JSONResponse)
-    async def api_list_advanced_automations(switch_id: str = Query(...)):
+    def api_list_advanced_automations(switch_id: str = Query(...), switch_label: str | None = None):
         from .saiAutomationManager import AutomationManager, automation_group, automation_position, automation_groups
         def _parse_enabled(value) -> bool:
             if isinstance(value, str):
@@ -805,6 +805,10 @@ def register_switch_routes(
         try:
             mgr = AutomationManager("automation_settings")
             data = mgr.load(switch_id) or {}
+            channel_rule_ids = None
+            if switch_label is not None:
+                state = mgr.get_advanced_state_for_switch_key(switch_id, f"{switch_id}::{switch_label}")
+                channel_rule_ids = set(state["rule_ids"])
             legacy_getter = getattr(mgr, "get_legacy_rule_ids", None)
             legacy_rule_ids = (
                 set(legacy_getter(switch_id) or set())
@@ -824,7 +828,10 @@ def register_switch_routes(
             for rule_id in sorted(adv.keys()):
                 payload = adv[rule_id]
                 if isinstance(payload, dict):
-                    if not _rule_targets_switch(payload, switch_id):
+                    if channel_rule_ids is not None:
+                        if rule_id not in channel_rule_ids:
+                            continue
+                    elif not _rule_targets_switch(payload, switch_id):
                         continue
                     enabled = _parse_enabled(payload.get("enabled", True))
                     script_json = (

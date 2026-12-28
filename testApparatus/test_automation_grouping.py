@@ -106,6 +106,49 @@ async def test_arrangement_http_contract(tmp_path, monkeypatch):
         assert (await client.post("/advanced/automations/groups", data=group_payload)).status_code == 200
 
 
+@pytest.mark.asyncio
+async def test_automation_list_filters_by_switch_channel(tmp_path, monkeypatch):
+    from httpx import ASGITransport, AsyncClient
+    import sensorius.saiAutomationManager as managers
+    from sensorius.saiSwitchSettingsManager import SwitchSettingsManager
+    from testApparatus.test_nodus_settings_schema_writes import _build_app
+
+    app, *_ = await _build_app(tmp_path, monkeypatch)
+    SwitchSettingsManager(str(tmp_path / "switch_settings")).save("node", {"Switch": {
+        "SWITCH_1_LABEL": "Fan",
+        "SWITCH_1_CHANNEL_ID": "S1-node",
+        "SWITCH_2_LABEL": "Pump",
+        "SWITCH_2_CHANNEL_ID": "S2-node",
+    }})
+
+    class Manager(AutomationManager):
+        def __init__(self, _base="automation_settings"):
+            super().__init__(str(tmp_path / "automation-test"))
+
+    monkeypatch.setattr(managers, "AutomationManager", Manager)
+    manager = Manager()
+    for rule_id, enabled, actions in (
+        ("canonical", True, ["node::S1-node", "node::Fan"]),
+        ("disabled", False, ["node::Fan"]),
+        ("other-channel", True, ["node::S2-node"]),
+        ("other-device", True, ["other::Fan"]),
+        ("condition-only", True, []),
+    ):
+        manager.upsert_advanced_rule("node", rule_id, enabled=enabled, script={
+            "actions": [{"switch_key": key, "set": True} for key in actions],
+            "conditions": [{"switch_key": "node::Fan"}],
+        })
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        channel = await client.get("/advanced/automations", params={"switch_id": "node", "switch_label": "Fan"})
+        assert channel.status_code == 200
+        assert [(item["rule_id"], item["enabled"]) for item in channel.json()["items"]] == [
+            ("canonical", True), ("disabled", False),
+        ]
+        device = await client.get("/advanced/automations", params={"switch_id": "node"})
+        assert [item["rule_id"] for item in device.json()["items"]] == ["canonical", "disabled", "other-channel"]
+
+
 def test_custom_groups_order_removal_and_new_rule_default(tmp_path):
     mgr = AutomationManager(str(tmp_path))
     mgr.upsert_advanced_rule('hub', 'a', enabled=True, script={'actions': []})
