@@ -108,16 +108,21 @@ window.initMobileSettings = function initMobileSettings(root) {
     render();
   }
 
+  function openPane(button) {
+    if (!media.matches || !button) return;
+    const target = button.dataset.target || button.dataset.paneTarget ||
+      (button.id === "switchMenuSettings" ? "switchSettingsPane" : "switchStatisticsPane");
+    pane = root.querySelector("#" + target);
+    trigger = button;
+    path = [];
+    render(back);
+  }
+
   root.addEventListener("click", (event) => {
     if (!media.matches) return;
     const button = event.target.closest(".system-menu-btn, #sensorSettingsMenu [data-pane-target], #switchMenuSettings, #switchMenuStatistics");
     if (button && menu.contains(button)) {
-      const target = button.dataset.target || button.dataset.paneTarget ||
-        (button.id === "switchMenuSettings" ? "switchSettingsPane" : "switchStatisticsPane");
-      pane = root.querySelector("#" + target);
-      trigger = button;
-      path = [];
-      render(back);
+      openPane(button);
       return;
     }
     const summary = event.target.closest("summary");
@@ -152,7 +157,7 @@ window.initMobileSettings = function initMobileSettings(root) {
     }
   }
   // A shared resize dispatcher avoids retaining removed device dialogs.
-  root.__mobileSettings = { reset, resize };
+  root.__mobileSettings = { reset, resize, openPane };
   resize();
   return root.__mobileSettings;
 };

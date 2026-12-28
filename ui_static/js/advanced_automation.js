@@ -234,6 +234,13 @@ function setAutomationView(modal, mode) {
   editor.style.display = showChooser ? "none" : "flex";
 }
 
+function openSavedAutomation(modal, ruleId) {
+  selectedId = ruleId;
+  renderList(modal);
+  loadSelectedIntoForm(modal);
+  setAutomationView(modal, "editor");
+}
+
 function updateAstralDependencyWarning(modal) {
   const box = q(modal, "#astralDependencyWarning");
   if (!box) return;
@@ -359,12 +366,7 @@ function renderList(rootLike) {
       const name = create("button", "item-name automation-open");
       name.type = "button";
       name.textContent = a.name || t("(unnamed)");
-      name.onclick = () => {
-        selectedId = a.id;
-        renderList(modal);
-        loadSelectedIntoForm(modal);
-        setAutomationView(modal, "editor");
-      };
+      name.onclick = () => openSavedAutomation(modal, a.id);
       const controls = create("div", "automation-item-controls");
       const badge = create("div", `item-badge ${a.enabled ? "enabled" : "disabled"}`);
       badge.textContent = t(a.enabled ? "Enabled" : "Disabled");
@@ -1708,7 +1710,17 @@ async function loadAutomationsListInto(rootLike, opts = {}) {
   }
 
   window.dispatchEvent(new Event('sensorius:announcements-changed'));
+  if (opts.ruleId && automations.some(a => a.id === opts.ruleId)) {
+    openSavedAutomation(modal, opts.ruleId);
+    return;
+  }
   renderList(modal);
+
+  if (opts.ruleId) {
+    setAutomationView(modal, "chooser");
+    modal.querySelector("#automationArrangeStatus").textContent = t("The selected automation could not be loaded.");
+    return;
+  }
 
   if (!automations.length && !opts.keepChooser) {
     loadSelectedIntoForm(modal);
@@ -1725,11 +1737,11 @@ async function loadAutomationsListInto(rootLike, opts = {}) {
   setAutomationView(modal, "chooser");
 }
 
-window.refreshAdvancedAutomationModal = async function(rootLike) {
+window.refreshAdvancedAutomationModal = async function(rootLike, ruleId) {
   const modal = getModalRoot(rootLike);
   if (!modal) return false;
   await loadSwitchInfoInto(modal);
-  await loadAutomationsListInto(modal);
+  await loadAutomationsListInto(modal, {ruleId});
   return true;
 };
 
@@ -1794,7 +1806,7 @@ async function deleteSelected(modal){
 }
 
 // ----- Expose one init entry point -----
-window.initAdvancedAutomationModal = async function (modalEl) {
+window.initAdvancedAutomationModal = async function (modalEl, ruleId) {
   try {
     if (!modalEl) { console.error("initAdvancedAutomationModal: missing modalEl"); return false; }
 
@@ -1935,7 +1947,7 @@ window.initAdvancedAutomationModal = async function (modalEl) {
       const statusEl = modalRoot.querySelector("#automationSaveStatus");
       if (statusEl) statusEl.textContent = t("Add a switch before creating automations.");
     }
-    await loadAutomationsListInto(modalRoot);
+    await loadAutomationsListInto(modalRoot, {ruleId});
 
     // ---- load sensors in background so slow sensor endpoints don't block the list ----
     const unitsStatus = modalRoot.querySelector("#automationSaveStatus");

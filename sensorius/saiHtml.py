@@ -1549,7 +1549,6 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 )
             state_str = "on" if is_on else "off"
             state_confirmed = not (getattr(switch_ctrl, "is_ecowitt", False) and not switch_ctrl.confirmed)
-            checked_state_attr = f'aria-checked="{str(is_on).lower()}"' if state_confirmed else ""
             current_state_text = " ON" if is_on else "OFF"
             override_enabled = bool(getattr(switch_ctrl, "override_script", {}).get(label, False))
             checked_attr = "checked" if override_enabled else ""
@@ -1602,7 +1601,14 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
             label_attr = html_escape(label_norm)
             switch_key_attr = html_escape(switch_key)
             timer_key_attr = html_escape(timer_ui_key)
-            toggle_title = "Automation enabled. Disable automation to toggle manually." if automation_enabled else f"Toggle state for {label}"
+            state_text = tr(("On" if is_on else "Off") if state_confirmed else "Unknown")
+            is_manual_switch = state_confirmed and not automation_enabled
+            checked_state_attr = f'aria-checked="{str(is_on).lower()}"' if is_manual_switch else ""
+            state_label = label if state_confirmed else f"{label}: {state_text}"
+            if automation_enabled:
+                state_label = tr("View automations for {switch} ({state})", switch=label, state=state_text)
+            toggle_title = tr("View switch automations") if automation_enabled else f"Toggle state for {label}"
+            picker_attrs = f' title="{html_escape(toggle_title)}"' if automation_enabled else ""
 
             yield "<tr>"
             yield f"<td>{label_cell}</td>"
@@ -1610,17 +1616,16 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 f"<td class='{state_cell_classes}' "
                 f"data-automation-switch-id='{getattr(switch_ctrl, 'switch_id', '')}' "
                 f"data-automation-label='{label_attr}' "
-                f"data-automation-enabled='{'1' if automation_enabled else '0'}'>"
+                f"data-automation-enabled='{'1' if automation_enabled else '0'}'{picker_attrs}>"
             )
             yield "<div class='switch-state-cell'>"
             yield (
                 f"<button "
                 f"  id='{html_escape(box_id)}_btn' "
                 f"  class='button switch-state-slider {'green' if is_on else 'black'}{'' if state_confirmed else ' switch-unconfirmed'}' "
-                f"  type='button' role='{'switch' if state_confirmed else 'button'}' "
+                f"  type='button' role='{'switch' if is_manual_switch else 'button'}' "
                 f"  {checked_state_attr} "
-                f"  aria-label='{html_escape(label if state_confirmed else label + ': Unknown')}' "
-                f"  aria-disabled='{'true' if automation_enabled else 'false'}' "
+                f"  aria-label='{html_escape(state_label)}' "
                 f"  title='{html_escape(toggle_title)}' "
                 f"  data-switch-name='{label_cell}' "
                 f"  data-switch-key='{switch_key_attr}' "
@@ -1628,9 +1633,8 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
                 f"  data-automation-switch-id='{getattr(switch_ctrl, 'switch_id', '')}' "
                 f"  data-automation-label='{label_attr}' "
                 f"  data-automation-enabled='{'1' if automation_enabled else '0'}' "
-                f"  data-state='{state_str}' "
-                f"  onclick='toggleSwitchInline(this)'>"
-                f"{tr('Unknown' if getattr(switch_ctrl, 'is_ecowitt', False) and not switch_ctrl.confirmed else ('On' if is_on else 'Off'))}"
+                f"  data-state='{state_str}'>"
+                f"{state_text}"
                 f"</button>"
             )
             if getattr(switch_ctrl, "is_ecowitt", False):

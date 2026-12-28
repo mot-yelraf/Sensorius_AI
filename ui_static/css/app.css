@@ -695,6 +695,35 @@ body.dashboard-page #sensor_header{
 
 .switch-state-td.automation-enabled{
   background-color:#dff4d7;
+  cursor:pointer;
+}
+
+.switch-automation-picker{
+  position:fixed;
+  inset:auto;
+  margin:0;
+  box-sizing:border-box;
+  max-width:min(24rem, calc(100vw - 16px));
+  max-height:calc(100vh - 16px);
+  overflow:auto;
+  padding:.4rem;
+  border:1px solid var(--dashboard-card-border);
+  border-radius:6px;
+  background:var(--dashboard-dialog-panel);
+  color:var(--dashboard-card-text);
+  box-shadow:0 4px 12px #0002;
+}
+.switch-automation-picker:popover-open{
+  display:flex;
+  flex-direction:column;
+  gap:.25rem;
+}
+.switch-automation-picker button{
+  flex-shrink:0;
+  padding:.35rem .6rem;
+  text-align:left;
+  overflow-wrap:anywhere;
+  cursor:pointer;
 }
 
 .switch-state-cell > .button{
@@ -728,7 +757,6 @@ body.dashboard-page #sensor_header{
 }
 .switch-state-slider[data-state="on"]::before{ left:calc(100% - 29px); }
 .switch-state-slider:focus-visible{ outline:3px solid var(--accent); outline-offset:3px; }
-.switch-state-slider[aria-disabled="true"]{ cursor:not-allowed; }
 .switch-state-slider.switch-pending{ cursor:wait; opacity:.7; }
 .switch-command-status{ max-width:140px; font-size:.65rem; line-height:1.2; margin-top:.2rem; }
 .switch-command-status:empty{ display:none; }
