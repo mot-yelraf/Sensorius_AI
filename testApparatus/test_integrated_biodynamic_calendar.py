@@ -9,7 +9,7 @@ from testApparatus.webui_contract_helpers import dashboard_sources
 import asyncio
 import json
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -83,6 +83,9 @@ def test_seasonal_theme_preferences_normalize_and_rotate_by_month():
     assert calendar_app.biodynamic_calendar_season(6) == "summer"
     assert calendar_app.biodynamic_calendar_season(9) == "autumn"
     assert calendar_app.biodynamic_calendar_season(12) == "winter"
+    assert [calendar_app.biodynamic_calendar_season(month, -43.53) for month in (3, 6, 9, 12)] == [
+        "autumn", "winter", "spring", "summer",
+    ]
 
 def test_current_transition_reuses_persisted_month_until_window_end():
     logger = _Logger()
@@ -362,6 +365,41 @@ async def test_legacy_json_state_imports_only_into_empty_tables(tmp_path):
 
     assert logger.notes == {"2026-08-02": "Legacy note"}
     assert [item["id"] for item in logger.plantings] == ["legacy-1"]
+
+
+@pytest.mark.asyncio
+async def test_automatic_calendar_theme_uses_local_month_and_hemisphere(monkeypatch):
+    class CalendarClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 30, 13, tzinfo=timezone.utc).astimezone(tz)
+
+    class GardenSettings(_Settings):
+        def resolve_astral_location(self, **_kwargs):
+            return {"lat": -43.53, "lon": 172.64, "tz": "Pacific/Auckland"}
+
+    monkeypatch.setattr(calendar_app, "datetime", CalendarClock)
+    monkeypatch.setattr(calendar_app, "get_biodynamic_payload", lambda *_args, **_kwargs: {"ok": True, "calendar": []})
+    monkeypatch.setattr(calendar_app, "get_astro_payload", lambda **_kwargs: {"ok": True})
+    app = FastAPI()
+    app.state.templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / "ui_templates"))
+    router = APIRouter()
+    settings = GardenSettings("auto")
+    service = calendar_app.register_biodynamic_calendar_routes(router, app=app, settings=settings, data_logger=_Logger())
+    service._legacy_import_done = True
+    app.include_router(router)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        page = await client.get("/calendar")
+        assert 'class="sensorius-launch biodynamic-theme-summer"' in page.text
+        assert 'data-theme-preference="auto" data-automatic-theme="summer"' in page.text
+
+        browsed_month = await client.get("/api/biodynamic-calendar-app/calendar?month=2026-06")
+        assert browsed_month.json()["automatic_theme"] == "summer"
+
+        settings.biodynamic_calendar_theme = "winter"
+        manual = await client.get("/calendar")
+        assert 'class="sensorius-launch biodynamic-theme-winter"' in manual.text
 
 
 @pytest.mark.asyncio

@@ -988,6 +988,7 @@ async function loadCalendar(monthKey = "", preferredDate = "", options = {}) {
     if (requestId !== state.calendarRequestId) return;
     const previousMonth = state.month;
     state.payload = payload;
+    syncAutomaticCalendarTheme(payload.automatic_theme);
     if (payload.ok && (!state.currentDate || options.currentDate)) {
       state.currentDate = options.currentDate || dateKeyInTimezone(new Date(), payload.astro?.tz || "");
     }
@@ -1016,13 +1017,10 @@ async function fetchDailySummary(dayIso) {
     return "";
   }
   const { summaryCache, summaryRequests } = state;
-  if (cacheKeyExists(summaryCache, dayIso)) {
-    return summaryCache[dayIso];
-  }
   if (cacheKeyExists(summaryRequests, dayIso)) {
     return summaryRequests[dayIso];
   }
-  const request = fetch(`/api/biodynamic-calendar-app/daily-summary?day=${encodeURIComponent(dayIso)}`)
+  const request = fetch(`/api/biodynamic-calendar-app/daily-summary?day=${encodeURIComponent(dayIso)}`, { cache: "no-store" })
     .then((resp) => resp.json().then((payload) => ({ resp, payload })))
     .then(({ resp, payload }) => {
       const summary = resp.ok && payload?.ok
@@ -1044,11 +1042,6 @@ async function loadDailySummary(dayIso) {
   if (!dayIso) {
     summaryEl.textContent = "";
     setSummaryBusy(false);
-    return;
-  }
-  if (cacheKeyExists(state.summaryCache, dayIso)) {
-    setSummaryBusy(false);
-    renderDailyGuidance(summaryEl, state.summaryCache[dayIso]);
     return;
   }
   const requestId = ++state.summaryRequestId;
@@ -1744,6 +1737,15 @@ let savedCalendarResolvedTheme = Array.from(document.body.classList)
   .find((name) => name.startsWith("biodynamic-theme-"))?.slice(17) || "spring";
 let savedCalendarCustomStyle = document.body.getAttribute("style") || "";
 
+function syncAutomaticCalendarTheme(theme) {
+  if (!["spring", "summer", "autumn", "winter"].includes(theme) || theme === document.body.dataset.automaticTheme) return;
+  document.body.dataset.automaticTheme = theme;
+  const preference = document.body.classList.contains("calendar-theme-preview-mode")
+    ? calendarThemeButtons.find((button) => button.classList.contains("is-active"))?.dataset.calendarPreviewTheme
+    : document.body.dataset.themePreference;
+  if (preference === "auto") applyCalendarPreviewTheme(preference);
+}
+
 function applyCalendarPreviewTheme(preference) {
   const resolved = preference === "auto"
     ? (document.body.dataset.automaticTheme || "spring")
@@ -1819,7 +1821,7 @@ function closeCalendarThemeView() {
     document.body.classList.add("biodynamic-theme-custom");
     if (savedCalendarCustomStyle) document.body.setAttribute("style", savedCalendarCustomStyle);
   } else {
-    applyCalendarPreviewTheme(savedCalendarResolvedTheme);
+    applyCalendarPreviewTheme(document.body.dataset.themePreference || savedCalendarResolvedTheme);
   }
   if (calendarThemeReturnFocus?.isConnected) calendarThemeReturnFocus.focus({preventScroll: true});
   calendarThemeReturnFocus = null;

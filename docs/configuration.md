@@ -372,6 +372,10 @@ Runtime notes:
   and use the same 24-hour statistics as Sensorius. For weather stations, both
   views use the station's current values and 24-hour readings to determine
   which metrics to display, with supported configured metrics first.
+- `[WeatherForecast].FIRST_FROST` and `LAST_FROST` are optional annual
+  `MM-DD` dates. Ponoma uses the pair for seasonal frost guidance when no
+  usable Caelus overnight result is available. `GARDEN_SEASON_MODE` accepts
+  `auto` or `neutral` to control local season cues in Ponoma.
 - `[Display].background_theme` selects the Sensorius dashboard background:
   `leaf` (the default repeating SVG), `root`, `leaf_crop`, `flower`, or `fruit`.
   The four crop themes use greenhouse photography and pair metric and switch
@@ -433,13 +437,12 @@ Runtime notes:
   hub. The override uses bundled translations when available and also supports
   reading custom messages written in the selected speech language.
 - `[Display].biodynamic_calendar_theme` independently selects the full-screen
-  Biodynamic Calendar background and matching card palette: `auto`, `spring`,
-  `summer`, `autumn`, `winter`, or `garden_tools`. The five concrete themes are
-  Garden Tools and the four seasons. The default is `garden_tools`. Selecting
-  `auto` resolves from the current month in the calendar's configured timezone
-  and changes at the start of March, June, September, and December. Seasonal
-  automatic selection applies only to the built-in themes; custom Biodynamic
-  Calendar selections are always static.
+  Ponoma Calendar background and matching card palette. The default is
+  `garden_tools`. With `auto`, the calendar's configured time zone determines
+  the current month and its latitude determines the hemisphere. The theme changes
+  at the start of March, June, September, and December. The four explicit
+  seasonal choices (`spring`, `summer`, `autumn`, `winter`) and custom themes
+  stay fixed until changed.
 
 Custom theme metadata and processed images are runtime state under:
 

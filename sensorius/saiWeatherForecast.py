@@ -669,6 +669,7 @@ def build_forecast_payload(
         "current_24h": _summarize_hours(next_24, label="24 Hour Forecast") if next_24 else {},
         "days": days,
         "hourly": next_24,
+        "forecast_hours": [{"time": row.get("time"), "temp_c": row.get("temp_c")} for row in future_hours],
     }
 
 

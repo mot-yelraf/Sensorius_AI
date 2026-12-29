@@ -31,6 +31,9 @@ PROVIDER = "met_no"
 THEME = "pollinator"
 METRIC_TILE_STYLE = "Theme"
 CURRENT_SENSOR_ID = ""
+FIRST_FROST = ""
+LAST_FROST = ""
+GARDEN_SEASON_MODE = "auto"
 
 [WeeWX]
 ENABLED = false

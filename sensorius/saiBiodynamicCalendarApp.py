@@ -13,6 +13,7 @@ import os
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
@@ -29,11 +30,16 @@ from .biodynamic_calendar import (
     get_biodynamic_payload,
 )
 from .biodynamic_calendar.core import CALCULATION_IMPLEMENTATION_VERSION, build_daily_summary_sections
-from .biodynamic_calendar.hints import _hint_messages_for_day, _normalize_crop_stage
+from .biodynamic_calendar.garden import garden_preferences, meteorological_season
+from .biodynamic_calendar.hints import (
+    SEASONAL_FROST_CAUTION, UNKNOWN_FROST_CAUTION, _hint_messages_for_day, _normalize_crop_stage,
+)
 from .biodynamic_calendar.storage_validation import MAX_NOTE_LENGTH, _normalize_planting
 from .biodynamic_calendar.summary_messages import render_summary
+from .saiBiodynamicFrost import FORECAST_NIGHTS, overnight_frost_message
 from .saiLocalization import resolve_display_locale
 from .saiDataLogger import BiodynamicStorageError
+from .saiDisplayUnits import DEFAULT_DISPLAY_UNIT_SYSTEM
 from .saiUtils import debug_enabled, printDM
 from .saiThemeManager import ThemeManager, normalize_theme_selection
 
@@ -83,15 +89,16 @@ def normalize_biodynamic_calendar_theme(value: object) -> str:
     return theme if theme in BIODYNAMIC_CALENDAR_THEMES else "garden_tools"
 
 
-def biodynamic_calendar_season(month: int) -> str:
-    """Return the northern-hemisphere seasonal theme for a calendar month."""
-    if month in {3, 4, 5}:
-        return "spring"
-    if month in {6, 7, 8}:
-        return "summer"
-    if month in {9, 10, 11}:
-        return "autumn"
-    return "winter"
+def biodynamic_calendar_season(month: int, latitude: float = 0.0) -> str:
+    """Return the built-in seasonal theme for this month and hemisphere."""
+    return meteorological_season(month, latitude).lower()
+
+
+def _automatic_calendar_theme(config: BiodynamicConfig | None) -> str:
+    if config is None:
+        return biodynamic_calendar_season(datetime.now().month)
+    local_month = datetime.now(ZoneInfo(config.timezone_name)).month
+    return biodynamic_calendar_season(local_month, config.latitude)
 
 
 def _cache_digest(value: object) -> str:
@@ -256,6 +263,7 @@ class BiodynamicCalendarService:
                 latitude=float(resolved["lat"]),
                 longitude=float(resolved["lon"]),
                 timezone_name=str(resolved["tz"]),
+                **garden_preferences(partial(self.settings.get_setting, reload_if_changed=True)),
             )
         except Exception:
             return None, payload
@@ -464,8 +472,9 @@ class BiodynamicCalendarService:
             raise_on_error=True,
         )
         cache_key = (
-            f"calculation-v{CALCULATION_IMPLEMENTATION_VERSION}:daily-summary:v3:"
-            f"{summary_date.isoformat()}:{stage}:{_cache_digest(plantings)}"
+            f"calculation-v{CALCULATION_IMPLEMENTATION_VERSION}:daily-summary:v4:"
+            f"{summary_date.isoformat()}:{stage}:"
+            f"{_cache_digest([plantings, config.first_frost, config.last_frost, config.season_mode])}"
         )
         location_key = self._location_key(config)
         cached = await asyncio.to_thread(
@@ -621,11 +630,7 @@ def register_biodynamic_calendar_routes(
             "garden_tools",
             normalize_biodynamic_calendar_theme,
         )
-        try:
-            local_month = datetime.now(ZoneInfo(config.timezone_name)).month
-        except Exception:
-            local_month = datetime.now().month
-        automatic_theme = biodynamic_calendar_season(local_month)
+        automatic_theme = _automatic_calendar_theme(config)
         custom_theme_style = theme_manager.style_attribute(
             theme_manager.style_values("biodynamic", biodynamic_calendar_theme)
         )
@@ -685,6 +690,7 @@ def register_biodynamic_calendar_routes(
         except BiodynamicStorageError as exc:
             return storage_unavailable(exc)
         payload["location"] = location
+        payload["automatic_theme"] = _automatic_calendar_theme(config)
         return JSONResponse(payload)
 
     @router.get("/api/biodynamic-calendar-app/calendar-range", response_class=JSONResponse)
@@ -720,6 +726,20 @@ def register_biodynamic_calendar_routes(
             }
         )
 
+    async def load_garden_forecast(config: BiodynamicConfig, first: date, last: date) -> dict:
+        today = datetime.now(ZoneInfo(config.timezone_name)).date()
+        if last < today or (first - today).days >= FORECAST_NIGHTS:
+            return {}
+        forecast_service = getattr(app.state, "weather_forecast_app_service", None)
+        if forecast_service is None:
+            return {}
+        try:
+            return await forecast_service.canonical_forecast()
+        except Exception as exc:
+            if DEBUG:
+                printDM(f"[biodynamic-calendar] Caelus forecast unavailable: {exc}", location=MODULE)
+            return {}
+
     @router.get("/api/biodynamic-calendar-app/daily-summary", response_class=JSONResponse)
     async def api_daily_summary(day: str = ""):
         config, location = await asyncio.to_thread(service.location)
@@ -733,7 +753,27 @@ def register_biodynamic_calendar_routes(
             payload = await service.daily_summary_payload(summary_date, config)
         except BiodynamicStorageError as exc:
             return storage_unavailable(exc)
-        return JSONResponse(payload)
+        sections = payload["summary_sections"]
+        if sections:
+            hints = sections[0]
+            for index, hint in enumerate(hints):
+                if hint in (SEASONAL_FROST_CAUTION, UNKNOWN_FROST_CAUTION):
+                    forecast = await load_garden_forecast(config, summary_date, summary_date)
+                    message = overnight_frost_message(
+                        forecast, summary_date, config, now=datetime.now(timezone.utc),
+                        unit_system=settings.get_setting("Display", "unit_system", DEFAULT_DISPLAY_UNIT_SYSTEM),
+                    )
+                    if message:
+                        payload = {
+                            **payload,
+                            "summary": payload["summary"].replace(hint, str(message), 1),
+                            "summary_sections": [
+                                [*hints[:index], jsonable_encoder(message), *hints[index + 1:]],
+                                *sections[1:],
+                            ],
+                        }
+                    break
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
     @router.get("/api/biodynamic-calendar-app/report-hints", response_class=JSONResponse)
     async def api_report_hints(month: str):
@@ -750,12 +790,32 @@ def register_biodynamic_calendar_routes(
             plantings = await asyncio.to_thread(data_logger.get_biodynamic_plantings, raise_on_error=True)
         except BiodynamicStorageError as exc:
             return storage_unavailable(exc)
-        hints = {
-            day["date"]: _hint_messages_for_day(day, plantings=plantings)
-            for day in payload.get("calendar") or []
+        days = [
+            day for day in payload.get("calendar") or []
             if isinstance(day, dict) and day.get("in_month") and day.get("date")
-        }
-        return JSONResponse({"ok": bool(payload.get("ok")), "hints": jsonable_encoder(hints)})
+        ]
+        forecast = {}
+        if days:
+            forecast = await load_garden_forecast(config, anchor, date.fromisoformat(days[-1]["date"]))
+        now = datetime.now(timezone.utc)
+        unit_system = settings.get_setting("Display", "unit_system", DEFAULT_DISPLAY_UNIT_SYSTEM)
+        hints = {}
+        for day in days:
+            day_date = date.fromisoformat(day["date"])
+            guidance = _hint_messages_for_day(
+                day, plantings=plantings, garden=config.garden_context(day_date, day.get("daylight_minutes")),
+            )
+            message = overnight_frost_message(forecast, day_date, config, now=now, unit_system=unit_system)
+            if message:
+                guidance = [
+                    message if line in (SEASONAL_FROST_CAUTION, UNKNOWN_FROST_CAUTION) else line
+                    for line in guidance
+                ]
+            hints[day["date"]] = guidance
+        return JSONResponse(
+            {"ok": bool(payload.get("ok")), "hints": jsonable_encoder(hints)},
+            headers={"Cache-Control": "no-store"},
+        )
 
     @router.post("/api/biodynamic-calendar-app/note", response_class=JSONResponse)
     async def api_note(body: NoteRequest):

@@ -19,6 +19,7 @@ import threading
 import time as time_mod
 from zoneinfo import ZoneInfo
 
+from .garden import GardenDay, elapsed_daylight_minutes, garden_day, normalize_frost_date, normalize_season_mode
 from .hints import _GROUNDING_REMINDER, _hint_lines_for_day, _hint_messages_for_day, _truthy
 from .summary_messages import SummaryMessage as Message, SummaryValue as Value, render_summary
 
@@ -51,6 +52,9 @@ class BiodynamicConfig:
     latitude: float
     longitude: float
     timezone_name: str
+    first_frost: str = ""
+    last_frost: str = ""
+    season_mode: str = "auto"
 
     def __post_init__(self) -> None:
         latitude = float(self.latitude)
@@ -67,10 +71,20 @@ class BiodynamicConfig:
         object.__setattr__(self, "latitude", latitude)
         object.__setattr__(self, "longitude", longitude)
         object.__setattr__(self, "timezone_name", timezone_name)
+        object.__setattr__(self, "first_frost", normalize_frost_date(self.first_frost))
+        object.__setattr__(self, "last_frost", normalize_frost_date(self.last_frost))
+        object.__setattr__(self, "season_mode", normalize_season_mode(self.season_mode))
+
+    def garden_context(self, day: date, daylight_minutes: int | None) -> GardenDay:
+        """Return the seasonal and daylight context for a selected date."""
+        return garden_day(
+            day, self.latitude, daylight_minutes, first_frost=self.first_frost,
+            last_frost=self.last_frost, season_mode=self.season_mode,
+        )
 
 
 # Increment when persisted calendar or daily-summary calculation output changes.
-CALCULATION_IMPLEMENTATION_VERSION = 9
+CALCULATION_IMPLEMENTATION_VERSION = 10
 
 
 @dataclass(frozen=True)
@@ -711,10 +725,8 @@ def _cosmic_attributes(
             "at": season_times[0].utc_datetime().astimezone(summary_local.tzinfo).isoformat(),
         }
     tomorrow_sun = _astral_sun(obs, date=summary_local.date() + timedelta(days=1), tzinfo=summary_local.tzinfo)
-    daylight_minutes = round((sunset - sunrise).total_seconds() / 60.0)
-    tomorrow_daylight_minutes = round(
-        (tomorrow_sun["sunset"] - tomorrow_sun["sunrise"]).total_seconds() / 60.0
-    )
+    daylight_minutes = elapsed_daylight_minutes(sunrise, sunset)
+    tomorrow_daylight_minutes = elapsed_daylight_minutes(tomorrow_sun["sunrise"], tomorrow_sun["sunset"])
 
     return {
         "planetary_aspects": aspects,
@@ -999,8 +1011,10 @@ def _daylight_for_day(
         out["sunrise"] = _format_hm(sunrise) if isinstance(sunrise, datetime) else ""
         out["sunset"] = _format_hm(sunset) if isinstance(sunset, datetime) else ""
         if not isinstance(sunrise, datetime) or not isinstance(sunset, datetime):
+            if sunrise is not None or sunset is not None or _astral_elevation is None:
+                return out
             noon = datetime.combine(day_date, time(hour=12), tzinfo=tzinfo)
-            sun_is_up = _astral_elevation is not None and _astral_elevation(observer, noon) > -0.833
+            sun_is_up = _astral_elevation(observer, noon) > -0.833
             total_minutes = 1440 if sun_is_up else 0
             out["daylight_minutes"] = total_minutes
             out["daylight_label"] = f"{total_minutes // 60} Hrs {total_minutes % 60} Mins"
@@ -1008,7 +1022,7 @@ def _daylight_for_day(
             return out
         if sunset < sunrise:
             sunset += timedelta(days=1)
-        total_minutes = max(0, int((sunset - sunrise).total_seconds() // 60))
+        total_minutes = max(0, elapsed_daylight_minutes(sunrise, sunset))
         out.update(
             {
                 "daylight_minutes": total_minutes,
@@ -1925,8 +1939,12 @@ def build_daily_summary_sections(
         if flags:
             influence_lines.append(Message("Flags: {flags}", flags=Value("labels", ", ".join(map(str, flags)))))
 
+    daylight_minutes = (biodynamic_day or {}).get("daylight_minutes")
     return [
-        _hint_messages_for_day(biodynamic_day, crop_stage=crop_stage, plant_state=plant_state, plantings=plantings),
+        _hint_messages_for_day(
+            biodynamic_day, crop_stage=crop_stage, plant_state=plant_state, plantings=plantings,
+            garden=resolved.garden_context(summary_date, daylight_minutes),
+        ),
         day_lines,
         influence_lines,
         astral_lines,

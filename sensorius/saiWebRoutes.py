@@ -156,6 +156,7 @@ from .saiBiodynamicCalendarApp import BIODYNAMIC_CALENDAR_THEMES, normalize_biod
 from .saiDailySummary import DailySummaryService, DEFAULT_PREWARM_DAYS, get_summary_prewarm_days
 from .saiNodusOTA import NodusOTAError, NodusOTAService
 from .saiEmailNotifications import EmailConfig, SMTPEmailSender, normalize_notification_rules
+from .biodynamic_calendar.garden import GARDEN_PREFERENCES, garden_preferences
 from .saiWeatherForecast import get_weather_forecast_payload, normalize_weather_forecast_provider
 from .saiRainClimate import RainClimateService
 from .saiWeatherClimate import WeatherClimateService
@@ -4012,6 +4013,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             },
             theme_palettes=theme_manager.palettes(),
             weather_forecast_sensor_id=weather_forecast_sensor_id,
+            garden_preferences=garden_preferences(settings.get_setting),
             astral_lat=astral_lat,
             astral_lon=astral_lon,
             astral_altitude=altitude_input_value(astral_altitude, unit_system),
@@ -4686,6 +4688,7 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             )
             display_forecast = build_weather_display_forecast(payload, display_unit_system)
             payload = copy.deepcopy(payload)
+            payload.pop("forecast_hours", None)
             current_24h = payload.get("current_24h")
             if isinstance(current_24h, dict):
                 current_24h["synopsis"] = display_forecast.get("synopsis")
@@ -4850,6 +4853,14 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             "garden_tools",
             normalize_biodynamic_calendar_theme,
         )
+        garden_updates = {}
+        try:
+            for name, key, normalize, _default in GARDEN_PREFERENCES:
+                if f"weather_forecast_{name}" in form:
+                    garden_updates[key] = normalize(form[f"weather_forecast_{name}"])
+        except ValueError as exc:
+            return _modal_error_response(request, display_locale.translate(str(exc)), status_code=400)
+
         raw_weather_forecast_provider = str(
             form.get(
                 "weather_forecast_provider",
@@ -5072,6 +5083,8 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             settings.replace_setting("Display", "background_theme", dashboard_background_theme)
         if "biodynamic_calendar_theme" in form:
             settings.replace_setting("Display", "biodynamic_calendar_theme", biodynamic_calendar_theme)
+        for key, value in garden_updates.items():
+            settings.replace_setting("WeatherForecast", key, value)
         if "weather_forecast_provider" in form:
             settings.replace_setting("WeatherForecast", "PROVIDER", weather_forecast_provider)
         if "weather_forecast_theme" in form:

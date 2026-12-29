@@ -107,3 +107,28 @@ test('viewer save synchronizes Display selection and allows switching back', asy
   await display.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('.metric-container').first()).toHaveCSS('background-color', 'rgb(196, 220, 248)');
 });
+
+test('Ponoma refreshes Automatic using the garden season and keeps a manual preview', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-30T12:59:30Z') });
+  let season = 'spring';
+  await page.route(/\/api\/biodynamic-calendar-app\/calendar(?:\?.*)?$/, route => route.fulfill({
+    json: { ok: true, calendar: [], astro: { ok: false, tz: 'Pacific/Auckland' }, automatic_theme: season },
+  }));
+  await page.route('**/api/themes/selection', route => route.fulfill({ json: { ok: true, theme: 'auto' } }));
+  await page.goto('/calendar');
+  const body = page.locator('body');
+  await expect(body).toHaveAttribute('data-automatic-theme', 'spring');
+  await page.locator('[data-open-calendar-theme]').click();
+  await page.locator('[data-calendar-preview-theme="auto"]').click();
+  await page.locator('#saveCalendarThemeBtn').click();
+  await expect(body).toHaveClass(/\bbiodynamic-theme-spring\b/);
+
+  await page.locator('[data-open-calendar-theme]').click();
+  await page.locator('[data-calendar-preview-theme="winter"]').click();
+  season = 'summer';
+  await page.clock.fastForward(60_000);
+  await expect(body).toHaveAttribute('data-automatic-theme', 'summer');
+  await expect(body).toHaveClass(/\bbiodynamic-theme-winter\b/);
+  await page.locator('#closeCalendarThemeBtn').click();
+  await expect(body).toHaveClass(/\bbiodynamic-theme-summer\b/);
+});

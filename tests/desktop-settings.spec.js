@@ -136,3 +136,31 @@ for (const screenWidth of [1, 600]) {
     }
   });
 }
+
+test('General Settings submits recurring frost dates and garden season mode', async ({ page }) => {
+  await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: '' }));
+  const submissions = [];
+  await page.route('**/submit-pi-setup', route => {
+    submissions.push(Object.fromEntries(new URLSearchParams(route.request().postData())));
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('link', { name: 'Open General Settings' }).click();
+  const section = page.locator('#setupPiModal [data-runtime-section="system-weather-forecast"]');
+  await section.locator(':scope > summary').click();
+  const first = section.getByRole('textbox', { name: 'Typical first frost' });
+  const last = section.getByRole('textbox', { name: 'Typical last frost' });
+  const save = section.getByRole('button', { name: 'Save', exact: true });
+  await first.fill('10-21');
+  await last.fill('04-21');
+  await section.getByRole('combobox', { name: 'Garden seasons' }).selectOption('neutral');
+  await save.click();
+  await expect.poll(() => submissions[0]).toMatchObject({
+    weather_forecast_first_frost: '10-21',
+    weather_forecast_last_frost: '04-21',
+    weather_forecast_season_mode: 'neutral',
+  });
+  await last.clear();
+  await save.click();
+  await expect.poll(() => submissions[1]?.weather_forecast_last_frost).toBe('');
+});
