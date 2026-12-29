@@ -79,16 +79,16 @@ def normalize_season_mode(value: object) -> str:
 
 
 GARDEN_PREFERENCES = (
-    ("first_frost", "FIRST_FROST", normalize_frost_date, ""),
-    ("last_frost", "LAST_FROST", normalize_frost_date, ""),
-    ("season_mode", "GARDEN_SEASON_MODE", normalize_season_mode, "auto"),
+    ("first_frost", "FIRST_FROST", normalize_frost_date, "", FROST_DATE_ERROR),
+    ("last_frost", "LAST_FROST", normalize_frost_date, "", FROST_DATE_ERROR),
+    ("season_mode", "GARDEN_SEASON_MODE", normalize_season_mode, "auto", SEASON_MODE_ERROR),
 )
 
 
 def garden_preferences(get_setting) -> dict[str, str]:
     """Read preferences with defaults for older or invalid settings files."""
     preferences = {}
-    for name, key, normalize, default in GARDEN_PREFERENCES:
+    for name, key, normalize, default, _error_message in GARDEN_PREFERENCES:
         try:
             preferences[name] = normalize(get_setting("WeatherForecast", key, default))
         except ValueError:
