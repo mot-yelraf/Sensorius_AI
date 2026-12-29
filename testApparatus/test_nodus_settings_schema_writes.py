@@ -7758,3 +7758,27 @@ async def test_weather_settings_validate_and_clear_garden_preferences(tmp_path, 
         assert cleared.status_code == 200
         assert _RouteFakeSaiSettings.STORED_SETTINGS["WeatherForecast"]["LAST_FROST"] == ""
         assert _RouteFakeSaiSettings.STORED_SETTINGS["WeatherForecast"]["FIRST_FROST"] == "10-21"
+
+
+@pytest.mark.asyncio
+async def test_garden_validation_uses_public_messages_for_both_response_formats(tmp_path, monkeypatch):
+    from sensorius.biodynamic_calendar.garden import FROST_DATE_ERROR
+
+    def reject_frost_date(_value):
+        raise ValueError("internal garden validation diagnostics")
+
+    monkeypatch.setattr(_RouteFakeSaiSettings, "DEFAULT_BASE_DIR", str(tmp_path / "system_settings"), raising=False)
+    monkeypatch.setattr(saiWebRoutes, "GARDEN_PREFERENCES", (
+        ("first_frost", "FIRST_FROST", reject_frost_date, "", FROST_DATE_ERROR),
+    ))
+    initial = {"Display": {"language_mode": "english"}, "WeatherForecast": {"PROVIDER": "met_no"}}
+    app = await _build_route_app_with_settings(tmp_path, monkeypatch, initial)
+    data = {"weather_forecast_first_frost": "02-30"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        plain = await client.post("/submit-pi-setup", data=data)
+        structured = await client.post("/submit-pi-setup", data=data, headers={"Accept": "application/json"})
+
+    assert plain.status_code == structured.status_code == 400
+    assert plain.text == FROST_DATE_ERROR
+    assert structured.json() == {"ok": False, "error": FROST_DATE_ERROR}
+    assert _RouteFakeSaiSettings.STORED_SETTINGS == initial

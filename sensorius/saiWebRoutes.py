@@ -4854,12 +4854,14 @@ async def register_routes(app, settings, net_mgr, gc_mgr, mqtt_ingest):
             normalize_biodynamic_calendar_theme,
         )
         garden_updates = {}
-        try:
-            for name, key, normalize, _default in GARDEN_PREFERENCES:
-                if f"weather_forecast_{name}" in form:
-                    garden_updates[key] = normalize(form[f"weather_forecast_{name}"])
-        except ValueError as exc:
-            return _modal_error_response(request, display_locale.translate(str(exc)), status_code=400)
+        for name, key, normalize, _default, error_message in GARDEN_PREFERENCES:
+            field = f"weather_forecast_{name}"
+            if field not in form:
+                continue
+            try:
+                garden_updates[key] = normalize(form[field])
+            except ValueError:
+                return _modal_error_response(request, display_locale.translate(error_message), status_code=400)
 
         raw_weather_forecast_provider = str(
             form.get(
