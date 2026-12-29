@@ -10,6 +10,7 @@ from datetime import date, datetime
 import math
 import re
 
+from .garden import GardenDay
 from .summary_messages import SummaryMessage as Message, SummaryValue as Value
 
 
@@ -274,6 +275,19 @@ _FOCUS_SUGGESTIONS = {
     "flower": "Check which blooms are ready to pick and look for pollinator activity.",
     "fruit": "Check fruit for ripeness and save seed only when it is mature.",
 }
+_PLANNING_SUGGESTIONS = {
+    "root": "Check stored root crops or plan beds for a later planting.",
+    "leaf": "Check established greens under cover or plan a later sowing.",
+    "flower": "Check plants under cover or plan flowers for a later planting.",
+    "fruit": "Check stored fruit or sort saved seed.",
+}
+_CONDITIONAL_FRUIT = "If your fruiting crops are producing, check for ripeness and save seed only when mature."
+
+
+SEASONAL_FROST_CAUTION = "Caution: Within your typical frost season. Check local conditions, protect tender plants, and wait to sow or transplant tender crops outdoors if frost threatens."
+UNKNOWN_FROST_CAUTION = "Caution: Overnight frost risk unknown. Check local conditions before planting outdoors."
+
+
 _STAGE_HINTS = {
     "root": {
         "immature": "suitable for immature-stage establishment checks, gentle irrigation review, and avoiding unnecessary root disturbance.",
@@ -310,8 +324,14 @@ _STAGE_HINTS = {
 }
 
 
-def _focus_activity(part: str, stage: str) -> str:
-    return _STAGE_HINTS[part].get(stage, _FOCUS_SUGGESTIONS[part])
+def _focus_activity(part: str, stage: str, garden: GardenDay | None, planning: bool) -> str:
+    if stage in _STAGE_HINTS[part]:
+        return _STAGE_HINTS[part][stage]
+    if planning:
+        return _PLANNING_SUGGESTIONS[part]
+    if garden is not None and part == "fruit":
+        return _CONDITIONAL_FRUIT
+    return _FOCUS_SUGGESTIONS[part]
 
 
 def _clock_window(segment: dict[str, object]) -> Message:
@@ -467,9 +487,11 @@ def get_hint_lines_for_day(
     crop_stage: str | None = None,
     plant_state: dict | None = None,
     plantings: list[dict[str, object]] | None = None,
+    *,
+    garden: GardenDay | None = None,
 ) -> list[str]:
     """Return concise English planting guidance for one biodynamic day record."""
-    return list(map(str, _hint_messages_for_day(day, crop_stage, plant_state, plantings)))
+    return list(map(str, _hint_messages_for_day(day, crop_stage, plant_state, plantings, garden=garden)))
 
 
 def _hint_messages_for_day(
@@ -477,6 +499,8 @@ def _hint_messages_for_day(
     crop_stage: str | None = None,
     plant_state: dict | None = None,
     plantings: list[dict[str, object]] | None = None,
+    *,
+    garden: GardenDay | None = None,
 ) -> list[str | Message]:
     lines: list[str | Message] = ["Biodynamic Hints"]
     if not isinstance(day, dict):
@@ -507,10 +531,22 @@ def _hint_messages_for_day(
         bool(focus_windows) and len(focus_windows) < len(segments)
     )
     stage = _normalize_crop_stage(crop_stage)
+    active = bool(focus_windows) or (not segments and part != "rest")
+    sheltered = _truthy(state.get("protected"))
+    winter = garden is not None and garden.season == "Winter"
+    planning = bool(garden and (winter or garden.short_day) and stage == "general" and not sheltered)
+    if garden is not None:
+        if active and not sheltered:
+            lines.append(SEASONAL_FROST_CAUTION if garden.seasonal_frost else UNKNOWN_FROST_CAUTION)
+        if garden.season:
+            lines.append(Message("Timing: Local season: {season}.", season=Value("label", garden.season)))
+        if garden.short_day:
+            lines.append(Message("Timing: Short day with {minutes} minutes of daylight.",
+                                 minutes=Value("number", garden.daylight_minutes)))
     if has_transitions:
         for row in focus_windows:
             window_part = str(row["plant_part"]).title()
-            activity = _focus_activity(window_part.lower(), stage)
+            activity = _focus_activity(window_part.lower(), stage, garden, planning)
             lines.append(Message("Timing: {part} focus window: {window}. {activity}",
                                  part=Value("label", window_part), window=_clock_window(row),
                                  activity=Message(activity)))
@@ -518,7 +554,7 @@ def _hint_messages_for_day(
         if focus_windows:
             part = str(focus_windows[0]["plant_part"]).lower()
         if part in _FOCUS_SUGGESTIONS:
-            lines.append("Suggestion: " + _focus_activity(part, stage))
+            lines.append("Suggestion: " + _focus_activity(part, stage, garden, planning))
         elif part != "rest":
             sign = str(day.get("dominant_sign") or "").strip()
             if sign and sign != "--":
@@ -527,12 +563,20 @@ def _hint_messages_for_day(
             else:
                 lines.append("Suggestion: no biodynamic hint available for this day.")
 
-    if focus_windows or (not segments and part != "rest"):
+    if active:
         moon_direction = str(day.get("moon_direction") or "").strip().lower()
         if moon_direction == "ascending":
-            lines.append("Timing: Biodynamic tradition associates the ascending Moon with grafting and picking fruit.")
+            if winter:
+                lines.append("Timing: Biodynamic tradition associates the ascending Moon with grafting and picking fruit. Use this window to plan those jobs for suitable conditions.")
+            else:
+                lines.append("Timing: Biodynamic tradition associates the ascending Moon with grafting and picking fruit.")
         elif moon_direction == "descending":
-            lines.append("Timing: Biodynamic tradition associates the descending Moon with transplanting and compost work.")
+            if winter:
+                lines.append("Timing: Biodynamic tradition associates the descending Moon with compost work. Tend the pile if it is workable.")
+            else:
+                lines.append("Timing: Biodynamic tradition associates the descending Moon with transplanting and compost work.")
+                if garden is not None and not sheltered:
+                    lines.append("Suggestion: Transplant outdoors when the crop is ready, the soil is workable, and temperatures suit the crop.")
 
     lines.extend(_planting_hint_messages(day, plantings, focus_windows, bool(segments)))
     lines.append(_GROUNDING_REMINDER)

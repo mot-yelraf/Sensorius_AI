@@ -842,8 +842,8 @@ def test_system_settings_display_has_conditional_gauge_size_and_theme_thumbnails
     assert "<summary>{{ tr('Caelus Theme') }}</summary>" in display_section
     assert '<legend class="theme-selector-legend">{{ tr(\'Caelus Theme\') }}</legend>' in display_section
     assert 'id="biodynamic_calendar_theme"' in display_section
-    assert "<summary>{{ tr('Biodynamic Calendar Theme') }}</summary>" in display_section
-    assert '<legend class="theme-selector-legend">{{ tr(\'Biodynamic Calendar Theme\') }}</legend>' in display_section
+    assert "<summary>{{ tr('Ponoma Calendar Theme') }}</summary>" in display_section
+    assert '<legend class="theme-selector-legend">{{ tr(\'Ponoma Calendar Theme\') }}</legend>' in display_section
     for section in ('dashboard', 'caelus', 'calendar'):
         assert f'<details class="theme-section" data-runtime-section="display-{section}-theme">' in display_section
     assert display_section.count('<div class="theme-section-content">') == 4
@@ -7732,3 +7732,29 @@ async def test_soil_derived_save_paces_single_keys_and_requires_confirmation(tmp
 
         assert (await client.post(endpoint, json=body)).status_code == 200
         assert len(ingest.calibration_commands) == 7
+
+
+@pytest.mark.asyncio
+async def test_weather_settings_validate_and_clear_garden_preferences(tmp_path, monkeypatch):
+    monkeypatch.setattr(_RouteFakeSaiSettings, "DEFAULT_BASE_DIR", str(tmp_path / "system_settings"), raising=False)
+    initial = {"WeatherForecast": {"PROVIDER": "met_no"}}
+    app = await _build_route_app_with_settings(tmp_path, monkeypatch, initial)
+    headers = {"Accept": "application/json"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        rejected = await client.post("/submit-pi-setup", headers=headers, data={
+            "weather_forecast_first_frost": "10-21", "weather_forecast_last_frost": "02-30",
+        })
+        assert rejected.status_code == 400
+        assert _RouteFakeSaiSettings.STORED_SETTINGS == initial
+        saved = await client.post("/submit-pi-setup", headers=headers, data={
+            "weather_forecast_first_frost": "10-21", "weather_forecast_last_frost": "04-21",
+            "weather_forecast_season_mode": "neutral",
+        })
+        assert saved.status_code == 200
+        assert _RouteFakeSaiSettings.STORED_SETTINGS["WeatherForecast"] == {
+            "PROVIDER": "met_no", "FIRST_FROST": "10-21", "LAST_FROST": "04-21", "GARDEN_SEASON_MODE": "neutral",
+        }
+        cleared = await client.post("/submit-pi-setup", headers=headers, data={"weather_forecast_last_frost": ""})
+        assert cleared.status_code == 200
+        assert _RouteFakeSaiSettings.STORED_SETTINGS["WeatherForecast"]["LAST_FROST"] == ""
+        assert _RouteFakeSaiSettings.STORED_SETTINGS["WeatherForecast"]["FIRST_FROST"] == "10-21"

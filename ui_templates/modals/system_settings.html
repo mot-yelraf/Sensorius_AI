@@ -330,6 +330,11 @@
   max-width: 760px;
   margin-inline: auto;
 }
+#setupPiModal .garden-controls {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: .75rem;
+}
+#setupPiModal #frost-date-help { grid-column: 1 / -1; }
 #setupPiModal .thumbnail-selector {
   min-width: 0;
   width: 100%;
@@ -1375,10 +1380,10 @@
               </details>
               {% set selected_biodynamic_calendar_theme = biodynamic_calendar_theme | default('garden_tools') %}
               <details class="theme-section" data-runtime-section="display-calendar-theme">
-                <summary>{{ tr('Biodynamic Calendar Theme') }}</summary>
+                <summary>{{ tr('Ponoma Calendar Theme') }}</summary>
                 <div class="theme-section-content">
                   <fieldset class="thumbnail-selector" id="biodynamic_calendar_theme" style="--thumbnail-count:5">
-                    <legend class="theme-selector-legend">{{ tr('Biodynamic Calendar Theme') }}</legend>
+                    <legend class="theme-selector-legend">{{ tr('Ponoma Calendar Theme') }}</legend>
                     <div class="thumbnail-options">
                       <label class="thumbnail-option"><input type="radio" name="biodynamic_calendar_theme" value="garden_tools" {% if selected_biodynamic_calendar_theme == "garden_tools" %}checked{% endif %}><span class="theme-thumbnail biodynamic-garden-tools"></span><span class="thumbnail-label">{{ tr('Garden Tools') }}</span></label>
                       <label class="thumbnail-option"><input type="radio" name="biodynamic_calendar_theme" value="spring" {% if selected_biodynamic_calendar_theme == "spring" %}checked{% endif %}><span class="theme-thumbnail biodynamic-spring"></span><span class="thumbnail-label">{{ tr('Spring') }}</span></label>
@@ -1616,6 +1621,23 @@
                           <option value="none" {% if selected_weather_forecast_provider == "none" %}selected{% endif %}>{{ tr('Disabled') }}</option>
                         </select>
                       </div>
+                    </div>
+                    {% set garden = garden_preferences | default({}) %}
+                    <div class="weather-forecast-controls garden-controls">
+                      {% for field, label in [('first_frost', 'Typical first frost'), ('last_frost', 'Typical last frost')] %}
+                        <div class="field-stack">
+                          <label for="weather_forecast_{{ field }}">{{ tr(label) }}</label>
+                          <input type="text" id="weather_forecast_{{ field }}" name="weather_forecast_{{ field }}" placeholder="MM-DD" maxlength="5" pattern="[0-9]{2}-[0-9]{2}" aria-describedby="frost-date-help" value="{{ garden.get(field, '') }}">
+                        </div>
+                      {% endfor %}
+                      <div class="field-stack">
+                        <label for="weather_forecast_season_mode">{{ tr('Garden seasons') }}</label>
+                        <select id="weather_forecast_season_mode" name="weather_forecast_season_mode">
+                          <option value="auto">{{ tr('Automatic') }}</option>
+                          <option value="neutral" {% if garden.get('season_mode') == 'neutral' %}selected{% endif %}>{{ tr('No seasonal labels') }}</option>
+                        </select>
+                      </div>
+                      <small id="frost-date-help">{{ tr('Frost dates are optional. Enter both as MM-DD to mark the typical frost season each year.') }} {{ tr('Ponoma uses Caelus first for overnight frost warnings.') }}</small>
                     </div>
                     <div class="pane-footer section-action-footer">
                       <button type="button" class="button blue btn-system-save">Save</button>
@@ -3537,6 +3559,9 @@
     const form = document.getElementById("systemSettingsForm");
     const section = saveButton?.closest(".system-section-block");
     if (!form || !section) return;
+    for (const field of section.querySelectorAll("[aria-describedby=frost-date-help]")) {
+      if (!field.reportValidity()) return;
+    }
     try {
       setButtonBusy(saveButton, true, {{ tr("Saving...") | tojson }});
       setStatus("system-status", {{ tr("Saving...") | tojson }});

@@ -13,7 +13,7 @@
     - [Sensorius Dashboard Order](#sensorius-dashboard-order)
     - [Sensorius Dashboard Theme](#sensorius-dashboard-theme)
     - [Caelus Theme](#caelus-theme)
-    - [Biodynamic Calendar Theme](#biodynamic-calendar-theme)
+    - [Ponoma Calendar Theme](#biodynamic-calendar-theme)
   - [Network Settings](#network-settings)
   - [Nodus Wifi Update](#nodus-wifi-update)
   - [Notifications & Announcements](#notifications-announcements)
@@ -547,13 +547,14 @@ cards. Available arrows are blue; unavailable directions are dimmed and disabled
   Select the pill-shaped station heading to expand from one visible row to all
   metrics, or collapse back to one row. The row adjusts to the window width,
   and the selection is remembered for that station in the current browser tab.
-- <a id="biodynamic-calendar-theme"></a>**Biodynamic Calendar Theme**: independently selects the full-screen calendar
+- <a id="biodynamic-calendar-theme"></a>**Ponoma Calendar Theme**: independently selects the full-screen calendar
   background and matching card palette. The five themes are **Garden Tools**,
   **Spring**, **Summer**, **Autumn**, and **Winter**. Summer tiles use pale yellow,
   and Autumn tiles use pale orange. **Garden Tools** is the default. **Automatic seasonal rotation** is optional and changes
-  at the start of March, June, September, and December in the calendar timezone.
-  Automatic rotation applies only to these built-in seasonal themes. Custom BD
-  themes are static selections and are never substituted by seasonal rotation.
+  at the start of March, June, September, and December in the calendar’s time
+  zone. Ponoma uses the latitude under **General Settings > Astral** to choose
+  the hemisphere. December shows Winter in the north and Summer in the south.
+  Manual choices and custom themes stay fixed until you change them.
   The theme viewers in Caelus and the Biodynamic Calendar also offer **Save**
   to keep the previewed selection, including calendar **Automatic rotation**.
   Returning or pressing Escape without saving restores the previous theme.
@@ -810,7 +811,22 @@ Fields and selectors:
   Caelus displays that sensor's configured Display Metrics in their saved
   order. A WeeWX station can therefore supply outdoor temperature, humidity,
   rain, wind direction, and barometric pressure.
-- **Save**: writes `[WeatherForecast]` provider, theme, and sensor selection.
+- **Typical first frost** and **Typical last frost** are optional recurring
+  `MM-DD` dates. Enter both to set an inclusive frost season. The range can
+  cross New Year.
+- **Garden seasons** uses local meteorological seasons outside the tropics by
+  default. Choose **No seasonal labels** to keep daylight and frost guidance
+  without the seasonal cues.
+- **Save** stores these preferences for Ponoma and Caelus.
+
+Ponoma uses fresh Caelus hourly temperatures for the selected evening from
+6 p.m. through 6 a.m. the following day in the garden's time zone. Temperatures
+follow **General Settings > Display > Units** in Ponoma’s daily guidance and print
+reports. A forecast of 32 °F (0 °C) or lower triggers an air-freeze warning.
+Temperatures above freezing through 35.6 °F (2 °C) warrant a ground-frost caution. One cold hour can trigger a warning.
+A message indicating no air freeze requires hourly coverage of the night. When
+Caelus coverage is unavailable, stale, or for a different location, Ponoma uses
+the typical frost season or reports that overnight frost risk is unknown.
 
 Forecast placement, astronomy, sunrise, and sunset use the latitude,
 longitude, and timezone under **General Settings > Astral**. The Current

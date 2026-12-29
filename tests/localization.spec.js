@@ -192,6 +192,7 @@ test.describe('French integrated views', () => {
       'Par défaut', 'Racine', 'Feuille', 'Fleur', 'Fruit',
     ]);
     await expect(summary('display-caelus-theme')).toHaveText('Thème de Caelus');
+    await expect(summary('display-calendar-theme')).toHaveText('Thème du calendrier Ponoma');
     await expect(section('display-calendar-theme').locator('.thumbnail-label')).toHaveText([
       'Outils de jardin', 'Printemps', 'Été', 'Automne', 'Hiver',
     ]);
@@ -200,6 +201,7 @@ test.describe('French integrated views', () => {
     await summary('system-weather-forecast').click();
     await expect(section('system-weather-forecast').locator('label')).toHaveText([
       'Capteur des relevés actuels', 'Fournisseur de prévisions',
+      'Premier gel habituel', 'Dernier gel habituel', 'Saisons du jardin',
     ]);
     await expect(settings.locator('#weather_forecast_sensor_id option[value=""]')).toHaveText('Aucune sélection');
     await settings.getByRole('button', { name: 'Avancé', exact: true }).click();
@@ -218,6 +220,10 @@ test.describe('French integrated views', () => {
       {
         text: 'Caution: Traditional Rest period ({event}): {window}. Defer optional sowing during this window.',
         values: { event: { kind: 'label', value: 'Perigee' }, window: windowMessage('00:00', '13:37') },
+      },
+      {
+        text: 'Caution: Caelus forecasts an overnight air freeze ({low} {unit} at {time}). Protect frost-sensitive plants and postpone tender outdoor transplants.',
+        values: { low: { kind: 'number', value: 27.5 }, unit: '°F', time: { kind: 'clock', value: '03:00' } },
       },
       {
         text: 'Timing: {part} focus window: {window}. {activity}',
@@ -257,6 +263,7 @@ test.describe('French integrated views', () => {
     const activity = 'Plage pour les cultures de type Fleur : de 13:37 à 0:00';
     await expect(page.locator('#dailySummary')).toContainText(caution);
     await expect(page.locator('#dailySummary')).toContainText(activity);
+    await expect(page.locator('#dailySummary')).toContainText('Caelus prévoit un gel nocturne de l’air (27,5 °F à 3:00).');
     await page.getByText('Détails astronomiques', { exact: true }).click();
     await expect(page.locator('.astral-details-body')).toContainText('15 septembre 2026');
     await expect(page.locator('.astral-details-body')).toContainText('Lever du Soleil : 6:45');
@@ -264,6 +271,7 @@ test.describe('French integrated views', () => {
     await expect(page.locator('body')).toHaveAttribute('data-printed', 'true');
     await expect(page.locator('#printReport')).toContainText(caution);
     await expect(page.locator('#printReport')).toContainText(activity);
+    await expect(page.locator('#printReport')).toContainText('Caelus prévoit un gel nocturne de l’air (27,5 °F à 3:00).');
   });
 
   test('switch labels fit the slider before and after a live state change', async ({ page }) => {

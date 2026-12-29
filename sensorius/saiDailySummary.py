@@ -13,6 +13,7 @@ import os
 from datetime import date, datetime, time as dtime, timedelta
 from zoneinfo import ZoneInfo
 
+from .biodynamic_calendar.garden import GardenDay, garden_day, garden_preferences
 from .biodynamic_calendar.hints import LEGACY_GROUNDING_REMINDER, _GROUNDING_REMINDER, get_hint_lines_for_day
 from .saiBiodynamics import get_biodynamic_payload
 from .saiUtils import debug_enabled, printDM
@@ -111,6 +112,8 @@ class DailySummaryService:
         biodynamic_day: dict | None,
         crop_stage: str | None = None,
         plant_state: dict | None = None,
+        *,
+        garden: GardenDay | None = None,
     ) -> list[str]:
         if not isinstance(biodynamic_day, dict):
             return get_hint_lines_for_day(None)
@@ -119,6 +122,7 @@ class DailySummaryService:
             crop_stage=crop_stage,
             plant_state=plant_state,
             plantings=self.data_logger.get_biodynamic_plantings(),
+            garden=garden,
         )
 
     def _pick_nearest_event(self, fn, target_date: date, observer, tzinfo) -> str:
@@ -144,9 +148,10 @@ class DailySummaryService:
         best = min(candidates, key=lambda item: abs((item - center).total_seconds()))
         return best.strftime("%H:%M")
 
-    def _astral_summary_lines(self, summary_date: date) -> tuple[list[str], dict | None]:
+    def _astral_summary_lines(self, summary_date: date) -> tuple[list[str], dict | None, GardenDay | None]:
         lines = ["Astral Notes"]
         biodynamic_day: dict | None = None
+        garden = None
         astral_ok = (
             LocationInfo is not None
             and _astral_sun is not None
@@ -199,14 +204,19 @@ class DailySummaryService:
             if not payload.get("ok"):
                 reason = str(payload.get("reason") or "unavailable")
                 lines.append(f"Biodynamic: unavailable ({reason})")
-                return lines, None
+                return lines, None, None
             biodynamic_day = next(
                 (row for row in (payload.get("calendar") or []) if row and row.get("date") == summary_date.isoformat()),
                 None,
             )
             if not biodynamic_day:
                 lines.append("Biodynamic: unavailable for selected date.")
-                return lines, None
+                return lines, None, None
+            if isinstance(payload.get("lat"), (int, float)):
+                garden = garden_day(
+                    summary_date, payload["lat"], biodynamic_day.get("daylight_minutes"),
+                    **garden_preferences(self.settings.get_setting),
+                )
             sign = str(biodynamic_day.get("dominant_sign") or "--")
             element = str(biodynamic_day.get("dominant_element") or "--")
             part = str(biodynamic_day.get("dominant_plant_part") or "--")
@@ -225,7 +235,7 @@ class DailySummaryService:
                     lines.append(f"Transitions: {' | '.join(transitions)}")
         except Exception as exc:
             lines.append(f"Biodynamic: unavailable ({exc})")
-        return lines, biodynamic_day
+        return lines, biodynamic_day, garden
 
     def _biodynamic_payload_for_date(self, summary_date: date) -> dict:
         """Reuse the integrated persisted month cache when it belongs to this runtime."""
@@ -252,9 +262,11 @@ class DailySummaryService:
         return get_summary_prewarm_days()
 
     def build_summary_text(self, summary_date: date, *, crop_stage: str | None = None, plant_state: dict | None = None) -> str:
-        astral_lines, biodynamic_day = self._astral_summary_lines(summary_date)
+        astral_lines, biodynamic_day, garden = self._astral_summary_lines(summary_date)
         parts = [
-            "\n".join(self._build_hint_lines(summary_date, biodynamic_day, crop_stage=crop_stage, plant_state=plant_state)),
+            "\n".join(self._build_hint_lines(
+                summary_date, biodynamic_day, crop_stage=crop_stage, plant_state=plant_state, garden=garden,
+            )),
             "\n".join(astral_lines),
         ]
         return "\n\n".join(part.strip() for part in parts if part and part.strip())
