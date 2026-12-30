@@ -566,6 +566,8 @@ the finish from any device writes `[Display].SWITCH_TILE_STYLE` through the
 switch settings manager for all devices at that normalized location. The
 presentation preference is local to the hub and is not sent to Nodus firmware.
 The switch table, tile background, and event graph frame use the finish.
+Location titles sit directly on the tile background in every finish. Tiles with
+the same content use the same spacing across finishes.
 Newly discovered switches at an already styled location inherit its appearance.
 
 The canonical UI/action key is:

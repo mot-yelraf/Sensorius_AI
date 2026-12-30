@@ -7,9 +7,6 @@
 body.dashboard-page .sensor-group-header[data-tile-style="Chrome"],
 body.dashboard-page .sensor-group-header[data-tile-style="Brass"],
 body.dashboard-page .sensor-group-header[data-tile-style="Mahogany & Brass"],
-.switch-card-title-row[data-tile-style="Chrome"],
-.switch-card-title-row[data-tile-style="Brass"],
-.switch-card-title-row[data-tile-style="Mahogany & Brass"],
 .station-metrics-toggle[data-tile-style="Chrome"],
 .station-metrics-toggle[data-tile-style="Brass"],
 .station-metrics-toggle[data-tile-style="Mahogany & Brass"]{
@@ -27,8 +24,6 @@ body.dashboard-page .sensor-group-header[data-tile-style="Mahogany & Brass"],
 .switch-metric-container[data-tile-style="Mahogany & Brass"],
 body.dashboard-page .sensor-group-header[data-tile-style="Brass"],
 body.dashboard-page .sensor-group-header[data-tile-style="Mahogany & Brass"],
-.switch-card-title-row[data-tile-style="Brass"],
-.switch-card-title-row[data-tile-style="Mahogany & Brass"],
 .station-metrics-toggle[data-tile-style="Brass"],
 .station-metrics-toggle[data-tile-style="Mahogany & Brass"]{
   --tile-rim:linear-gradient(135deg,#e8cc8e 0%,#8a622c 19%,#d6b46c 34%,#573b1d 50%,#cba35a 67%,#92703a 84%,#eed49b 100%);
@@ -69,7 +64,6 @@ body.dashboard-page .sensor-group-header[data-tile-style="Mahogany & Brass"],
 .metric-container[data-tile-style="Mahogany & Brass"],
 .switch-metric-container[data-tile-style="Mahogany & Brass"],
 body.dashboard-page .sensor-group-header[data-tile-style="Mahogany & Brass"],
-.switch-card-title-row[data-tile-style="Mahogany & Brass"],
 .station-metrics-toggle[data-tile-style="Mahogany & Brass"]{
   background:repeating-linear-gradient(3deg,#ffffff04 0 1px,#19050014 2px 3px,transparent 4px 9px),linear-gradient(100deg,#3b150f,#833f29 30%,#542319 53%,#743620 75%,#36130e);
   color:#fff0ce;border-color:#ac853b;
