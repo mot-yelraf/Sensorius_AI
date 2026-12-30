@@ -31,6 +31,7 @@ def _enabled(value) -> bool:
 def _device_inventory(ingest) -> dict[str, dict]:
     """Return physical device IDs and their known logical switch channels."""
     inventory: dict[str, dict] = {}
+    is_removed = getattr(ingest, "is_nodus_device_removed", None)
     for meta in (getattr(ingest, "discovery_cache", {}) or {}).values():
         if not isinstance(meta, dict):
             continue
@@ -41,6 +42,8 @@ def _device_inventory(ingest) -> dict[str, dict]:
         ).strip()
         channels = switch.get("channels")
         if not device_id or not switch_id or not isinstance(channels, list):
+            continue
+        if callable(is_removed) and (is_removed(device_id) or is_removed(switch_id)):
             continue
         channel_ids = {
             str(row.get("channel_id") or "").strip()
@@ -197,10 +200,10 @@ class NodusAutomationStatusPublisher:
         return published
 
     def publish_offline(self, *, now: float | None = None) -> int:
-        """Mark every device reached during this process as offline."""
+        """Mark previously reached devices still in discovery as offline."""
         now_value = float(time.time() if now is None else now)
         published = 0
-        for device_id in sorted(self._known_devices):
+        for device_id in sorted(self._known_devices.keys() & _device_inventory(self.mqtt_ingest).keys()):
             _status_topic, availability_topic = self._topics(
                 device_id, self._known_devices[device_id]
             )

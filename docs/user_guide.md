@@ -1734,14 +1734,15 @@ Use **Remove Device** when a sensor or switch should no longer appear in Sensori
    clearing your selection.
 2. Check **I understand this deletes settings and data**.
 3. Click **Remove Selected** and follow the progress in the toast. It shows
-   which step is running as Sensorius clears retained MQTT entries, settings,
-   and saved history. Removing a Nodus device also removes the sensors,
-   switches, and switch channels linked to it in discovery or saved records.
+   which step is running. For a remote device, Sensorius waits for the MQTT
+   broker to acknowledge clearing retained entries before deleting settings
+   and history. If the broker cannot confirm the cleanup, check its connection
+   and retry. Removing a Nodus device also removes the sensors, switches, and
+   switch channels linked to it in discovery or saved records.
 
 A device that remains connected may reappear after removal. Disconnect it or
 change its connection settings if it should remain absent. To use it again,
-reconnect it or follow **Add Device**. If removal fails, review the result before
-trying again; restarting Sensorius also allows removed devices to appear again.
+reconnect it or follow **Add Device**.
 
 Before removing a device, update any automations, Home Assistant dashboards, farmOS expectations, or written operating procedures that depend on it.
 

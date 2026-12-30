@@ -2200,13 +2200,12 @@ def register_device_routes(
 
 
     def _clear_retained_mqtt_topics(ids: list[str], *, mqtt_ingest=None) -> dict:
-        stats = {"topics_cleared": 0, "ids_expanded": []}
-        if not mqtt_ingest:
-            return stats
-        client = mqtt_ingest.client
+        stats = {"topics_cleared": 0, "topics_failed": 0, "ids_expanded": ids}
+        client = getattr(mqtt_ingest, "client", None)
+        if client is None:
+            return {**stats, "error": "MQTT client unavailable"}
         base_topic = getattr(mqtt_ingest, "base_topic", "") or ""
         ids_l = {i.lower() for i in ids}
-        stats["ids_expanded"] = ids
 
         topics: set[str] = set()
         try:
@@ -2225,10 +2224,19 @@ def register_device_routes(
             for suffix in (
                 "meta",
                 "meta/switch",
+                "meta/config",
                 "meta/patch",
                 "status/heartbeat",
+                "automation/sensorius/status",
+                "automation/sensorius/availability",
+                "event",
+                "config/set",
                 "config/ack",
                 "config/result",
+                "calibration/set",
+                "calibration/ack",
+                "calibration/result",
+                "fwupdate/ack",
                 "fwupdate/result",
                 "event/calibration_status",
                 "event/calibration_progress",
@@ -2266,13 +2274,33 @@ def register_device_routes(
         except Exception:
             pass
 
-        for topic in topics:
+        targets = [(client, topics)]
+        ha_client = getattr(mqtt_ingest, "ha_client", None)
+        if getattr(mqtt_ingest, "mirror_nodus", False) and ha_client is not None and ha_client is not client:
+            prefixes = ("nodus/", f"{base_topic}/nodus/") if base_topic else ("nodus/",)
+            targets.append((ha_client, {topic for topic in topics if topic.startswith(prefixes)}))
+
+        pending = []
+        deadline = time.monotonic() + 5.0
+        for broker_client, broker_topics in targets:
+            for topic in sorted(broker_topics):
+                try:
+                    info = broker_client.publish(topic, payload="", qos=1, retain=True)
+                    if info.rc == 0:
+                        pending.append(info)
+                    else:
+                        stats["topics_failed"] += 1
+                except Exception:
+                    stats["topics_failed"] += 1
+        for info in pending:
             try:
-                info = client.publish(topic, payload="", qos=0, retain=True)
-                if getattr(info, "rc", 0) == 0:
+                info.wait_for_publish(timeout=max(0.0, deadline - time.monotonic()))
+                if info.is_published():
                     stats["topics_cleared"] += 1
+                    continue
             except Exception:
                 pass
+            stats["topics_failed"] += 1
         return stats
 
 
@@ -2629,9 +2657,9 @@ def register_device_routes(
                     removed[key]=True
                     removed["ids_deleted"].append(device_id)
                     if key == "sensor":
-                        SensorSettingsManager.invalidate_cache(device_id, str(_settings_base_path(_SENSOR_BASE_DIR)))
+                        SensorSettingsManager(str(path.parent)).invalidate_cache(device_id, str(path.parent))
                     elif key == "switch":
-                        SwitchSettingsManager.invalidate_cache(device_id, str(_settings_base_path(_SWITCH_BASE_DIR)))
+                        SwitchSettingsManager(str(path.parent)).invalidate_cache(device_id, str(path.parent))
             except Exception as e:
                 printDM(f"[remove-device] rmtree {path}: {e}", location=MODULE)
         return removed
@@ -2884,10 +2912,20 @@ def register_device_routes(
 
         active_logger = _active_data_logger()
         job["message"] = "Clearing retained MQTT and Home Assistant entries"
+        mqtt_stats = await asyncio.to_thread(_clear_retained_mqtt_topics, related_ids, mqtt_ingest=mqtt_ingest)
+        if remote_remove and (mqtt_stats.get("error") or mqtt_stats["topics_failed"]):
+            allow = getattr(mqtt_ingest, "allow_nodus_devices", None)
+            if callable(allow) and suppression["added"]:
+                await asyncio.to_thread(allow, suppression["added"], persist=True)
+            printDM(f"[remove-device] MQTT cleanup unconfirmed for {requested_ids}: {mqtt_stats}", location=MODULE)
+            return JSONResponse(
+                {"error": "Could not confirm retained MQTT entries were cleared. Check the broker connection and retry.",
+                 "mqtt": mqtt_stats},
+                status_code=503,
+            )
         ha_stats = await asyncio.to_thread(
             _clear_ha_entities, related_ids, mqtt_ingest=mqtt_ingest, data_logger=active_logger,
         )
-        mqtt_stats = await asyncio.to_thread(_clear_retained_mqtt_topics, related_ids, mqtt_ingest=mqtt_ingest)
 
         job["message"] = "Removing device settings"
         removed_dirs = await asyncio.to_thread(_delete_device_dirs_many, related_ids)
