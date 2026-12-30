@@ -20,16 +20,19 @@ for (const width of [1280, 390]) {
     await page.goto('/?switches=true', { waitUntil: 'load' });
     const card = page.locator('.switch-metric-container');
     await expect(card).toHaveAttribute('data-tile-style', 'Theme');
+    let themeLayout;
     for (const style of ['Theme', 'Chrome', 'Brass', 'Mahogany & Brass']) {
       finish = style;
       await page.evaluate(() => window.updateGauges({ ignoreVisibility: true, ignoreModal: true }));
       await expect(card).toHaveAttribute('data-tile-style', style);
       if (style !== 'Theme') {
         expect(await card.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('gradient');
-        expect(await card.locator('.switch-view').evaluate(el => getComputedStyle(el).paddingTop)).toBe('7px');
+        expect(await card.locator('.switch-view').evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain('gradient');
         expect(await card.locator('.switch-events').evaluate(el => getComputedStyle(el).borderTopWidth)).toBe('4px');
-        expect(await card.locator('.switch-events').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       }
+      await expect(card.locator('.switch-card-title-row')).toHaveCSS('background-image', 'none');
+      await expect(card.locator('.switch-card-title-row')).toHaveCSS('box-shadow', 'none');
+      expect(await card.locator('.switch-events').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       const plot = card.locator('.switch-history-plot');
       await expect(plot).toHaveAttribute('data-hours', '24');
       for (const hours of ['6', '1', '24']) {
@@ -37,9 +40,18 @@ for (const width of [1280, 390]) {
         await expect(plot).toHaveAttribute('data-hours', hours);
       }
       const cardBox = await card.boundingBox();
-      if (style !== 'Theme') {
-        expect(cardBox.x).toBeGreaterThanOrEqual(0);
-        expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(width + 1);
+      expect(cardBox.x).toBeGreaterThanOrEqual(0);
+      expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(width + 1);
+      const tableBox = await card.locator('.switch-table').boundingBox();
+      const layout = {
+        height: cardBox.height,
+        tableTop: tableBox.y - cardBox.y,
+        tableHeight: tableBox.height,
+      };
+      if (style === 'Theme') {
+        themeLayout = layout;
+      } else {
+        expect(layout).toEqual(themeLayout);
       }
       await card.screenshot({ path: testInfo.outputPath(`switch-${style.replace(/[^a-z]/gi, '-')}.png`) });
     }
