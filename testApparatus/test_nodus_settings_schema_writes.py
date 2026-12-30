@@ -144,7 +144,7 @@ class _FakeIngest:
                 "retain": retain,
             }
         )
-        return SimpleNamespace(rc=0)
+        return SimpleNamespace(rc=0, wait_for_publish=lambda timeout: None, is_published=lambda: True)
 
     def resolve_nodus_hostname(self, *_args, **_kwargs):
         return None
@@ -6227,6 +6227,9 @@ async def test_remove_device_expands_nodus_switch_suffix_cleanup(tmp_path, monke
     assert not (switch_root / "switch-zbcalz").exists()
     cleared_topics = {row["topic"] for row in ingest.client.published if row["payload"] == "" and row["retain"] is True}
     assert "nodus/avpd-zbcalz/meta" in cleared_topics
+    assert "nodus/avpd-zbcalz/meta/config" in cleared_topics
+    assert "nodus/avpd-zbcalz/automation/sensorius/status" in cleared_topics
+    assert "nodus/avpd-zbcalz/automation/sensorius/availability" in cleared_topics
     assert "nodus/switch-zbcalz/meta" in cleared_topics
     assert "nodus/S1-zbcalz/state" in cleared_topics
     assert "avpd-zbcalz" not in ingest._removed_nodus_ids
@@ -6235,6 +6238,61 @@ async def test_remove_device_expands_nodus_switch_suffix_cleanup(tmp_path, monke
     assert "switch-zbcalz" not in ingest._switch_state_cache
     assert saiWebRoutes.switch_controllers == {}
     assert app.state.switch_controllers == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("acknowledged", [True, False])
+async def test_remove_device_waits_for_retained_broker_cleanup(tmp_path, monkeypatch, acknowledged):
+    app, ingest, _, sensor_root, _ = await _build_app(tmp_path, monkeypatch)
+    monkeypatch.setenv("SAI_WEB_API_KEY", "test-key")
+    sensor_id = "aqi-old123"
+    _REAL_SENSOR_SETTINGS_MANAGER(str(sensor_root)).save(
+        sensor_id, {"Sensor": {"TYPE": "nodus", "SENSOR_ID": sensor_id}},
+    )
+    ingest.base_topic = "farm"
+    ingest.mirror_nodus = True
+    primary_topic = f"nodus/{sensor_id}/meta/config"
+    mirror_topic = f"farm/nodus/{sensor_id}/meta/config"
+    retained = {mirror_topic, f"farm/nodus/aqi-other1/meta/config"}
+    checked = set()
+    original_publish = ingest.client.publish
+
+    def publish_primary(topic, **kwargs):
+        if topic == primary_topic:
+            assert kwargs == {"payload": "", "qos": 1, "retain": True}
+            checked.add(topic)
+        return original_publish(topic, **kwargs)
+
+    def publish_mirror(topic, *, payload, qos, retain):
+        def acknowledge(timeout):
+            if topic == mirror_topic:
+                assert payload == "" and qos == 1 and retain is True
+                assert (sensor_root / sensor_id).exists()
+                checked.add(topic)
+            if acknowledged:
+                retained.discard(topic)
+
+        return SimpleNamespace(
+            rc=0, wait_for_publish=acknowledge,
+            is_published=lambda: acknowledged or topic != mirror_topic,
+        )
+
+    ingest.client.publish = publish_primary
+    ingest.ha_client = SimpleNamespace(publish=publish_mirror)
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", headers={"x-api-key": "test-key"},
+    ) as client:
+        response = await client.post("/remove-device", json={"device_ids": [sensor_id]})
+
+    assert checked == {primary_topic, mirror_topic}
+    assert response.status_code == (200 if acknowledged else 503), response.text
+    assert (sensor_root / sensor_id).exists() is not acknowledged
+    assert (mirror_topic in retained) is not acknowledged
+    assert "farm/nodus/aqi-other1/meta/config" in retained
+    assert sensor_id not in ingest._removed_nodus_ids
+    if not acknowledged:
+        assert response.json()["mqtt"]["topics_failed"] == 1
 
 
 @pytest.mark.asyncio

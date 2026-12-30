@@ -74,6 +74,7 @@ Nodus device topics:
 - `nodus/<device_id>/status/heartbeat`
 - `nodus/<device_id>/meta`
 - `nodus/<device_id>/meta/switch`
+- `nodus/<device_id>/meta/config`
 - `nodus/<device_id>/meta/patch`
 - `nodus/<device_id>/onboard/hello`
 - `nodus/<device_id>/config/set`
@@ -96,6 +97,11 @@ Nodus sensor and switch topics:
   channels currently owned by enabled Sensorius Advanced rules.
 - `nodus/<device_id>/automation/sensorius/availability`: retained controller
   lease, refreshed every 60 seconds. Nodus expires it after 180 seconds.
+
+Remove Device clears retained Nodus discovery and automation entries on the
+primary broker and on a separate Home Assistant broker when Nodus mirroring is
+enabled. This includes `meta/config`, which can recreate device settings when
+the broker replays it at startup.
 
 - `nodus/<sensor_id>/data`
 - `nodus/<sensor_id>/availability`

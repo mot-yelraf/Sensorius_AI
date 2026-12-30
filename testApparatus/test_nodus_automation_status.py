@@ -122,6 +122,21 @@ def test_publisher_clears_removed_ownership_and_marks_offline():
     assert ingest.published[-1][1]["status"] == "offline"
 
 
+def test_publisher_does_not_recreate_topics_during_removal_or_shutdown():
+    ingest = FakeIngest()
+    publisher = NodusAutomationStatusPublisher(ingest, manager=FakeManager(_rules()))
+    assert publisher.publish_once(force=True, now=1000) == 2
+
+    removed = {"avpd-abc"}
+    ingest.is_nodus_device_removed = removed.__contains__
+    assert publisher.publish_once(force=True, now=1010) == 0
+    assert publisher.publish_offline(now=1011) == 0
+
+    ingest.discovery_cache.clear()
+    removed.clear()
+    assert publisher.publish_offline(now=1020) == 0
+
+
 @pytest.mark.parametrize("name", [None, "", "   "])
 def test_build_status_channels_falls_back_to_legacy_id(name):
     rules = _rules()
