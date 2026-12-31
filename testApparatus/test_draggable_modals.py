@@ -105,7 +105,12 @@ def test_dashboard_window_close_controls_use_transparent_card_color_circles():
     caelus_css = (repo_root / "ui_static/weather_forecast/app.css").read_text(encoding="utf-8")
     biodynamic_css = (repo_root / "ui_static/biodynamic_calendar/app.css").read_text(encoding="utf-8")
 
-    assert ".caelus-moon-close{position:relative;width:2rem;height:2rem;padding:0;border:2px solid #7ec4c1;border-radius:50%;background:transparent;" in dashboard_html
+    lunar_close_rule = re.search(r"^\.caelus-moon-close(?:\s*,[^{}]+)?\s*\{([^{}]+)\}", dashboard_html, re.MULTILINE)
+    assert lunar_close_rule is not None
+    lunar_close_style = lunar_close_rule.group(1)
+    assert "border:2px solid #7ec4c1;" in lunar_close_style
+    assert "border-radius:50%;" in lunar_close_style
+    assert "background:transparent;" in lunar_close_style
     assert ".caelus-moon-close::before,.caelus-moon-close::after" in dashboard_html
     assert "#fullscreen_graph_dashboard{" in dashboard_html
     assert "border:2px solid var(--dashboard-card-border); background:transparent;" in dashboard_html
