@@ -109,7 +109,7 @@ function startMagnifier(dashboard, onHidden) {
   let viewportWidth = 0;
   let viewportHeight = 0;
   let scrollChanged = true;
-  let touchPointer = null;
+  let touchId = null;
 
   function isOnDashboard(element) {
     if (!dashboard.contains(element)) return false;
@@ -206,28 +206,33 @@ function startMagnifier(dashboard, onHidden) {
     visibility.observe(ancestor, { attributes: true, attributeFilter: ['hidden', 'aria-hidden'] });
   }
 
-  function setPointer(event) {
-    pointer = { x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch' };
+  function setPointer(point, touch) {
+    pointer = { x: point.clientX, y: point.clientY, touch };
     queuePaint();
   }
-  document.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'touch' || !event.isPrimary || !isOnDashboard(event.target)
+  const passive = { passive: true, signal };
+  document.addEventListener('touchstart', event => {
+    if (touchId !== null || event.touches.length !== 1 || !isOnDashboard(event.target)
         || event.target.closest(TOUCH_CONTROL)) return;
-    touchPointer = event.pointerId;
-    setPointer(event);
-  }, { passive: true, signal });
+    const touch = event.changedTouches[0];
+    touchId = touch.identifier;
+    setPointer(touch, true);
+  }, passive);
+  document.addEventListener('touchmove', event => {
+    if (touchId === null) return;
+    const touch = Array.from(event.changedTouches).find(point => point.identifier === touchId);
+    if (touch) setPointer(touch, true);
+  }, passive);
+  function finishTouch(event) {
+    if (!Array.from(event.changedTouches).some(point => point.identifier === touchId)) return;
+    touchId = null;
+    if (event.type === 'touchcancel') hide();
+  }
+  document.addEventListener('touchend', finishTouch, passive);
+  document.addEventListener('touchcancel', finishTouch, passive);
   document.addEventListener('pointermove', event => {
-    if (event.pointerType !== 'touch' || event.pointerId === touchPointer) setPointer(event);
-  }, { passive: true, signal });
-  document.addEventListener('pointerup', event => {
-    if (event.pointerId === touchPointer) touchPointer = null;
-  }, { signal });
-  document.addEventListener('pointercancel', event => {
-    if (event.pointerId === touchPointer) {
-      touchPointer = null;
-      hide();
-    }
-  }, { signal });
+    if (event.pointerType !== 'touch') setPointer(event, false);
+  }, passive);
   document.documentElement.addEventListener('pointerleave', event => {
     if (event.pointerType !== 'touch') hide();
   }, { signal });
