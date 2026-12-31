@@ -12,6 +12,7 @@ let pressureAltitude = config.pressureAltitude;
 let pressureSensorContext = config.pressureSensorContext;
 let stepCount = 0;
 const gaugeConfig = config.gaugeConfig;
+const BATTERY_VOLTAGE_METRIC = 'Battery Voltage';
 const currentValues = config.currentValues;
 const sensorStats = config.sensorStats;
 const expectedGaugeMap = config.expectedGaugeMap;
@@ -1878,6 +1879,42 @@ function getMetricCanvasSize(canvas) {
   return { cssWidth, cssHeight };
 }
 
+function batteryVoltageColor(voltage, config) {
+  if (voltage === null) return '#6c757d';
+  const zone = config.zones.find(({ max }) => voltage < max) || config.zones.at(-1);
+  return zone.strokeStyle;
+}
+
+function drawBatteryGauge(canvas, rawValue, config) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const { cssWidth, cssHeight } = getMetricCanvasSize(canvas);
+  const dpr = window.devicePixelRatio || 1;
+  const width = Math.min(cssWidth * 0.35, cssHeight * 0.30);
+  const height = cssHeight * 0.64;
+  const x = (cssWidth - width) / 2;
+  const y = (cssHeight - height) / 2;
+  const edge = Math.max(2, width * 0.055);
+  const inset = edge * 1.6;
+  const voltage = convertForDisplay(rawValue, config);
+  const fraction = voltage === null ? 0 : Math.max(0, Math.min(1, (voltage - config.min) / (config.max - config.min)));
+  const fillHeight = (height - 2 * inset) * fraction;
+  const color = batteryVoltageColor(voltage, config);
+
+  canvas.style.setProperty('--gauge-center-shift', '0%');
+  canvas.width = Math.round(cssWidth * dpr);
+  canvas.height = Math.round(cssHeight * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = color;
+  ctx.fillRect(x + width * 0.32, y - 2 * edge, width * 0.36, 2 * edge);
+  ctx.fillRect(x + inset, y + height - inset - fillHeight, width - 2 * inset, fillHeight);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = edge;
+  ctx.lineJoin = 'round';
+  ctx.strokeRect(x, y, width, height);
+}
+
 function drawFallbackGauge(canvas, rawValue, config) {
   if (!canvas || !config) return;
   canvas.style.setProperty('--gauge-center-shift', '-6%');
@@ -1960,6 +1997,14 @@ function initGauge() {
     if (!config) return;
     let value = currentValues?.[sensor]?.[metric];
     const isNull = (value == null);
+    if (config.render === 'battery') {
+      drawBatteryGauge(canvas, value, config);
+      label.innerText = formatCurrentValue(value, config);
+      if (window.registerContainerStyle) {
+        window.registerContainerStyle(container, window.normalizeDisplayStyle(container.dataset.displayStyle || window.displayStyle || 'Gauge'));
+      }
+      return;
+    }
     if ((config.render || '').toLowerCase() === 'compass') {
       drawCompassGauge(canvas, isNull ? null : value);
       window[`${safe}_compass`] = canvas;
@@ -2572,7 +2617,12 @@ async function updateGauges() {
     try {
       const vset = values[sid] || {};
       const sset = stats[sid]  || {};
-      for (const metric in vset) {
+      const metrics = Object.keys(vset);
+      if (!Object.hasOwn(vset, BATTERY_VOLTAGE_METRIC)
+          && document.getElementById(`${sid}_${toSafe(BATTERY_VOLTAGE_METRIC)}_val`)) {
+        metrics.push(BATTERY_VOLTAGE_METRIC);
+      }
+      for (const metric of metrics) {
         try {
       const safe = `${sid}_${toSafe(metric)}`;
       const val  = vset[metric];
@@ -2594,6 +2644,8 @@ async function updateGauges() {
       if (renderMode === 'compass') {
         const compassCanvas = window[`${safe}_compass`] || document.getElementById(`${safe}Gauge`);
         drawCompassGauge(compassCanvas, val);
+      } else if (renderMode === 'battery') {
+        drawBatteryGauge(document.getElementById(`${safe}Gauge`), val, metricConfig);
       } else if (typeof val === 'number') {
         if (g && typeof g.set === 'function') {
           try { g.set(convertForDisplay(val, metricConfig) ?? 0); } catch (e) { console.warn('Gauge set() failed', safe, e); }
@@ -5061,13 +5113,32 @@ window.SwitchModal = window.SwitchModal || (function(){
 const SENSOR_STATUS_COLORS = { online:'#28a745', degraded:'#fd7e14', offline:'#dc3545', unknown:'#ffc107', migration_required:'#6c757d' };
 let __lastJsonOnly = null;
 let __lastJsonOnlyAtMs = 0;
+function updateSoilBatteryIcon(icon, values) {
+  const config = gaugeConfig[BATTERY_VOLTAGE_METRIC];
+  const voltage = convertForDisplay(values?.[BATTERY_VOLTAGE_METRIC], config);
+  const detail = voltage === null ? 'Unknown' : formatCurrentValue(voltage, config);
+  const label = `Battery Voltage: ${detail}`;
+  icon.style.setProperty('--battery-color', batteryVoltageColor(voltage, config));
+  icon.title = label;
+  icon.setAttribute('aria-label', label);
+}
+
 function applySensorStatuses(data){
   const statuses = data && data.statuses ? data.statuses : {};
   Object.entries(statuses).forEach(([sid,st]) => {
     const dot = document.getElementById(`${sid}_statusdot`);
     if (!dot) return;
     let icon = document.getElementById(`${sid}_battery`);
-    if (/^(acurite-|davis-|oregon-|weewx)/.test(sid) || Object.hasOwn(data.battery_statuses || {}, sid)) {
+    if (icon?.classList.contains('soil-battery-icon') || data.pressure_sensor_context?.[sid]?.device === 'ecowitt_soil') {
+      if (!icon) {
+        icon = document.createElement('span');
+        icon.id = `${sid}_battery`;
+        icon.className = 'sensor-battery-icon soil-battery-icon';
+        icon.setAttribute('role', 'img');
+        dot.after(icon);
+      }
+      updateSoilBatteryIcon(icon, data.values?.[sid] ?? currentValues[sid]);
+    } else if (/^(acurite-|davis-|oregon-|weewx)/.test(sid) || Object.hasOwn(data.battery_statuses || {}, sid)) {
       if (!icon) { icon = document.createElement('img'); icon.id = `${sid}_battery`; icon.className = 'sensor-battery-icon'; icon.width = 26; icon.height = 18; icon.style.cssText = 'vertical-align:middle;margin-right:6px'; dot.after(icon); }
       const raw = data.battery_statuses?.[sid];
       const battery = ['OK', 'LOW'].includes(raw) ? raw : 'UNKNOWN';
@@ -5284,6 +5355,9 @@ function initializeDashboardThemePreview(){
 window.onload = function() {
   setTimeout(checkAndRetryIfNoGauges, 1000);
   initGauge();
+  document.querySelectorAll('.soil-battery-icon').forEach(icon => {
+    updateSoilBatteryIcon(icon, currentValues[icon.id.slice(0, -'_battery'.length)]);
+  });
   document.querySelectorAll('.metric-container[data-sensor][data-metric]').forEach(container => {
     const { sensor, metric } = container.dataset;
     const config = gaugeConfig?.[metric];

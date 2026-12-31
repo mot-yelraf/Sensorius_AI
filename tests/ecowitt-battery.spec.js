@@ -2,6 +2,46 @@ import { test, expect } from '@playwright/test';
 
 const sid = 'ecowitt-pr-check';
 
+test('soil battery gauge and row icon follow the measured voltage', async ({ page }) => {
+  const probe = 'soil-ecowitt-fixture';
+  let voltage = 1.60;
+  await page.route('**/*json_only=true*', route => route.fulfill({ json: {
+    available: [probe], values: { [probe]: {
+      'Soil Moisture': 49, ...(voltage === null ? {} : { 'Battery Voltage': voltage }),
+    } },
+    timestamps: {}, stats: {}, statuses: { [probe]: 'online' },
+  } }));
+  await page.goto(`/?station=${probe}`);
+  const icon = page.locator(`#${probe}_battery`);
+  const card = page.locator('.metric-container[data-metric="Battery Voltage"]');
+  const canvas = card.locator('.gauge-view canvas');
+  await expect(canvas).toBeVisible();
+  await expect(icon).toHaveAttribute('aria-label', 'Battery Voltage: 1.60 V');
+  await expect(icon).toHaveCSS('mask-image', /battery-ok\.svg/);
+  const filledRows = () => canvas.evaluate(el => {
+    const top = Math.ceil(el.height * 0.21);
+    const height = Math.floor(el.height * 0.57);
+    const pixels = el.getContext('2d').getImageData(Math.floor(el.width / 2), top, 1, height).data;
+    return Array.from({ length: height }, (_, row) => pixels[row * 4 + 3]).filter(alpha => alpha === 255).length;
+  });
+  let previousHeight = await filledRows();
+  expect(previousHeight).toBeGreaterThan(0);
+  for (const [reading, color] of [
+    [1.60, 'rgb(40, 167, 69)'], [1.48, 'rgb(131, 201, 93)'], [1.40, 'rgb(255, 184, 107)'],
+    [1.32, 'rgb(240, 120, 32)'], [1.20, 'rgb(220, 53, 69)'], [null, 'rgb(108, 117, 125)'],
+  ]) {
+    voltage = reading;
+    await page.evaluate(() => window.updateGauges({ ignoreVisibility: true, ignoreModal: true }));
+    await expect(icon).toHaveCSS('background-color', color);
+    const label = reading === null ? '--' : `${reading.toFixed(2)} V`;
+    await expect(card.locator('.metric-current-value span').first()).toHaveText(label);
+    const height = await filledRows();
+    if (reading === 1.20 || reading === null) expect(height).toBe(0);
+    else if (reading < 1.60) expect(height).toBeLessThan(previousHeight);
+    previousHeight = height;
+  }
+});
+
 test('array battery updates beside Online and in Sensor Info', async ({ page }, testInfo) => {
   let currentState = 'OK';
   await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ contentType: 'application/javascript', body: '' }));

@@ -152,9 +152,10 @@
 .caelus-moon-view-btn{border:0;border-radius:999px;background:transparent;color:#aec3c3;padding:.18rem .48rem;font-size:.56rem;font-weight:750;line-height:1;cursor:pointer;}
 .caelus-moon-view-btn.active{background:#319986;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.28);}
 .caelus-moon-view-btn:focus-visible{outline:2px solid #efbd65;outline-offset:2px;}
-.caelus-moon-close{position:relative;width:2rem;height:2rem;padding:0;border:2px solid #7ec4c1;border-radius:50%;background:transparent;color:#f1f7f4;display:grid;place-items:center;box-sizing:border-box;cursor:pointer;font-size:0;line-height:1;}
+.caelus-moon-close,.caelus-moon-magnifier{position:relative;flex-shrink:0;width:2rem;height:2rem;padding:0;border:2px solid #7ec4c1;border-radius:50%;background:transparent;color:#f1f7f4;display:grid;place-items:center;box-sizing:border-box;cursor:pointer;font-size:0;line-height:1;}
 .caelus-moon-close::before,.caelus-moon-close::after{content:'';position:absolute;top:50%;left:50%;width:13px;height:2px;border-radius:999px;background:currentColor;transform:translate(-50%,-50%) rotate(45deg);}.caelus-moon-close::after{transform:translate(-50%,-50%) rotate(-45deg);}
 .caelus-moon-close:hover,.caelus-moon-close:focus-visible{border-color:#efbd65;color:#efbd65;background:transparent;outline:2px solid rgba(239,189,101,.4);outline-offset:2px;}
+.caelus-moon-magnifier{--magnifier-idle-background:transparent;--magnifier-selected-background:#7ec4c1;--magnifier-selected-color:#041028;}
 .caelus-moon-popup-status{margin:.55rem 0 0;color:#83d4cf;font-size:.62rem;letter-spacing:.12em;text-align:center;text-transform:uppercase;}
 .caelus-lunar-layout{position:relative;display:grid;grid-template-columns:1fr minmax(14rem,.72fr) 1fr;align-items:center;min-height:18rem;padding:1rem 1.35rem 4.8rem;box-sizing:border-box;}
 .caelus-lunar-arc{position:absolute;left:5%;right:5%;top:2.1rem;height:8rem;border-top:1px solid rgba(239,194,101,.7);border-radius:50% 50% 0 0;pointer-events:none;}
@@ -234,7 +235,16 @@
 @media (max-width:760px){.caelus-moon-overlay{padding:.35rem}.caelus-moon-dialog{width:100%;max-height:96vh}.caelus-lunar-layout{grid-template-columns:1fr;gap:.8rem;min-height:28rem;padding:1rem .65rem 5rem}.caelus-lunar-side{width:100%;max-width:34rem;margin:0 auto}.caelus-lunar-current{order:0}.caelus-lunar-side-left{order:-1}.caelus-lunar-side-right{order:1}.caelus-lunar-footer{left:.6rem;right:.6rem;grid-template-columns:1fr}.caelus-lunar-footer>small{display:none}.caelus-lunar-timeline-row{grid-template-columns:2rem minmax(0,1fr);gap:.35rem}.caelus-lunar-marker{min-width:3.7rem}.caelus-lunar-marker span{font-size:.42rem}}
 @media (max-width:520px){
   .caelus-moon-dialog-head{grid-template-columns:minmax(0,1fr) auto;}
-  .caelus-moon-dialog-actions{grid-column:2;}
+  .caelus-moon-dialog-actions{grid-column:2;gap:.35rem;}
   #caelusMoonDate{grid-column:1/-1;grid-row:2;}
 }
 @media print{@page{size:portrait;margin:.35in}@page bio-report{size:portrait;margin:.35in}body.bio-printing *{visibility:hidden !important}body.bio-printing #bioPrintReportSheet,body.bio-printing #bioPrintReportSheet *{visibility:visible !important}body.bio-printing #bioPrintReportSheet{display:block !important;position:absolute;left:0;top:0;width:100%;padding:.08in;background:#fff;color:#000;box-sizing:border-box;page:bio-report}body.bio-printing .bio-print-calendar{gap:3px}body.bio-printing .bio-print-day{min-height:42px}body.bio-printing .bio-print-sections{gap:.35rem}body.bio-printing .bio-print-entry{break-inside:avoid;page-break-inside:avoid}}
+.soil-battery-icon{
+  display:inline-block;
+  width:26px;
+  height:18px;
+  vertical-align:middle;
+  margin-right:6px;
+  background-color:var(--battery-color,#6c757d);
+  mask:url('/ui_static/icons/battery-ok.svg') center / contain no-repeat;
+}

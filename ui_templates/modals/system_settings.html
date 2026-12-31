@@ -317,10 +317,23 @@
 }
 #setupPiModal .field-grid-astral {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 2fr)) minmax(0, 1fr);
   gap: .5rem .9rem;
   max-width: 760px;
   margin-inline: auto;
+}
+#setupPiModal .astral-dms {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.15fr);
+  gap: .25rem;
+  width: 100%;
+  max-width: 13rem;
+  align-self: center;
+}
+#setupPiModal .astral-dms-part {
+  display: flex;
+  align-items: center;
+  gap: .13rem;
 }
 #setupPiModal .weather-forecast-controls {
   display: grid;
@@ -766,6 +779,14 @@
 }
 #setupPiModal .field-stack select {
   text-align-last: center;
+}
+#setupPiModal .astral-dms input[type="text"],
+#setupPiModal .astral-dms select {
+  padding-inline: .12rem;
+}
+#setupPiModal .astral-dms select {
+  appearance: auto;
+  -webkit-appearance: auto;
 }
 #setupPiModal .ha-grid > .field-stack {
   min-width: 0;
@@ -1237,13 +1258,30 @@
                   <summary>Astral</summary>
                   <div class="integration-block-content">
               <div class="field-grid-astral">
+                {% macro astral_dms(id, limit, degree_digits, directions) %}
+                  <div class="astral-dms" role="group" aria-labelledby="{{ id }}_label" data-coordinate="{{ id }}" data-limit="{{ limit }}">
+                    {% for part, symbol, length in [(tr('Degrees'), '°', degree_digits), (tr('Minutes'), "'", 2), (tr('Seconds'), '"', 2)] %}
+                    <span class="astral-dms-part">
+                      <input type="text" inputmode="numeric" maxlength="{{ length }}" aria-label="{{ part }}">
+                      <span aria-hidden="true">{{ symbol }}</span>
+                    </span>
+                    {% endfor %}
+                    <select aria-label="{{ tr('Direction') }}">
+                      {% for direction in directions %}
+                      <option value="{{ direction }}">{{ direction }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                {% endmacro %}
                 <div class="field-stack">
-                  <label for="astral_lat">{{ tr('Latitude') }}</label>
+                  <label id="astral_lat_label" for="astral_lat">{{ tr('Latitude') }}</label>
                   <input type="text" id="astral_lat" name="astral_lat" value="{{ astral_lat | default('') }}" placeholder="Auto-detect" title="Enter manual coordinates. To reposition lat/long both fields must be empty, then save.">
+                  {{ astral_dms('astral_lat', 90, 2, ('N', 'S')) }}
                 </div>
                 <div class="field-stack">
-                  <label for="astral_lon">{{ tr('Longitude') }}</label>
+                  <label id="astral_lon_label" for="astral_lon">{{ tr('Longitude') }}</label>
                   <input type="text" id="astral_lon" name="astral_lon" value="{{ astral_lon | default('') }}" placeholder="Auto-detect" title="Enter manual coordinates. To reposition lat/long both fields must be empty, then save.">
+                  {{ astral_dms('astral_lon', 180, 3, ('E', 'W')) }}
                 </div>
                 <div class="field-stack">
                   <input type="hidden" name="astral_altitude_unit" value="{{ astral_altitude_unit | default('m') }}">
@@ -2498,6 +2536,7 @@
   const tzOptionsEl = document.getElementById("tz-options");
   const astralLatEl = document.getElementById("astral_lat");
   const astralLonEl = document.getElementById("astral_lon");
+  const showAstralCoordinates = Array.from(root.querySelectorAll(".astral-dms"), bindAstralCoordinate);
   const displayStyleEl = document.getElementById("display_style");
   const gaugeSizeFieldEl = document.getElementById("gauge_size_field");
   const notificationRulesInput = document.getElementById("notification_rules_json");
@@ -3555,11 +3594,58 @@
     return body;
   }
 
+  function bindAstralCoordinate(group) {
+    const decimal = document.getElementById(group.dataset.coordinate);
+    const limit = Number(group.dataset.limit);
+    const parts = [...group.querySelectorAll("input")];
+    const direction = group.querySelector("select");
+
+    function showDms() {
+      const raw = decimal.value.trim();
+      const value = Number(raw);
+      const valid = raw !== "" && Number.isFinite(value) && Math.abs(value) <= limit;
+      const seconds = Math.round(Math.abs(value) * 3600);
+      const components = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+      parts.forEach((input, index) => {
+        input.value = valid ? String(components[index]).padStart(2, "0") : "";
+        input.setCustomValidity("");
+      });
+      direction.selectedIndex = valid && (value < 0 || Object.is(value, -0)) ? 1 : 0;
+    }
+
+    function updateDecimal() {
+      const empty = parts.every(input => !input.value);
+      const maxima = [limit, 59, 59];
+      parts.forEach((input, index) => {
+        const max = maxima[index];
+        const valid = empty || (/^[0-9]+$/.test(input.value) && Number(input.value) <= max);
+        input.setCustomValidity(valid ? "" : `Enter a whole number from 0 to ${max}.`);
+      });
+      if (parts.some(input => !input.validity.valid)) return false;
+      const [degrees, minutes, seconds] = parts.map(input => Number(input.value));
+      if (degrees === limit && (minutes || seconds)) {
+        parts[0].setCustomValidity(`At ${limit}°, minutes and seconds must both be zero.`);
+        return false;
+      }
+      const sign = direction.selectedIndex === 1 ? "-" : "";
+      decimal.value = empty ? "" : sign + (degrees + minutes / 60 + seconds / 3600).toFixed(6);
+      return true;
+    }
+
+    decimal.addEventListener("input", showDms);
+    group.addEventListener("input", updateDecimal);
+    group.addEventListener("change", () => {
+      if (updateDecimal()) refreshTimezoneOptionsFromCoords();
+    });
+    showDms();
+    return showDms;
+  }
+
   async function saveSystemSettings(saveButton) {
     const form = document.getElementById("systemSettingsForm");
     const section = saveButton?.closest(".system-section-block");
     if (!form || !section) return;
-    for (const field of section.querySelectorAll("[aria-describedby=frost-date-help]")) {
+    for (const field of section.querySelectorAll("[aria-describedby=frost-date-help], .astral-dms input")) {
       if (!field.reportValidity()) return;
     }
     try {
@@ -3589,6 +3675,7 @@
       if (astral && astral.ok && Number.isFinite(Number(astral.lat)) && Number.isFinite(Number(astral.lon))) {
         if (astralLatEl) astralLatEl.value = Number(astral.lat).toFixed(6);
         if (astralLonEl) astralLonEl.value = Number(astral.lon).toFixed(6);
+        showAstralCoordinates.forEach(showDms => showDms());
         if (tzInput && astral.tz) tzInput.value = String(astral.tz);
       }
       const savedMessage = String(js.message || "Saved.");

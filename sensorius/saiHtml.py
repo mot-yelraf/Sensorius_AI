@@ -18,7 +18,7 @@ from .saiLocalization import DisplayLocale
 from .saiUtils import printDM, debug_enabled, html_escape, normalize_hostname_base, mdns_hostname
 from .saiBiodynamics import get_biodynamic_payload, get_skyfield_runtime_if_installed
 from .sensor_modules.station_weewx import DEFAULT_SENSOR_ID as WEEWX_DEFAULT_SENSOR_ID, WEEWX_GAUGE_CONFIG
-from .sensor_modules.station_ecowitt import ECOWITT_GAUGE_CONFIG, ecowitt_gauge_config_for_metric
+from .sensor_modules.station_ecowitt import ECOWITT_GAUGE_CONFIG, SOIL_BATTERY_VOLTAGE, ecowitt_gauge_config_for_metric
 from .saiWeatherStation import is_ecowitt_soil_sensor
 from .weather_adapters.metrics import ACURITE_GAUGE_CONFIG
 from .saiRainClimate import style_rain_gauges
@@ -188,6 +188,17 @@ def get_gauge_config():
         "Auto Light": {"unit": "lux", "min": 0,  "max": 120000, "ticks": [0, 20000, 40000, 60000, 80000, 100000, 120000], "zones": [{"strokeStyle": "#ffff00", "min": 0, "max": 120000}]},
         "Estimated PPFD": {"unit": "µmol·m⁻²·s⁻¹", "min": 0, "max": 2000, "ticks": [0, 400, 800, 1200, 1600, 2000], "zones": [{"strokeStyle": "#ffff00", "min": 0, "max": 2000}]},
         "Visible Light Intensity": {"unit": "mol·m⁻²·day⁻¹", "min": 0, "max": 70, "ticks": [0, 10, 20, 30, 40, 50, 60, 70], "zones": [{"strokeStyle": "#ffff00", "min": 0, "max": 70}]},
+    }
+    gauge_config[SOIL_BATTERY_VOLTAGE] = {
+        "unit": "V", "display_precision": 2, "render": "battery", "min": 1.2, "max": 1.6,
+        "ticks": [1.2, 1.3, 1.4, 1.5, 1.6],
+        "zones": [
+            {"strokeStyle": "#dc3545", "min": 1.2, "max": 1.28},
+            {"strokeStyle": "#f07820", "min": 1.28, "max": 1.36},
+            {"strokeStyle": "#ffb86b", "min": 1.36, "max": 1.44},
+            {"strokeStyle": "#83c95d", "min": 1.44, "max": 1.52},
+            {"strokeStyle": "#28a745", "min": 1.52, "max": 1.6},
+        ],
     }
     gauge_config["Soil Temperature"] = deepcopy(gauge_config["Soil Temp_C"])
     gauge_config.update(WEEWX_GAUGE_CONFIG)
@@ -1261,6 +1272,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield "<link rel='icon' href='/ui_static/favicon.svg' type='image/svg+xml'>"
     yield f"<link rel='apple-touch-icon' sizes='180x180' href='/ui_static/apple-touch-icon.png?v={APP_VERSION}'>"
     yield f"<link rel='stylesheet' href='/ui_static/css/app.css?v={APP_VERSION}'>"
+    yield f"<link rel='stylesheet' href='/ui_static/css/dashboard_magnifier.css?v={APP_VERSION}'>"
     yield f"<link rel='stylesheet' href='/ui_static/weather_forecast/sky_positions.css?v={APP_VERSION}'>"
     yield f"<link rel='stylesheet' href='/ui_static/css/metric_tile_finishes.css?v={APP_VERSION}'>"
     yield f"<link rel='stylesheet' href='/ui_static/css/mobile_settings.css?v={APP_VERSION}'>"
@@ -1279,6 +1291,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield f"<script src='/ui_static/js/weather_alerts.js?v={APP_VERSION}' defer></script>"
     yield f"<script src='/ui_static/js/draggable_modals.js?v={APP_VERSION}'></script>"
     yield f"<script type='module' src='/ui_static/js/advanced_automation.js?v={APP_VERSION}'></script>"
+    yield f"<script type='module' src='/ui_static/js/dashboard_magnifier.js?v={APP_VERSION}'></script>"
     yield f"<script src='/ui_static/js/sensor_settings_modal.js?v={APP_VERSION}'></script>"
     body_style = f" style='{html_escape(dashboard_custom_theme_style)}'" if dashboard_custom_theme_style else ""
     yield f"</head><body class='dashboard-page dashboard-theme-{dashboard_background_class}'{body_style}>"
@@ -1841,6 +1854,8 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield f"<button type='button' id='dashboardThemeBtn' class='dashboard-header-action' aria-label='Preview Sensorius dashboard themes' title='{tr('Theme')}'>"
     yield "<svg width='22' height='22' viewBox='0 0 24 24' aria-hidden='true' focusable='false'>"
     yield f"<use href='/ui_static/icons/dashboard-theme.svg?v={APP_VERSION}#icon'/></svg></button>"
+    yield f"<button type='button' id='dashboardMagnifierBtn' class='dashboard-header-action dashboard-magnifier-button' data-dashboard-magnifier='.dashboard' aria-label='{tr('Magnify dashboard')}' aria-pressed='false' title='{tr('Magnify dashboard')}'>"
+    yield f"<svg width='22' height='22' viewBox='0 0 24 24' aria-hidden='true' focusable='false'><use href='/ui_static/icons/dashboard-magnifier.svg?v={APP_VERSION}#icon'/></svg></button>"
     yield "</div>"
     yield f"<p id='dashboard_refresh_status' role='status' hidden>{tr('Live updates delayed. Displayed readings may be out of date. Retrying automatically.')}</p>"
 
@@ -1935,7 +1950,10 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield f"        <div class='caelus-moon-view-toggle' role='group' aria-label='{tr('Lunar Calendar view mode')}'>"
     yield f"          <button type='button' class='caelus-moon-view-btn active' id='caelusMoonViewLocal' data-moon-view='local' aria-pressed='true'>{tr('Local')}</button>"
     yield f"          <button type='button' class='caelus-moon-view-btn' id='caelusMoonViewReference' data-moon-view='reference' aria-pressed='false'>{tr('Ref')}</button>"
-    yield "        </div><button type='button' class='caelus-moon-close' id='caelusMoonClose' aria-label='Close Lunar Calendar'>×</button>"
+    yield "        </div>"
+    yield f"<button type='button' class='caelus-moon-magnifier dashboard-magnifier-button' data-dashboard-magnifier='#caelusMoonDialog' aria-label='{tr('Magnify Moon Phase')}' aria-pressed='false' title='{tr('Magnify Moon Phase')}'>"
+    yield f"<svg width='18' height='18' viewBox='0 0 24 24' aria-hidden='true' focusable='false'><use href='/ui_static/icons/dashboard-magnifier.svg?v={APP_VERSION}#icon'/></svg></button>"
+    yield "<button type='button' class='caelus-moon-close' id='caelusMoonClose' aria-label='Close Lunar Calendar'>×</button>"
     yield "      </div>"
     yield "    </header>"
     yield "    <p class='caelus-moon-popup-status' id='caelusMoonStatus'>Loading observer-local Moon phases…</p>"
@@ -1967,7 +1985,7 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
     yield "    </div>"
     yield "<section class='sky-month' aria-labelledby='sunMoon29Title'>"
     yield f"<h3 id='sunMoon29Title'>{tr('29 Day Sun & Moon Graph')}</h3>"
-    yield f"<div class='sky-month-scroll' tabindex='0' role='region' aria-labelledby='sunMoon29Title'><canvas id='sunMoon29Canvas' width='1120' height='150' role='img' aria-label='{tr('29 day Sun and Moon position and Moon phase chart')}'></canvas></div>"
+    yield f"<div class='sky-month-scroll' data-magnifier-scroll tabindex='0' role='region' aria-labelledby='sunMoon29Title'><canvas id='sunMoon29Canvas' width='1120' height='150' role='img' aria-label='{tr('29 day Sun and Moon position and Moon phase chart')}'></canvas></div>"
     yield "<p id='sunMoon29Meta' aria-live='polite'></p>"
     yield "</section>"
     yield "  </section>"
@@ -2011,8 +2029,9 @@ def render_dashboard(sensor_id, sensor, available, all_values, all_stats, mqtt_i
             f"             border-radius:50%;vertical-align:middle;margin-right:6px;"
             f"             background:{_dot_color};border:1px solid #666;'></span>"
         )
-        if ((sid.startswith(("ecowitt-", "acurite-", "davis-", "oregon-", "weewx"))
-             and not is_ecowitt_soil_sensor(sid)) or sid in (battery_statuses or {})):
+        if is_ecowitt_soil_sensor(sid):
+            yield f"<span class='sensor-battery-icon soil-battery-icon' id='{sid}_battery' role='img' aria-label='Battery Voltage: Unknown' title='Battery Voltage: Unknown'></span>"
+        elif sid.startswith(("ecowitt-", "acurite-", "davis-", "oregon-", "weewx")) or sid in (battery_statuses or {}):
             battery_status = (battery_statuses or {}).get(sid, "UNKNOWN")
             if battery_status not in {"OK", "LOW", "UNKNOWN"}:
                 battery_status = "UNKNOWN"

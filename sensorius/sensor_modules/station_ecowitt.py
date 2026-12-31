@@ -19,6 +19,7 @@ MAX_POLL_INTERVAL_SEC = 3600
 DEFAULT_SOIL_INTERVAL_SEC = 1800
 LEGACY_SOIL_SENSOR_PREFIX = "soil-ecowitt-"
 SOIL_METRICS = ("Soil Moisture", "Soil Temp_C", "Soil EC")
+SOIL_BATTERY_VOLTAGE = "Battery Voltage"
 ECOWITT_DISPLAY_METRICS = [
     "Temperature_F",
     "Rel-Humidity",
@@ -315,6 +316,10 @@ def ecowitt_soil_inventory(inventory: list[dict], live: Any) -> tuple[list[dict]
         moisture = _number(row.get("humidity"))
         if moisture is not None and 0 <= moisture <= 100:
             values[SOIL_METRICS[0]] = round(moisture, 2)
+        raw_voltage = str(row.get("voltage", "")).strip().lower().removesuffix("v").strip()
+        voltage = _number(raw_voltage) if _NUMBER_RE.fullmatch(raw_voltage) else None
+        if voltage is not None and voltage > 0:
+            values[SOIL_BATTERY_VOLTAGE] = voltage
         if model == "WH52":
             raw_temp = row.get("temp")
             temperature = _number(raw_temp)

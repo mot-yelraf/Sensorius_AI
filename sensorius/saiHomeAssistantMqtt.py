@@ -744,6 +744,7 @@ METRIC_META = {
     "Soil pH": _metric_meta("pH", precision=2),
     "Soil-pH": _metric_meta("pH", precision=2),
     "Soil EC": _metric_meta("mS/cm", device_class="conductivity", precision=2),
+    "Battery Voltage": _metric_meta("V", device_class="voltage", precision=2),
     "Soil-EC": _metric_meta("mS/cm", device_class="conductivity", precision=2),
     "Soil Nitrogen": _metric_meta("mg/kg", precision=0),
     "Soil Phosphorus": _metric_meta("mg/kg", precision=0),

@@ -9,6 +9,7 @@
   <script id="display-locale" type="application/json">{{ (display_locale.bootstrap() if display_locale is defined else {}) | tojson }}</script>
   <script src="/ui_static/js/localization.js?v={{ app_version }}"></script>
   <link rel="stylesheet" href="/ui_static/weather_forecast/app.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/ui_static/css/dashboard_magnifier.css?v={{ app_version }}">
   <link rel="stylesheet" href="/ui_static/weather_forecast/metrics.css?v={{ app_version }}">
   <link rel="stylesheet" href="/ui_static/css/metric_tile_finishes.css?v={{ app_version }}">
   <script src="https://cdn.jsdelivr.net/npm/gaugeJS@1.3.7/dist/gauge.min.js" defer></script>
@@ -20,6 +21,7 @@
   </script>
   <script src="/ui_static/weather_forecast/sky_positions.js?v={{ app_version }}" defer></script>
   <script src="/ui_static/weather_forecast/app.js?v={{ app_version }}" defer></script>
+  <script type="module" src="/ui_static/js/dashboard_magnifier.js?v={{ app_version }}"></script>
 </head>
 <body class="theme-{{ settings.theme_class }}"{% if settings.theme_style %} style="{{ settings.theme_style }}"{% endif %} data-saved-theme="{{ settings.theme }}" data-runtime-instance-id="{{ runtime_instance_id }}">
   {% macro reading(value, suffix='') -%}{{ value if value is not none else '—' }}{{ suffix if value is not none else '' }}{%- endmacro %}
@@ -28,6 +30,9 @@
   {%- endmacro %}
   <div class="world-scene" aria-hidden="true"><span class="scene-sun"></span><span class="scene-ridge scene-ridge-far"></span><span class="scene-ridge scene-ridge-near"></span></div>
 
+  <button type="button" class="dashboard-return dashboard-magnifier-button" data-dashboard-magnifier=".dashboard-shell" aria-label="{{ forecast_text('Magnify Caelus') }}" aria-pressed="false" title="{{ forecast_text('Magnify Caelus') }}">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/ui_static/icons/dashboard-magnifier.svg?v={{ app_version }}#icon"/></svg>
+  </button>
   <a class="dashboard-return" id="dashboardReturn" href="/?dashboard_return=true" aria-label="Return to Sensorius dashboard">
     <span class="dashboard-return-spinner" aria-hidden="true"></span>
     <span class="dashboard-close-icon" aria-hidden="true">&times;</span>
@@ -92,7 +97,7 @@
                 <a class="forecast-section-label forecast-history-label" href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener noreferrer">{{ forecast_text('Historical Min, Max, Avg since 1991') }}</a>
                 <div class="forecast-ranges"><span data-history-value="temperature_c" aria-label="Historical minimum, maximum and average temperature"><span>Min —</span><span>Max —</span><span>Avg —</span></span><span data-history-value="humidity_pct" aria-label="Historical minimum, maximum and average relative humidity"><span>Min —</span><span>Max —</span><span>Avg —</span></span><span data-history-value="wind_kmh" aria-label="Historical minimum, maximum and average wind speed"><span>Min —</span><span>Max —</span><span>Avg —</span></span><span data-history-value="rain_mm" aria-label="Historical minimum, maximum and average rainfall amount"><span>Min —</span><span>Max —</span><span>Avg —</span></span></div>
               </div>
-              <p class="forecast-synopsis" tabindex="0" aria-live="polite" aria-label="{{ forecast_text('Forecast synopsis') }}" data-normal-synopsis="{{ forecast.synopsis }}">{{ severe.message if severe.active else forecast.synopsis }}</p>
+              <p class="forecast-synopsis" data-magnifier-scroll tabindex="0" aria-live="polite" aria-label="{{ forecast_text('Forecast synopsis') }}" data-normal-synopsis="{{ forecast.synopsis }}">{{ severe.message if severe.active else forecast.synopsis }}</p>
             </div>
           </div>
           {% set hour_count = forecast.hours | length %}

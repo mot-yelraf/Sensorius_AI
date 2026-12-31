@@ -32,7 +32,8 @@ def gateway(tmp_path, monkeypatch):
     live = {
         "common_list": [{"id": "0x02", "val": "68", "unit": "F"}],
         "ch_soil": [{"channel": "1", "humidity": "35%"}, {"channel": "9", "humidity": "18%"}],
-        "ch_ec": [{"channel": "2", "humidity": "45%", "temp": "77.0", "unit": "F", "ec": "800 µS/cm"}],
+        "ch_ec": [{"channel": "2", "humidity": "45%", "temp": "77.0", "unit": "F", "ec": "800 µS/cm",
+                   "battery": "5", "voltage": "1.60"}],
     }
 
     async def reply(_client, _url, endpoint, **params):
@@ -78,22 +79,26 @@ async def test_discovery_selection_and_independent_readings(gateway):
     await service.poll_soil_once()
     assert service.data_logger.get_latest_values(moisture_id)["Soil Moisture"] == 35
     values = service.data_logger.get_latest_values(ec_id)
-    assert {name: values[name] for name in ("Soil Moisture", "Soil Temp_C", "Soil EC")} == {
-        "Soil Moisture": 45, "Soil Temp_C": 25, "Soil EC": 0.8,
+    assert {name: values[name] for name in ("Soil Moisture", "Soil Temp_C", "Soil EC", "Battery Voltage")} == {
+        "Soil Moisture": 45, "Soil Temp_C": 25, "Soil EC": 0.8, "Battery Voltage": 1.60,
     }
+    assert "Battery Voltage" not in service.data_logger.get_latest_values(gateway_id)
     assert not service.data_logger.get_latest_values(offline_id)
     assert not service.data_logger.get_latest_values(ecowitt_device_id("C5"))
 
     inventory[1]["type"] = "17"
     inventory[3]["type"] = "15"
-    live["ch_ec"][0].update(channel="4", ec="950")
-    live["ch_ec"].append({"channel": "3", "humidity": "0%", "temp": "-2.0", "unit": "C", "ec": "0 uS/cm"})
+    live["ch_ec"][0].update(channel="4", ec="950", voltage="1.16 V")
+    live["ch_ec"].append({"channel": "3", "humidity": "0%", "temp": "-2.0", "unit": "C", "ec": "0 uS/cm",
+                          "battery": "0", "voltage": "--"})
     await service.poll_soil_once()
     assert service.data_logger.get_latest_values(ec_id)["Soil EC"] == 0.95
+    assert service.data_logger.get_latest_values(ec_id)["Battery Voltage"] == 1.16
     assert manager.get_setting(ec_id, "Sensor.LOCATION") == "South bed"
     assert manager.get_setting(offline_id, "Sensor.MODEL") == "WH52"
     assert manager.get_display_metrics(offline_id) == ["Soil Moisture", "Soil Temp_C", "Soil EC"]
     assert service.data_logger.get_latest_values(offline_id)["Soil EC"] == 0
+    assert "Battery Voltage" not in service.data_logger.get_latest_values(offline_id)
     service.save_configuration(discovery, 3600, soil_sensor_ids=discovery["soil_sensor_ids"])
     await service.poll_soil_once()
     assert len(service.active_soil_sensor_ids()) == 5
@@ -250,7 +255,8 @@ async def test_dashboard_exposes_selected_probes_between_poll_cycles(gateway, mo
     retired_id = ecowitt_device_id("A1")
     SensorSettingsManager().save(retired_id, {"Sensor": {"DEVICE": "ecowitt_soil"}})
     stamp = (datetime.now(timezone.utc) - timedelta(minutes=35)).isoformat()
-    service.data_logger.log_readings(stamp, current_id, {"Soil Moisture": 45, "Soil Temp_C": 25, "Soil EC": 0.8})
+    service.data_logger.log_readings(stamp, current_id, {"Soil Moisture": 45, "Soil Temp_C": 25, "Soil EC": 0.8,
+                                                       "Battery Voltage": 1.58})
     service.data_logger.log_readings(stamp, retired_id, {"Soil Moisture": 30})
 
     monkeypatch.setattr(routes, "FastStats", _FastStats)
@@ -268,4 +274,6 @@ async def test_dashboard_exposes_selected_probes_between_poll_cycles(gateway, mo
     assert payload["statuses"][unseen_id] == "offline"
     assert payload["values"][service.sensor_id] == {}
     assert payload["expected_gauge_map"][current_id][:3] == ["Soil Moisture", "Soil Temperature", "Soil EC"]
+    assert "Battery Voltage" in payload["expected_gauge_map"][current_id]
+    assert payload["values"][current_id]["Battery Voltage"] == 1.58
     assert payload["values"][current_id]["Soil EC"] == 0.8

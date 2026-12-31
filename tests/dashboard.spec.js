@@ -159,7 +159,7 @@ test('keeps the header image above sensors after moving the bottom sensor up', a
       return { label: button.getAttribute('aria-label'), top, left, right };
     }));
     expect(row.map(({ label }) => label)).toEqual([
-      'Open General Settings', 'Full Screen Graphs', 'Play announcements', 'Preview Sensorius dashboard themes',
+      'Open General Settings', 'Full Screen Graphs', 'Play announcements', 'Preview Sensorius dashboard themes', 'Magnify dashboard',
     ]);
     for (const action of row) {
       expect(action.top).toBeGreaterThanOrEqual(brandBox.y + brandBox.height);
@@ -170,7 +170,7 @@ test('keeps the header image above sensors after moving the bottom sensor up', a
     for (const [index, action] of row.entries()) {
       if (index) expect(row[index - 1].right).toBeLessThan(action.left);
     }
-    expect((row[0].left + row[3].right) / 2).toBeCloseTo(brandBox.x + brandBox.width / 2, 0);
+    expect((row[0].left + row.at(-1).right) / 2).toBeCloseTo(brandBox.x + brandBox.width / 2, 0);
     for (const [control, icon] of [
       ['.dashboard-settings', 'settings'],
       ['#playAnnouncements', 'megaphone'],
@@ -400,11 +400,13 @@ test('shows the 29 day Sun and Moon graph below the Lunar Calendar', async ({ pa
     const layout = await dialog.evaluate(element => {
       const box = selector => element.querySelector(selector).getBoundingClientRect().toJSON();
       return { header: box('header'), date: box('#caelusMoonDate'),
-        modes: box('.caelus-moon-view-toggle'), close: box('#caelusMoonClose') };
+        modes: box('.caelus-moon-view-toggle'), magnifier: box('.caelus-moon-magnifier'), close: box('#caelusMoonClose') };
     });
     expect(layout.date.x + layout.date.width / 2).toBeCloseTo(layout.header.x + layout.header.width / 2, 0);
-    expect(layout.modes.right).toBeLessThan(layout.close.left);
-    expect(layout.close.left - layout.modes.right).toBeLessThan(16);
+    expect(layout.modes.right).toBeLessThan(layout.magnifier.left);
+    expect(layout.magnifier.right).toBeLessThan(layout.close.left);
+    expect(layout.magnifier.left - layout.modes.right).toBeLessThan(16);
+    expect(layout.close.left - layout.magnifier.right).toBeLessThan(16);
     expect(layout.modes.y + layout.modes.height / 2).toBeCloseTo(layout.close.y + layout.close.height / 2, 0);
   }
   const chart = dialog.getByRole('img', { name: '29 day Sun and Moon position and Moon phase chart' });
