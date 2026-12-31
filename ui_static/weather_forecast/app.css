@@ -188,8 +188,12 @@ a { color: inherit; }
   line-height: 1;
   text-decoration: none;
 }
-.dashboard-return:hover,
-.dashboard-return:focus-visible {
+.dashboard-return.dashboard-magnifier-button {
+  --magnifier-selected-color: var(--glass-strong);
+  --magnifier-selected-background: var(--accent-2);
+}
+a.dashboard-return:hover,
+a.dashboard-return:focus-visible {
   border-color: var(--accent);
   background: transparent;
   color: var(--accent);

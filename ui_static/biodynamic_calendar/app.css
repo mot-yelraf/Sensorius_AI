@@ -189,8 +189,8 @@ body.biodynamic-theme-garden_tools {
   display: none;
 }
 
-.dashboard-return:hover,
-.dashboard-return:focus-visible {
+a.dashboard-return:hover,
+a.dashboard-return:focus-visible {
   border-color: #27313a;
   background: transparent;
   color: #27313a;
@@ -1960,7 +1960,7 @@ body[class*="biodynamic-theme-"] .header-report {
   border-color: var(--theme-border);
 }
 
-body[class*="biodynamic-theme-"] button:not(.moon-view-btn),
+body[class*="biodynamic-theme-"] button:not(.moon-view-btn, .dashboard-magnifier-button),
 body[class*="biodynamic-theme-"] .secondary-btn {
   color: var(--theme-ink);
   background: var(--theme-button);

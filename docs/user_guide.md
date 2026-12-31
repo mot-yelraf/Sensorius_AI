@@ -89,7 +89,8 @@ Sensor names, locations, metrics, switch channels, forecast source, selected
 theme, and displayed values vary by installation.
 
 The clock appears above the Sensorius image. A row below the image shows the
-General Settings gear, Graphum icon, announcement megaphone, and Theme icon
+General Settings gear, Graphum icon, announcement megaphone, Theme icon, and
+magnifier
 from left to right. The location selector sits over the image, just above its
 printed title and uses the same theme color as the clock and dashboard buttons.
 Use it to filter Sensor Groups and Switch Tiles by location.
@@ -110,6 +111,11 @@ The dashboard presents:
   out when there are no enabled Announce actions or a legacy voice setting has paused them.
 - <img src="../ui_static/icons/dashboard-theme.svg" alt="Theme icon" width="16"> The
   **Theme** button (landscape image) opens the dashboard theme preview.
+- The **Magnify dashboard** button turns on a rectangular 2× lens. Move the
+  pointer over the dashboard, or touch and drag across it on a phone or tablet.
+  Select the button again or press **Esc** to close the lens. On touchscreens,
+  turn it off to resume scrolling. Ponoma, Moon Phase, and Caelus have their own
+  magnifier beside the close button.
 
 Sensorius uses the following expand and collapse controls throughout the
 interface:
@@ -412,6 +418,9 @@ moon, biodynamic, weather, and location-aware automation calculations:
   to detect the location automatically.
 - **Longitude**: Latitude and Longitude must both be supplied when entering a
   location manually.
+- Enter either coordinate in decimal degrees or use the degrees, minutes,
+  seconds, and direction controls below it. The two formats update together.
+  The degrees, minutes, and seconds display rounds to the nearest whole second.
 - **Altitude (m)**: altitude in meters. Valid values range from -500 to 10000.
 - **Save**: writes the Astral location. Changing it causes dependent calendar
   and astronomy information to be recalculated.
@@ -1478,7 +1487,12 @@ Pair the soil probes with the Ecowitt gateway before choosing **Find Devices**.
 Each saved probe gets its own dashboard row and reading history. WH51 reports
 soil moisture. WH52 reports soil moisture, temperature, and electrical
 conductivity. Sensorius stores these as `Soil Moisture` (%), `Soil Temp_C` (°C),
-and `Soil EC` (mS/cm). WH52 identification requires gateway firmware that
+and `Soil EC` (mS/cm). When the gateway supplies a probe voltage, Sensorius
+also stores `Battery Voltage` (V) in that probe's history. The upright battery
+gauge fills from empty at 1.20 V to full at 1.60 V. The gauge and row-title icon
+use the same colors, from green through light green, light orange, orange, and
+red as voltage drops. The row icon is gray when the latest reading lacks a voltage.
+WH52 identification requires gateway firmware that
 provides the `ch_ec` live-data block. If a probe is offline at discovery, its
 model can update once the gateway reports its measurements. Saving the probe
 selection starts new soil readings under the individual probe IDs. Historical

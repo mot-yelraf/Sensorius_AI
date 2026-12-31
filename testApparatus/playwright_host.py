@@ -111,6 +111,9 @@ def dashboard(request: Request, battery: str = "", station: str = "", documentat
         sensor_id = "soil-pr-check"
         metrics = {"Soil Temperature": 14.8, "Soil Moisture": 49.0}
     selected_metrics = ["Soil Temp_C", "Soil Moisture"] if soil else list(metrics)
+    if station == "soil-ecowitt-fixture":
+        metrics = {"Soil Moisture": 49.0, "Battery Voltage": 1.60}
+        selected_metrics = list(metrics)
     if legacy:
         sensor_id = "legacy-pr-check"
         metrics = {name: 20.0 for name in ("Temperature", "Dew Point", "Plant Temperature", "Plant Dew Point", "Soil Temperature")}

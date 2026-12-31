@@ -378,7 +378,7 @@ body.dashboard-page #sensor_header{
   display:inline-flex;
   align-items:center;
   justify-content:center;
-  flex:0 0 44px;
+  flex:0 1 44px;
   height:36px;
   box-sizing:border-box;
   padding:0;

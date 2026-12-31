@@ -8,8 +8,13 @@
   <link rel="icon" type="image/png" sizes="512x512" href="/ui_static/biodynamic_calendar/bd-calendar-icon-512.png?v={{ app_version }}">
   <link rel="icon" type="image/svg+xml" href="/ui_static/biodynamic_calendar/favicon.svg?v={{ app_version }}">
   <link rel="stylesheet" href="/ui_static/biodynamic_calendar/app.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/ui_static/css/dashboard_magnifier.css?v={{ app_version }}">
+  <script type="module" src="/ui_static/js/dashboard_magnifier.js?v={{ app_version }}"></script>
 </head>
 <body class="{% if sensorius_launch %}sensorius-launch {% endif %}biodynamic-theme-{{ biodynamic_calendar_resolved_theme | default('garden_tools') }}"{% if biodynamic_calendar_theme_style %} style="{{ biodynamic_calendar_theme_style }}"{% endif %} data-calendar-timezone="{{ config.timezone_name if config else '' }}" data-theme-preference="{{ biodynamic_calendar_theme | default('garden_tools') }}" data-automatic-theme="{{ biodynamic_calendar_automatic_theme | default('spring') }}" data-runtime-instance-id="{{ runtime_instance_id | default('') }}">
+  <button type="button" class="dashboard-return dashboard-magnifier-button" data-dashboard-magnifier=".page" aria-label="{{ calendar_text('Magnify Ponoma') }}" aria-pressed="false" title="{{ calendar_text('Magnify Ponoma') }}">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/ui_static/icons/dashboard-magnifier.svg?v={{ app_version }}#icon"/></svg>
+  </button>
   <a class="dashboard-return" id="dashboardReturn" href="/?dashboard_return=true" aria-label="Return to Sensorius dashboard">
     <span class="dashboard-return-spinner" aria-hidden="true"></span>
     <span class="dashboard-close-icon" aria-hidden="true">&times;</span>
@@ -37,7 +42,7 @@
         <div class="astro-head cosmic-head">
           <h2 id="cosmicAttributesTitle">{{ calendar_text('Moon Attributes') }}</h2>
         </div>
-        <div id="cosmicAttributes" class="cosmic-scroll" aria-live="polite">
+        <div id="cosmicAttributes" class="cosmic-scroll" data-magnifier-scroll aria-live="polite">
           <div class="cosmic-empty">Moon attributes loading&hellip;</div>
         </div>
       </section>
@@ -50,7 +55,7 @@
         <div class="astro-head cosmic-head">
           <h2 id="planetaryAspectsTitle">{{ calendar_text('Planetary Aspects') }}</h2>
         </div>
-        <div id="planetaryAttributes" class="cosmic-scroll" aria-live="polite">
+        <div id="planetaryAttributes" class="cosmic-scroll" data-magnifier-scroll aria-live="polite">
           <div class="cosmic-empty">Planetary information loading&hellip;</div>
         </div>
       </section>

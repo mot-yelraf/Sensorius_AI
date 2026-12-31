@@ -55,6 +55,57 @@ test('mobile General Settings drills down, preserves edits, and saves within the
   await expect(root.locator('.system-settings-content')).toBeHidden();
 });
 
+test('Astral coordinates sync with degrees, minutes, seconds, and direction', async ({ page }) => {
+  const submissions = [];
+  await page.route('**/submit-pi-setup', async route => {
+    const body = new URLSearchParams(route.request().postData());
+    submissions.push(body);
+    await route.fulfill({ json: { ok: true, astral: body.get('astral_lat') ? null : {
+      ok: true, lat: 32.79, lon: -108.2749,
+    } } });
+  });
+  const root = await openGeneral(page);
+  await root.getByRole('button', { name: 'General Settings', exact: true }).tap();
+  await root.locator('summary').filter({ hasText: /^Astral$/ }).tap();
+  const latitude = root.getByRole('group', { name: 'Latitude', exact: true });
+  const longitude = root.getByRole('group', { name: 'Longitude', exact: true });
+  const latDecimal = root.locator('#astral_lat');
+  const lonDecimal = root.locator('#astral_lon');
+  const save = root.locator('[data-runtime-section="system-astral"]').getByRole('button', { name: 'Save', exact: true });
+  await latDecimal.fill('32.790000');
+  await lonDecimal.fill('-108.274900');
+  await expect(latitude.getByRole('textbox', { name: 'Degrees' })).toHaveValue('32');
+  await expect(latitude.getByRole('textbox', { name: 'Minutes' })).toHaveValue('47');
+  await expect(latitude.getByRole('textbox', { name: 'Seconds' })).toHaveValue('24');
+  await expect(longitude.getByRole('textbox', { name: 'Degrees' })).toHaveValue('108');
+  await expect(longitude.getByRole('textbox', { name: 'Seconds' })).toHaveValue('30');
+  await expect(longitude.getByRole('combobox', { name: 'Direction' })).toHaveValue('W');
+
+  const latMinutes = latitude.getByRole('textbox', { name: 'Minutes' });
+  await latMinutes.fill('60');
+  await save.tap();
+  expect(await latMinutes.evaluate(input => input.validity.valid)).toBe(false);
+  expect(submissions).toHaveLength(0);
+  await latMinutes.fill('30');
+  await latitude.getByRole('combobox', { name: 'Direction' }).selectOption('S');
+  await expect(latDecimal).toHaveValue('-32.506667');
+  await save.tap();
+  await expect.poll(() => submissions.length).toBe(1);
+  expect(submissions[0].get('astral_lat')).toBe('-32.506667');
+  expect(submissions[0].get('astral_lon')).toBe('-108.274900');
+
+  await latDecimal.clear();
+  await lonDecimal.clear();
+  await expect(latitude.getByRole('textbox', { name: 'Degrees' })).toHaveValue('');
+  await expect(longitude.getByRole('textbox', { name: 'Seconds' })).toHaveValue('');
+  await save.tap();
+  await expect.poll(() => submissions.length).toBe(2);
+  await expect(lonDecimal).toHaveValue('-108.274900');
+  await expect(longitude.getByRole('textbox', { name: 'Degrees' })).toHaveValue('108');
+  await expect(longitude.getByRole('combobox', { name: 'Direction' })).toHaveValue('W');
+  await assertFits(root);
+});
+
 test('General Settings section menus fit a narrow phone screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   const root = await openGeneral(page);
