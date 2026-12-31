@@ -75,7 +75,7 @@ test.describe('touch magnifier', () => {
     await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
   });
 
-  test('mobile dashboard shows the magnifier and follows a finger drag', async ({ page }) => {
+  test('mobile dashboard scrolls natively while the magnifier follows a finger drag', async ({ page }) => {
     await page.goto('/');
     const button = page.getByRole('button', { name: 'Magnify dashboard' });
     await button.tap();
@@ -87,9 +87,17 @@ test.describe('touch magnifier', () => {
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] });
     const lens = page.locator('.dashboard-magnifier');
     await expect(lens).toBeVisible();
-    const firstTop = (await lens.boundingBox()).y;
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...touch, y: touch.y + 30 }] });
-    await expect.poll(async () => (await lens.boundingBox()).y).not.toBe(firstTop);
+    const initialScroll = await page.evaluate(() => window.scrollY);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...touch, y: touch.y - 40 }] });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(initialScroll);
+    await expect(lens).toBeVisible();
+    const scrollDuringSwipe = await page.evaluate(() => window.scrollY);
+    const nextY = touch.y - 100;
+    const lensHeight = await lens.evaluate(element => element.clientHeight);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...touch, y: nextY }] });
+    await expect.poll(() => lens.locator('iframe').evaluate(frame => new DOMMatrix(getComputedStyle(frame).transform).f))
+      .toBeCloseTo(lensHeight / 2 - nextY * 2, 0);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollDuringSwipe);
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(lens).toBeVisible();
     await button.tap();

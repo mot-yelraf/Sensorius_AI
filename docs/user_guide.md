@@ -113,8 +113,8 @@ The dashboard presents:
   **Theme** button (landscape image) opens the dashboard theme preview.
 - The **Magnify dashboard** button turns on a rectangular 2× lens. Move the
   pointer over the dashboard, or touch and drag across it on a phone or tablet.
-  Select the button again or press **Esc** to close the lens. On touchscreens,
-  turn it off to resume scrolling. Ponoma, Moon Phase, and Caelus have their own
+  The lens follows your finger as you scroll. Select the button again or press
+  **Esc** to close the lens. Ponoma, Moon Phase, and Caelus have their own
   magnifier beside the close button.
 
 Sensorius uses the following expand and collapse controls throughout the
