@@ -11,9 +11,10 @@ import struct
 import subprocess
 import sys
 import zipfile
+from types import ModuleType, SimpleNamespace
 
 import pytest
-from types import ModuleType, SimpleNamespace
+from packaging.version import Version
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
@@ -411,7 +412,7 @@ def test_icns_resource_is_in_built_wheel(tmp_path):
         assert "sensorius/resources/sensorius-macos-launcher" in archive.namelist()
         metadata_name = next(name for name in archive.namelist() if name.endswith(".dist-info/METADATA"))
         metadata = archive.read(metadata_name).decode("utf-8")
-        assert f"Version: {saiWebServer.__version__.removeprefix('v')}" in metadata
+        assert f"Version: {Version(saiWebServer.__version__)}" in metadata.splitlines()
 
 
 def test_window_geometry_defaults_keep_titlebar_visible(monkeypatch):
