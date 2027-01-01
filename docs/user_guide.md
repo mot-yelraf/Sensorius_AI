@@ -2304,13 +2304,14 @@ statistics refresh automatically, including after the hourly forecast refresh.
 
 The **Weather in motion** tile starts on radar and switches layers every 13
 seconds while the map is in view. It cycles through radar, satellite, wind,
-rain and thunder, and temperature, then returns to radar. Rotation pauses
-while the map is active, offscreen, or in a background tab.
+rain and thunder, and temperature, then returns to radar. The center of the
+tile header lists the layers in order and highlights the current one. Rotation
+pauses while the map is active, offscreen, or in a background tab.
 
 The Windy map is initially interaction-locked so the mouse wheel continues to
-scroll the Caelus page. Select **Click to interact with map** on the map's top
-border to enable its zoom and pan controls; move the pointer outside the map
-(or press Escape) to lock it again.
+scroll the Caelus page. Select **Click to interact with map** below the tile
+title to enable zoom and pan. Move the pointer outside the tile or press Escape
+to lock the map again.
 
 To view Windy's short-term radar nowcast, select **Click to interact with
 map** while radar is showing, then use the timeline at the bottom of the map.

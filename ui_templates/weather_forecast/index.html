@@ -150,13 +150,23 @@
     </section>
 
     <section class="map-row" id="map">
-      <article class="glass-card map-card">
-        <div class="card-heading compact map-heading"><p class="eyebrow">{{ forecast_text('Weather in motion') }}</p><div class="map-tools"><button type="button" data-reset-windy>{{ forecast_text('Reload') }}</button><span>Windy</span></div></div>
+      <article class="glass-card map-card" data-windy-card>
+        <div class="card-heading compact map-heading">
+          <div class="map-title">
+            <p class="eyebrow">{{ forecast_text('Weather in motion') }}</p>
+            <button type="button" data-windy-activate>{{ forecast_text('Click to interact with map') }}</button>
+          </div>
+          <ul class="map-layers" role="list" aria-label="{{ forecast_text('Map layers') }}">
+            <li data-windy-overlay="radar" aria-current="true">{{ forecast_text('Radar') }}</li>
+            <li data-windy-overlay="satellite" data-windy-product="satellite">{{ forecast_text('Satellite') }}</li>
+            <li data-windy-overlay="wind" data-windy-product="ecmwf">{{ forecast_text('Wind') }}</li>
+            <li data-windy-overlay="rain" data-windy-product="ecmwf">{{ forecast_text('Rain and thunder') }}</li>
+            <li data-windy-overlay="temp" data-windy-product="ecmwf">{{ forecast_text('Temperature') }}</li>
+          </ul>
+          <div class="map-tools"><button type="button" data-reset-windy>{{ forecast_text('Reload') }}</button><span>Windy</span></div>
+        </div>
         <div class="windy-map-interaction" data-windy-interaction>
           <iframe data-windy-map src="{{ windy_iframe_url }}" title="Regional Windy weather map" loading="lazy" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" tabindex="-1"></iframe>
-          <button class="windy-map-guard" type="button" data-windy-guard aria-label="Activate the Windy weather map">
-            <span>Click to interact with map</span>
-          </button>
         </div>
       </article>
     </section>

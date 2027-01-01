@@ -54,6 +54,7 @@ def test_catalogs_cover_summary_labels_and_preserve_placeholders():
         "Winds up to {speed} {unit}.", "Precipitation chance peaks at {percent}% around {time}.",
         "Biodynamic Calendar", "Root", "Leaf", "Flower", "Fruit", "Rest", "Transition",
         "Current readings", "Sunlight", "Weather in motion", "Regional radar",
+        "Click to interact with map", "Map layers", "Radar", "Satellite", "Wind", "Rain and thunder", "Temperature",
         "Last Reading", "Battery Status", "Ok", "Replace", "Forecast from Now until Midnight", "Reload", "Reloading…",
         "Lunar Calendar", "Weather Station metrics", "6-day forecast",
         "Sensorius Dashboard Order", "Network Settings", "Notifications", "Caelus Metric Tile Style",
