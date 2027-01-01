@@ -51,7 +51,7 @@ def write_macos_app_launcher(
     resources_dir = bundle / "Contents" / "Resources"
     executable_dir.mkdir(parents=True, exist_ok=True)
     resources_dir.mkdir(parents=True, exist_ok=True)
-    version = __version__.removeprefix("v0.")
+    version = ".".join(__version__.split(".")[-3:])
     info_path.write_bytes(plistlib.dumps({
         "CFBundleDisplayName": "Sensorius",
         "CFBundleName": "Sensorius",

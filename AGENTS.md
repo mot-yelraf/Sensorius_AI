@@ -444,9 +444,10 @@ When you make a code content change, update the canonical `__version__` in
 `sensorius/__init__.py` using:
 
 ```text
-v0.<year>.<doy>.<x>
+v<major>.<year>.<doy>.<x>
 ```
 
+- `<major>`: current Sensorius major version.
 - `<year>`: 2-digit year.
 - `<doy>`: 3-digit day of year.
 - `<x>`: per-day incrementing patch counter.
@@ -454,15 +455,16 @@ v0.<year>.<doy>.<x>
 Rule:
 
 1. Read the current version from `sensorius/__init__.py`.
-2. If `<year>` and `<doy>` match today, increment `<x>` by 1.
-3. If the day changed, reset `<x>` to `1`.
-4. Preserve zero padding.
-5. Only update the version string, not unrelated lines.
+2. Change the major version only when the user explicitly instructs you to.
+3. If `<year>` and `<doy>` match today, increment `<x>` by 1.
+4. If the day changed, reset `<x>` to `1`.
+5. Preserve zero padding.
+6. Update only the version string in `sensorius/__init__.py`.
 
 Example:
 
-- `v0.26.057.2` becomes `v0.26.057.3` on the same day.
-- `v0.26.057.2` becomes `v0.26.058.1` on the next day.
+- `v1.27.001.1` becomes `v1.27.001.2` on the same day.
+- `v1.27.001.1` becomes `v1.27.002.1` on the next day.
 
 ## Agent Output Expectations
 

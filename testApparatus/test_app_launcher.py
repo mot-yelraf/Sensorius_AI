@@ -41,6 +41,9 @@ def test_bundle_signing_quoting_and_reinstallation(tmp_path, monkeypatch):
     assert bundle == tmp_path / "Applications/Sensorius.app"
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
     assert info["CFBundleIdentifier"] == saiAppLauncher.MACOS_LAUNCHER_ID
+    bundle_version = saiAppLauncher.__version__.partition(".")[2]
+    assert info["CFBundleShortVersionString"] == bundle_version
+    assert info["CFBundleVersion"] == bundle_version
     assert "MQTT brokers" in info["NSLocalNetworkUsageDescription"]
     assert info["SensoriusInstallDirectory"] == str(runtime)
     executable = bundle / "Contents/MacOS/Sensorius"
