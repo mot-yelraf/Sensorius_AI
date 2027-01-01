@@ -7,10 +7,12 @@ test('Weather in motion rotates through five layers every 13 seconds when idle a
   await page.clock.pauseAt(new Date(now.getTime() + 1_000));
   await page.goto('/weather-forecast?documentation=true&units=Metric');
 
-  const tile = page.locator('[data-windy-interaction]');
+  const tile = page.locator('.map-card');
   const map = tile.locator('[data-windy-map]');
-  const guard = tile.locator('[data-windy-guard]');
-  const waitForMapIntersection = () => tile.evaluate(element => new Promise(resolve => {
+  const activate = tile.getByRole('button', { name: 'Click to interact with map' });
+  const layers = tile.getByRole('list', { name: 'Map layers' });
+  const interaction = tile.locator('[data-windy-interaction]');
+  const waitForMapIntersection = () => interaction.evaluate(element => new Promise(resolve => {
     const observer = new IntersectionObserver(([entry]) => {
       observer.disconnect();
       resolve(entry.isIntersecting);
@@ -23,9 +25,14 @@ test('Weather in motion rotates through five layers every 13 seconds when idle a
     expect(params.get('lat')).toBe('39.7000');
     expect(params.get('lon')).toBe('-104.9000');
     expect(params.get('metricWind')).toBe('km/h');
+    const current = layers.locator('[aria-current="true"]');
+    await expect(current).toHaveCount(1);
+    await expect(current).toHaveAttribute('data-windy-overlay', layer);
+    await expect(current).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
   };
 
-  await tile.scrollIntoViewIfNeeded();
+  await expect(layers.getByRole('listitem')).toHaveText(['Radar', 'Satellite', 'Wind', 'Rain and thunder', 'Temperature']);
+  await interaction.scrollIntoViewIfNeeded();
   expect(await waitForMapIntersection()).toBe(true);
   await page.clock.runFor(12_999);
   await expectLayer('radar');
@@ -37,12 +44,14 @@ test('Weather in motion rotates through five layers every 13 seconds when idle a
     await expectLayer(layer);
   }
 
-  await guard.click();
+  await expect(map).toHaveCSS('pointer-events', 'none');
+  await activate.click();
   await expect(tile).toHaveClass(/is-active/);
+  await expect(map).toHaveCSS('pointer-events', 'auto');
   await page.clock.runFor(26_000);
   await expectLayer('radar');
   await page.mouse.move(0, 0);
-  await expect(guard).toBeVisible();
+  await expect(activate).toBeVisible();
   await page.clock.runFor(13_000);
   await expectLayer('satellite');
 
@@ -260,13 +269,23 @@ test('the full-width Windy map reloads and Caelus headings use the station-local
   expect(styles).toEqual(Array(4).fill(styles[0]));
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    const [row, card, iframe] = await page.locator('#map').evaluate(element => {
-      return [element, element.querySelector('.map-card'), element.querySelector('iframe')]
-        .map(part => part.getBoundingClientRect().toJSON());
+    const [row, card, iframe, header, title, activate, layers, tools] = await page.locator('#map').evaluate(element => {
+      const selectors = ['.map-card', 'iframe', '.map-heading', '.map-title .eyebrow', '[data-windy-activate]', '.map-layers', '.map-tools'];
+      return [element, ...selectors.map(selector => element.querySelector(selector))].map(part => part.getBoundingClientRect().toJSON());
     });
     expect(card.x).toBeCloseTo(row.x, 0);
     expect(card.width).toBeCloseTo(row.width, 0);
     expect(card.width - iframe.width).toBeLessThanOrEqual(2);
+    expect(activate.x).toBeCloseTo(title.x, 0);
+    expect(activate.y).toBeGreaterThanOrEqual(title.bottom);
+    expect(activate.height).toBeLessThanOrEqual(28);
+    expect(layers.x + layers.width / 2).toBeCloseTo(header.x + header.width / 2, 0);
+    if (width === 1440) {
+      expect(layers.x).toBeGreaterThan(activate.right);
+      expect(layers.right).toBeLessThan(tools.x);
+    } else {
+      expect(layers.y).toBeGreaterThanOrEqual(activate.bottom);
+    }
   }
   await map.locator('iframe').evaluate(frame => { frame.src = 'https://embed.windy.com/embed2.html'; });
   await expect.poll(() => windyLoads).toBe(1);

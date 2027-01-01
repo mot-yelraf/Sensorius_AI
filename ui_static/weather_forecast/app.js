@@ -456,30 +456,33 @@
   new ResizeObserver(renderSkyTimes).observe(daySky);
   window.setInterval(() => { if (!document.hidden && skyPositions) skyCharts.drawDay(daySky, skyPositions); }, 60000);
 
-  const windyFrame = document.querySelector("[data-windy-map]");
-  const windyResetButton = document.querySelector("[data-reset-windy]");
-  const windyInteraction = document.querySelector("[data-windy-interaction]");
-  const windyGuard = document.querySelector("[data-windy-guard]");
-  if (windyFrame && windyInteraction && windyGuard && windyResetButton) {
+  const windyCard = document.querySelector("[data-windy-card]");
+  if (windyCard) {
+    const windyFrame = windyCard.querySelector("[data-windy-map]");
+    const windyResetButton = windyCard.querySelector("[data-reset-windy]");
+    const windyInteraction = windyCard.querySelector("[data-windy-interaction]");
+    const windyActivateButton = windyCard.querySelector("[data-windy-activate]");
+    const windyLayers = Array.from(windyCard.querySelectorAll("[data-windy-overlay]"));
     const windyRadarUrl = windyFrame.getAttribute("src");
-    const windyLayerProducts = [
-      ["satellite", "satellite"], ["wind", "ecmwf"], ["rain", "ecmwf"], ["temp", "ecmwf"],
-    ];
-    const windyLayerUrls = windyRadarUrl ? [windyRadarUrl, ...windyLayerProducts.map(([overlay, product]) => {
+    const windyLayerUrls = windyRadarUrl ? windyLayers.map((layer) => {
+      const { windyOverlay, windyProduct } = layer.dataset;
+      if (!windyProduct) return windyRadarUrl;
       const url = new URL(windyRadarUrl);
-      url.searchParams.set("overlay", overlay);
-      url.searchParams.set("product", product);
+      url.searchParams.set("overlay", windyOverlay);
+      url.searchParams.set("product", windyProduct);
       return url.href;
-    })] : [];
+    }) : [];
     let windyLayer = 0;
     let windyVisible = false;
     let windyTimer;
 
     function scheduleWindyRotation() {
       window.clearTimeout(windyTimer);
-      if (!windyLayerUrls.length || !windyVisible || document.hidden || windyResetButton.disabled || windyInteraction.classList.contains("is-active")) return;
+      if (!windyLayerUrls.length || !windyVisible || document.hidden || windyResetButton.disabled || windyCard.classList.contains("is-active")) return;
       windyTimer = window.setTimeout(() => {
+        windyLayers[windyLayer].removeAttribute("aria-current");
         windyLayer = (windyLayer + 1) % windyLayerUrls.length;
+        windyLayers[windyLayer].setAttribute("aria-current", "true");
         windyFrame.src = windyLayerUrls[windyLayer];
         scheduleWindyRotation();
       }, 13_000);
@@ -492,19 +495,21 @@
     document.addEventListener("visibilitychange", scheduleWindyRotation);
 
     const setWindyActive = (active) => {
-      windyInteraction.classList.toggle("is-active", active);
+      windyCard.classList.toggle("is-active", active);
       windyFrame.setAttribute("tabindex", active ? "0" : "-1");
       scheduleWindyRotation();
     };
-    windyGuard.addEventListener("click", () => {
+    const activateWindy = () => {
       setWindyActive(true);
-      windyFrame.focus();
-    });
-    windyInteraction.addEventListener("mouseleave", () => setWindyActive(false));
+      windyFrame.focus({ preventScroll: true });
+    };
+    windyActivateButton.addEventListener("click", activateWindy);
+    windyInteraction.addEventListener("click", activateWindy);
+    windyCard.addEventListener("mouseleave", () => setWindyActive(false));
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && windyInteraction.classList.contains("is-active")) {
+      if (event.key === "Escape" && windyCard.classList.contains("is-active")) {
         setWindyActive(false);
-        windyGuard.focus();
+        windyActivateButton.focus();
       }
     });
     windyResetButton.addEventListener("click", () => {

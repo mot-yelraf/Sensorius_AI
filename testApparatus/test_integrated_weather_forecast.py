@@ -306,17 +306,10 @@ def test_windy_map_requires_deliberate_interaction():
     template = (ROOT / "ui_templates" / "weather_forecast" / "index.html").read_text()
     script = (ROOT / "ui_static" / "weather_forecast" / "app.js").read_text()
     assert "data-windy-interaction" in template
-    assert "data-windy-guard" in template
+    assert "data-windy-activate" in template
     assert 'tabindex="-1"' in template
-    assert 'windyGuard.addEventListener("click"' in script
-    assert 'windyInteraction.addEventListener("mouseleave"' in script
-
-
-def test_windy_interaction_prompt_sits_on_map_top_border():
-    css = (ROOT / "ui_static" / "weather_forecast" / "app.css").read_text()
-
-    assert "place-items: start center" in css
-    assert ".windy-map-guard span { transform: translateY(-50%)" in css
+    assert 'windyActivateButton.addEventListener("click"' in script
+    assert 'windyCard.addEventListener("mouseleave"' in script
 
 
 def test_hourly_carousel_keeps_hidden_edge_controls_in_fixed_grid_columns():

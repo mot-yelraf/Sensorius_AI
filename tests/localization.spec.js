@@ -329,6 +329,11 @@ test.describe('French integrated views', () => {
     await expect(page.locator('#daylightDuration')).toHaveText('09h 47m de lumière du jour');
     await expect(page.locator('#nextSeasonHeading')).toHaveText('Prochain changement de saison');
     await expect(page.locator('.map-card .eyebrow')).toHaveText('La météo en mouvement');
+    const map = page.locator('.map-card');
+    await expect(map.getByRole('button', { name: 'Cliquez pour interagir avec la carte' })).toBeVisible();
+    const layers = map.getByRole('list', { name: 'Couches de la carte' });
+    await expect(layers.getByRole('listitem')).toHaveText(['Radar', 'Satellite', 'Vent', 'Pluie et orages', 'Température']);
+    await expect(layers.locator('[aria-current="true"]')).toHaveText('Radar');
     await expect(page.locator('[data-reset-windy]')).toHaveText('Recharger');
     await expect(page.locator('#forecastDialogTitle')).toHaveText('Prévisions sur 6 jours');
     await expect(page.locator('#stationMetricGrid [data-metric="Wind Direction"] .metric-title')).toContainText('Direction du vent');
